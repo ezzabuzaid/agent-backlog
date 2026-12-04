@@ -81,6 +81,11 @@ folder instead, keeping its id, items and conditions, and deletes the empty one.
 It refuses when the new folder's repository already holds items. `repos`,
 `explore`, `list --all-repos`, and `add` or `list` with `--repo` work from any
 directory.
+
+`list --ids <id,...>` lists the existing items of those ids from every repository
+and status, unless `--repo`, `--status`, `--kind` or `--work-type` narrow it; ids
+that do not exist are left out. It refuses `--search`, `--similar` and `--session`,
+and it works from any directory.
 Run `agent-backlog --help` for the complete command reference. Fully specified
 commands never prompt; missing interactive values and the cross-repository
 explorer use Clack prompts.
