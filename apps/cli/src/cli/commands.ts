@@ -146,18 +146,17 @@ async function addItem(context: SessionContext) {
     ? repository.getRepository(args.values.repo)
     : resolveCurrentGitRepository();
   const conditions = resolveConditions(args, repository);
-  const item = repository.write(writtenBy(context, 'add'), () =>
-    repository.create(
-      target,
-      {
-        title,
-        kind,
-        workType,
-        description: args.values.description,
-        source: args.values.source,
-      },
-      conditions,
-    ),
+  const item = repository.create(
+    target,
+    {
+      title,
+      kind,
+      workType,
+      description: args.values.description,
+      source: args.values.source,
+    },
+    conditions,
+    writtenBy(context, 'add'),
   );
   await showItem(context, item.id);
 }
@@ -172,10 +171,7 @@ async function addConditions(context: SessionContext) {
       'Give a condition: --after <id>, --published <package@range>, --clean <repo:glob> or --until <text>.',
     );
   }
-  repository.write(writtenBy(context, 'wait'), () => {
-    repository.conditions.add(id, conditions);
-    return { id };
-  });
+  repository.conditions.add(id, conditions, writtenBy(context, 'wait'));
   await showItem(context, id);
 }
 
@@ -184,10 +180,11 @@ async function askQuestion(context: SessionContext) {
   const id = resolveId(args.operands[0]);
   repository.get(id);
   const question = await resolveText(args.operands[1], 'A question');
-  repository.write(writtenBy(context, 'ask'), () => {
-    repository.conditions.add(id, [{ kind: 'decision', question }]);
-    return { id };
-  });
+  repository.conditions.add(
+    id,
+    [{ kind: 'decision', question }],
+    writtenBy(context, 'ask'),
+  );
   await showItem(context, id);
 }
 
@@ -196,10 +193,7 @@ async function recordDecision(context: SessionContext) {
   const id = resolveId(args.operands[0]);
   repository.get(id);
   const answer = await resolveText(args.operands[1], 'An answer');
-  repository.write(writtenBy(context, 'decide'), () => {
-    repository.conditions.answer(id, answer);
-    return { id };
-  });
+  repository.conditions.answer(id, answer, writtenBy(context, 'decide'));
   await showItem(context, id);
 }
 
@@ -207,9 +201,11 @@ async function markMet(context: SessionContext) {
   const { arguments: args, repository } = context;
   const conditionId = resolveConditionId(args.operands[0]);
   const note = await resolveText(args.values.note, 'A note');
-  const { id: itemId } = repository.write(writtenBy(context, 'met'), () => ({
-    id: repository.conditions.markMet(conditionId, note),
-  }));
+  const itemId = repository.conditions.markMet(
+    conditionId,
+    note,
+    writtenBy(context, 'met'),
+  );
   await showItem(context, itemId);
 }
 
@@ -496,17 +492,17 @@ function updateItem(context: SessionContext) {
     workType: resolveOptionalWorkType(args.values.workType),
     source: args.values.source,
   };
-  const item = repository.write(writtenBy(context, 'update'), () =>
-    repository.update(id, input),
-  );
+  const item = repository.update(id, input, writtenBy(context, 'update'));
   printItem(item, args.values.json ?? false);
 }
 
 function setItemStatus(context: SessionContext, action: 'done' | 'reopen') {
   const { arguments: args, repository } = context;
   const id = resolveId(args.operands[0]);
-  const item = repository.write(writtenBy(context, action), () =>
-    repository.setStatus(id, action === 'done' ? 'done' : 'open'),
+  const item = repository.setStatus(
+    id,
+    action === 'done' ? 'done' : 'open',
+    writtenBy(context, action),
   );
   printItem(item, args.values.json ?? false);
 }
@@ -519,9 +515,7 @@ async function removeItem(context: SessionContext) {
 
   if (!confirmed) return;
 
-  const item = repository.write(writtenBy(context, 'remove'), () =>
-    repository.remove(id),
-  );
+  const item = repository.remove(id, writtenBy(context, 'remove'));
   printItem(item, args.values.json ?? false);
 }
 

@@ -8,6 +8,7 @@ import type {
   ConditionInput,
   ConditionState,
   OpenDecision,
+  SessionWrite,
   StoredCondition,
 } from '@agent-backlog/backlog';
 
@@ -18,6 +19,7 @@ import {
   readNumber,
   readString,
 } from './rows.ts';
+import { recordSessionWrite } from './session-writes.ts';
 
 const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
 const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
@@ -69,11 +71,16 @@ export class ConditionRepository {
     this.#database = database;
   }
 
-  add(itemId: number, inputs: readonly ConditionInput[]): void {
+  add(
+    itemId: number,
+    inputs: readonly ConditionInput[],
+    by?: SessionWrite,
+  ): void {
     transaction(
       this.#database,
       () => {
         for (const input of inputs) this.#insert(itemId, input);
+        recordSessionWrite(this.#database, itemId, by);
       },
       { mode: 'immediate' },
     );
@@ -157,7 +164,19 @@ export class ConditionRepository {
   }
 
   /** Marks an until condition met and returns the id of its item. */
-  markMet(conditionId: number, note: string): number {
+  markMet(conditionId: number, note: string, by?: SessionWrite): number {
+    return transaction(
+      this.#database,
+      () => {
+        const itemId = this.#markMet(conditionId, note);
+        recordSessionWrite(this.#database, itemId, by);
+        return itemId;
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  #markMet(conditionId: number, note: string): number {
     const row = this.#database
       .prepare('SELECT item_id FROM until_conditions WHERE id = ?')
       .get(conditionId);
@@ -213,7 +232,7 @@ export class ConditionRepository {
   }
 
   /** Records the answer to the question that the item waits on. */
-  answer(itemId: number, answer: string): void {
+  answer(itemId: number, answer: string, by?: SessionWrite): void {
     transaction(
       this.#database,
       () => {
@@ -223,6 +242,7 @@ export class ConditionRepository {
           'INSERT INTO decision_answers (condition_id, answer) VALUES (?, ?)',
           [open.conditionId, answer],
         );
+        recordSessionWrite(this.#database, itemId, by);
       },
       { mode: 'immediate' },
     );

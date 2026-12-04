@@ -39,6 +39,7 @@ import {
   readString,
 } from './rows.ts';
 import { SCHEMA_SQL, SCHEMA_UPGRADES, SCHEMA_VERSION } from './schema.ts';
+import { recordSessionWrite } from './session-writes.ts';
 
 const DATABASE_FILENAME = 'backlog.sqlite';
 const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
@@ -117,40 +118,15 @@ export class BacklogRepository {
     repository: GitRepository,
     input: CreateBacklogItem,
     conditions: readonly ConditionInput[] = [],
+    by?: SessionWrite,
   ): BacklogItem {
     return transaction(
       this.#database,
       () => {
         const item = this.#insert(repository, input);
         this.conditions.add(item.id, conditions);
+        recordSessionWrite(this.#database, item.id, by);
         return item;
-      },
-      { mode: 'immediate' },
-    );
-  }
-
-  /**
-   * Runs one write of an item and, when a session makes it, records the write
-   * as an event of that session in the same transaction, so no write lands
-   * without its event.
-   */
-  write<T extends { readonly id: number }>(
-    by: SessionWrite | undefined,
-    // A write is synchronous, as node:sqlite is, so the transaction holds it.
-    change: () => T extends PromiseLike<unknown> ? never : T,
-  ): T {
-    return transaction(
-      this.#database,
-      () => {
-        const written = change();
-        if (by !== undefined) {
-          this.#database
-            .prepare(
-              'INSERT INTO item_events (item_id, session, action) VALUES (?, ?, ?)',
-            )
-            .run(written.id, by.session, by.action);
-        }
-        return written;
       },
       { mode: 'immediate' },
     );
@@ -431,7 +407,19 @@ export class BacklogRepository {
       .run(repository.id);
   }
 
-  update(id: number, input: UpdateBacklogItem): BacklogItem {
+  update(id: number, input: UpdateBacklogItem, by?: SessionWrite): BacklogItem {
+    return transaction(
+      this.#database,
+      () => {
+        const item = this.#update(id, input);
+        recordSessionWrite(this.#database, item.id, by);
+        return item;
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  #update(id: number, input: UpdateBacklogItem): BacklogItem {
     this.get(id);
     const assignments: string[] = [];
     const parameters: SQLInputValue[] = [];
@@ -531,7 +519,19 @@ export class BacklogRepository {
     return result;
   }
 
-  setStatus(id: number, status: BacklogStatus): BacklogItem {
+  setStatus(id: number, status: BacklogStatus, by?: SessionWrite): BacklogItem {
+    return transaction(
+      this.#database,
+      () => {
+        const item = this.#setStatus(id, status);
+        recordSessionWrite(this.#database, item.id, by);
+        return item;
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  #setStatus(id: number, status: BacklogStatus): BacklogItem {
     this.get(id);
     this.#database
       .prepare(
@@ -548,7 +548,19 @@ export class BacklogRepository {
     return this.get(id);
   }
 
-  remove(id: number): BacklogItem {
+  remove(id: number, by?: SessionWrite): BacklogItem {
+    return transaction(
+      this.#database,
+      () => {
+        const item = this.#remove(id);
+        recordSessionWrite(this.#database, item.id, by);
+        return item;
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  #remove(id: number): BacklogItem {
     const item = this.get(id);
     try {
       this.#database.prepare('DELETE FROM backlog_items WHERE id = ?').run(id);
