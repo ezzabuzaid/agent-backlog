@@ -1,23 +1,21 @@
 import * as clack from '@clack/prompts';
 import { formatDistanceToNowStrict } from 'date-fns';
 
-import {
-  type BacklogItem,
-  type BacklogStats,
-  type RepositorySummary,
-  STATS_WINDOW_DAYS,
-} from '../domain/backlog-item.ts';
+import { STATS_WINDOW_DAYS } from '@agent-backlog/backlog';
 import type {
+  BacklogItem,
+  BacklogStats,
   Condition,
   ConditionCheck,
   ConditionState,
+  DoctorReport,
   ItemWithReadiness,
   OpenDecision,
   Readiness,
   ReadyEntry,
-} from '../domain/condition.ts';
-import type { DoctorReport } from '../domain/doctor-report.ts';
-import type { SessionItem } from '../domain/item-event.ts';
+  RepositorySummary,
+  SessionItem,
+} from '@agent-backlog/backlog';
 
 const BAR_CELL_COUNT = 10;
 const BAR_FILLED_CELL = '█';

@@ -1,0 +1,43 @@
+{
+  "name": "@agent-backlog/search",
+  "version": "0.1.0",
+  "description": "Keyword and similarity search over the backlog.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "@agent-backlog/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/spec/**",
+    "!**/*.tsbuildinfo",
+    "!**/*.test.*"
+  ],
+  "dependencies": {
+    "@agent-backlog/backlog": "^0.1.0",
+    "@agent-backlog/backlog-store": "^0.1.0",
+    "@eltjs/elt": "0.13.41",
+    "@eltjs/elt-sqlite": "0.13.41",
+    "@eltjs/vectorizer": "0.13.41",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "@zukhruf/mutex": "^0.8.349",
+    "@zukhruf/retrieval": "^0.8.349",
+    "@zukhruf/sqlite-open": "^0.8.349",
+    "@zukhruf/vectors": "^0.8.349",
+    "ai": "^7.0.187"
+  },
+  "devDependencies": {
+    "@sinonjs/fake-timers": "15.5.0",
+    "@zukhruf/async": "^0.8.349",
+    "@zukhruf/fs": "^0.8.349",
+    "@zukhruf/testing": "0.8.349",
+    "msw": "^3.0.8"
+  }
+}

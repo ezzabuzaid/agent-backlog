@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { BacklogRepository } from '../database/backlog-repository.ts';
+import { BacklogRepository } from '@agent-backlog/backlog-store';
 
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 

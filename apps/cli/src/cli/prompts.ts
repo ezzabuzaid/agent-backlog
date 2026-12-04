@@ -9,7 +9,8 @@ import {
   isBacklogKind,
   isBacklogStatus,
   isWorkType,
-} from '../domain/backlog-item.ts';
+} from '@agent-backlog/backlog';
+
 import { type CliCommand, isCliCommand } from './arguments.ts';
 
 export class CliCancelledError extends Error {

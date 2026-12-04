@@ -158,18 +158,9 @@ it, oldest first: `[{ "action": "add", "atMs": 1795000000000 }, …]`. Without
 does. `--session` takes no `--search` or `--similar`. A removed item is not
 listed, but its events stay in `item_events`.
 
-## Run the playground
+## The explorer
 
-Opening `agent-backlog.playground` serves the UI over the global database.
-
-To start it manually:
-
-```sh
-nx run agent-backlog:serve
-```
-
-The interface defaults to all repositories and refreshes from SQLite every five
-seconds. All mutations remain in the CLI so there is one CMS surface for agents.
+The web UI over the same database is its own app: [`apps/explorer`](../explorer/README.md).
 
 ## SQLite contract
 

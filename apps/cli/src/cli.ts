@@ -1,13 +1,16 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --conditions=@agent-backlog/source
 import './startup.ts';
 
 import * as clack from '@clack/prompts';
 
+import {
+  BacklogRepository,
+  getBacklogDirectory,
+} from '@agent-backlog/backlog-store';
+
 import { parseCliArguments } from './cli/arguments.ts';
 import { runCommand } from './cli/commands.ts';
 import { CliCancelledError, resolveCommand } from './cli/prompts.ts';
-import { getBacklogDirectory } from './config/backlog-directory.ts';
-import { BacklogRepository } from './database/backlog-repository.ts';
 
 const USAGE = `agent-backlog — a local backlog for coding agents
 

@@ -1,7 +1,8 @@
 import * as clack from '@clack/prompts';
 
-import type { BacklogRepository } from '../database/backlog-repository.ts';
-import type { BacklogItem } from '../domain/backlog-item.ts';
+import type { BacklogItem } from '@agent-backlog/backlog';
+import type { BacklogRepository } from '@agent-backlog/backlog-store';
+
 import { printItem } from './presentation.ts';
 import { requireInteractive } from './prompts.ts';
 

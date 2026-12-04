@@ -1,18 +1,22 @@
-import type { BacklogRepository } from '../database/backlog-repository.ts';
-import { SCHEMA_VERSION } from '../database/schema.ts';
 import type {
   CleanCondition,
   Condition,
+  DoctorCheck,
+  DoctorReport,
   PublishedCondition,
-} from '../domain/condition.ts';
-import type { DoctorCheck, DoctorReport } from '../domain/doctor-report.ts';
-import { ConditionEvaluator } from '../readiness/condition-evaluator.ts';
-import { GitWorkingTree } from '../readiness/git-working-tree.ts';
-import { NpmRegistry } from '../readiness/npm-registry.ts';
+} from '@agent-backlog/backlog';
+import type { BacklogRepository } from '@agent-backlog/backlog-store';
+import { SCHEMA_VERSION } from '@agent-backlog/backlog-store';
 import {
   GitRepositoryRequiredError,
   resolveCurrentGitRepository,
-} from '../repository/current-git-repository.ts';
+} from '@agent-backlog/git-repository';
+import {
+  ConditionEvaluator,
+  GitWorkingTree,
+  NpmRegistry,
+} from '@agent-backlog/readiness';
+
 import { printDoctorReport } from './presentation.ts';
 
 const LONG_WAIT_DAYS = 30;

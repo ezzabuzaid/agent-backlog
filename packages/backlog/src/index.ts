@@ -1,0 +1,41 @@
+export {
+  BACKLOG_KINDS,
+  type BacklogFilters,
+  type BacklogItem,
+  type BacklogKind,
+  type BacklogStats,
+  type BacklogStatus,
+  type CreateBacklogItem,
+  type GitRepository,
+  type RepositorySummary,
+  STATS_WINDOW_DAYS,
+  type UpdateBacklogItem,
+  WORK_TYPES,
+  type WorkType,
+  isBacklogKind,
+  isBacklogStatus,
+  isWorkType,
+} from './domain/backlog-item.ts';
+export {
+  type CheckedCondition,
+  type CleanCondition,
+  type Condition,
+  type ConditionCheck,
+  type ConditionInput,
+  type ConditionState,
+  type ItemWithReadiness,
+  type OpenDecision,
+  type PublishedCondition,
+  type Readiness,
+  type ReadyEntry,
+  type StoredCondition,
+  readinessOf,
+} from './domain/condition.ts';
+export type { DoctorCheck, DoctorReport } from './domain/doctor-report.ts';
+export {
+  type ItemAction,
+  type ItemEvent,
+  type SessionItem,
+  type SessionWrite,
+  isItemAction,
+} from './domain/item-event.ts';

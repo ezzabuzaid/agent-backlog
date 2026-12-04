@@ -1,0 +1,26 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "out-tsc/app",
+    "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
+  "references": [
+    {
+      "path": "../../packages/readiness/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/git-repository/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/backlog-store/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/backlog/tsconfig.lib.json"
+    }
+  ]
+}

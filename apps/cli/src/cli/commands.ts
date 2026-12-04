@@ -2,26 +2,25 @@ import { resolve } from 'node:path';
 
 import { subDays } from 'date-fns';
 
-import type { BacklogRepository } from '../database/backlog-repository.ts';
-import {
-  type BacklogFilters,
-  type BacklogItem,
-  type GitRepository,
-  STATS_WINDOW_DAYS,
-  type UpdateBacklogItem,
-} from '../domain/backlog-item.ts';
-import {
-  type Condition,
-  type ConditionInput,
-  type ReadyEntry,
-  readinessOf,
-} from '../domain/condition.ts';
-import type { ItemAction, SessionWrite } from '../domain/item-event.ts';
-import { ConditionEvaluator } from '../readiness/condition-evaluator.ts';
+import type {
+  BacklogFilters,
+  BacklogItem,
+  Condition,
+  ConditionInput,
+  GitRepository,
+  ItemAction,
+  ReadyEntry,
+  SessionWrite,
+  UpdateBacklogItem,
+} from '@agent-backlog/backlog';
+import { STATS_WINDOW_DAYS, readinessOf } from '@agent-backlog/backlog';
+import type { BacklogRepository } from '@agent-backlog/backlog-store';
 import {
   GitRepositoryRequiredError,
   resolveCurrentGitRepository,
-} from '../repository/current-git-repository.ts';
+} from '@agent-backlog/git-repository';
+import { ConditionEvaluator } from '@agent-backlog/readiness';
+
 import type { CliArguments, CliCommand } from './arguments.ts';
 import { runDoctor } from './doctor.ts';
 import { exploreBacklog } from './explorer.ts';
@@ -363,21 +362,18 @@ function matchingItems(
   // The search modules load only when a search runs, so the other commands
   // pay nothing for them.
   const searchModules = async () => {
-    const [{ BacklogSearch }, openRouter] = await Promise.all([
-      import('../search/backlog-search.ts'),
-      import('../search/openrouter-embedding-model.ts'),
-    ]);
-    const apiKey = await openRouter.openRouterApiKey(
+    const searchModule = await import('@agent-backlog/search');
+    const apiKey = await searchModule.openRouterApiKey(
       process.env,
       process.platform,
     );
-    const search = new BacklogSearch({
+    const search = new searchModule.BacklogSearch({
       directory,
       repository,
-      model: openRouter.openRouterEmbeddingModel(apiKey),
+      model: searchModule.openRouterEmbeddingModel(apiKey),
       clock: globalThis,
     });
-    return { apiKey, openRouter, search };
+    return { apiKey, searchModule, search };
   };
 
   if (words) {
@@ -388,9 +384,9 @@ function matchingItems(
   }
   if (similar) {
     return async () => {
-      const { apiKey, openRouter, search } = await searchModules();
+      const { apiKey, searchModule, search } = await searchModules();
       if (apiKey === undefined)
-        throw new openRouter.OpenRouterKeyMissingError();
+        throw new searchModule.OpenRouterKeyMissingError();
       const found = await search.similar(similar, filters, limit);
       if (found.found === 'by words') {
         const { warning } = found;
