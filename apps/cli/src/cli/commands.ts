@@ -1,9 +1,12 @@
+import { resolve } from 'node:path';
+
 import { subDays } from 'date-fns';
 
 import type { BacklogRepository } from '../database/backlog-repository.ts';
 import {
   type BacklogFilters,
   type BacklogItem,
+  type GitRepository,
   STATS_WINDOW_DAYS,
   type UpdateBacklogItem,
 } from '../domain/backlog-item.ts';
@@ -15,7 +18,10 @@ import {
 } from '../domain/condition.ts';
 import type { ItemAction, SessionWrite } from '../domain/item-event.ts';
 import { ConditionEvaluator } from '../readiness/condition-evaluator.ts';
-import { resolveCurrentGitRepository } from '../repository/current-git-repository.ts';
+import {
+  GitRepositoryRequiredError,
+  resolveCurrentGitRepository,
+} from '../repository/current-git-repository.ts';
 import type { CliArguments, CliCommand } from './arguments.ts';
 import { runDoctor } from './doctor.ts';
 import { exploreBacklog } from './explorer.ts';
@@ -24,6 +30,7 @@ import {
   printItem,
   printItemWithConditions,
   printItems,
+  printMovedRepository,
   printReady,
   printRepositories,
   printSessionItems,
@@ -83,7 +90,7 @@ export async function runCommand(
       await listItems(context);
       return;
     case 'repos':
-      listRepositories(context);
+      runRepositoriesCommand(context);
       return;
     case 'show':
       await showItem(context, resolveId(context.arguments.operands[0]));
@@ -418,8 +425,43 @@ function resolveLimit(value?: string): number {
   return limit;
 }
 
+function runRepositoriesCommand(context: CommandContext) {
+  const [subcommand, ...operands] = context.arguments.operands;
+  if (subcommand === undefined) {
+    listRepositories(context);
+    return;
+  }
+  if (subcommand !== 'move') {
+    throw new Error(
+      `Unknown repos subcommand "${subcommand}"; use repos move.`,
+    );
+  }
+  moveRepository(context, operands);
+}
+
 function listRepositories({ arguments: args, repository }: CommandContext) {
   printRepositories(repository.listRepositories(), args.values.json ?? false);
+}
+
+function moveRepository(
+  { arguments: args, repository }: CommandContext,
+  operands: string[],
+) {
+  const [selector, folder] = operands;
+  if (selector === undefined || folder === undefined || operands.length > 2) {
+    throw new Error('Usage: agent-backlog repos move <name|id> <new folder>');
+  }
+  const moved = repository.moveRepository(selector, resolveCheckout(folder));
+  printMovedRepository(moved, args.values.json ?? false);
+}
+
+function resolveCheckout(folder: string): GitRepository {
+  try {
+    return resolveCurrentGitRepository(resolve(folder));
+  } catch (error) {
+    if (!(error instanceof GitRepositoryRequiredError)) throw error;
+    throw new Error(`"${folder}" is not a Git checkout.`, { cause: error });
+  }
 }
 
 async function showItem(

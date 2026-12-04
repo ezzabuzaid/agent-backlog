@@ -8,7 +8,8 @@ these words with these meanings. Use no other word for the same thing.
 **Item**: one unit of work in the backlog. An item belongs to one repository.
 
 **Repository**: a Git repository that the tool knows. The tool identifies it by
-its Git common directory.
+its Git common directory. A checkout that moves or is cloned again has a new
+one; `repos move` points the repository at it and keeps its id and items.
 
 **Kind**: what an item is: `feature`, `defect`, `risk` or `debt`.
 

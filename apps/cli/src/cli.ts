@@ -19,6 +19,7 @@ Usage:
   agent-backlog list --ids <id,...> [filters] [--json]
   agent-backlog list --session <id> [--repo <name|id> | --all-repos] [--json]
   agent-backlog repos [--json]
+  agent-backlog repos move <name|id> <new folder> [--json]
   agent-backlog show <id> [--json]
   agent-backlog stats [--repo <name|id> | --all-repos] [--json]
   agent-backlog update <id> [options]

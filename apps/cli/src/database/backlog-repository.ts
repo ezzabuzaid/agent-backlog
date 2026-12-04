@@ -378,6 +378,60 @@ export class BacklogRepository {
     return toRepositorySummary(row);
   }
 
+  /**
+   * Points a registered repository at the Git common directory of its moved or
+   * re-cloned checkout, keeping its id and items. The first command in the new
+   * checkout registers an empty repository there; the move deletes it.
+   */
+  moveRepository(selector: string, target: GitRepository): RepositorySummary {
+    return transaction(
+      this.#database,
+      () => {
+        const moving = this.getRepository(selector);
+        const occupant = this.findRepositoryByGitCommonDirectory(
+          target.gitCommonDirectory,
+        );
+        if (occupant && occupant.id !== moving.id) {
+          this.#deleteEmptyRepository(occupant);
+        }
+        this.#database
+          .prepare(
+            `UPDATE repositories SET
+               name = ?,
+               git_common_directory = ?,
+               last_seen_at_ms = CAST(unixepoch('subsec') * 1000 AS INTEGER)
+             WHERE id = ?`,
+          )
+          .run(target.name, target.gitCommonDirectory, moving.id);
+        return this.getRepository(String(moving.id));
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  #deleteEmptyRepository(repository: RepositorySummary): void {
+    const where = `repository "${repository.name}" (#${repository.id}) at ${repository.gitCommonDirectory}`;
+    if (repository.totalCount > 0) {
+      throw new Error(
+        `The folder is already ${where}, which holds ${repository.totalCount} item${repository.totalCount === 1 ? '' : 's'}; move or remove them first.`,
+      );
+    }
+    const cleanRow = this.#database
+      .prepare(
+        'SELECT COUNT(*) AS count FROM clean_conditions WHERE repository_id = ?',
+      )
+      .get(repository.id);
+    const cleanCount = cleanRow ? readNumber(cleanRow, 'count') : 0;
+    if (cleanCount > 0) {
+      throw new Error(
+        `The folder is already ${where}, which ${cleanCount} clean condition${cleanCount === 1 ? '' : 's'} name${cleanCount === 1 ? 's' : ''}; remove them first.`,
+      );
+    }
+    this.#database
+      .prepare('DELETE FROM repositories WHERE id = ?')
+      .run(repository.id);
+  }
+
   update(id: number, input: UpdateBacklogItem): BacklogItem {
     this.get(id);
     const assignments: string[] = [];

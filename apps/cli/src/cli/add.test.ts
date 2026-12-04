@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, realpath, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -180,6 +180,155 @@ test('update --repo with an unknown repository fails and leaves the item where i
   });
   const shown = agentBacklog(root, beta, ['show', String(id), '--json']);
   assert.equal(JSON.parse(shown.stdout).repositoryName, 'beta');
+});
+
+test('repos move points a repository at its moved folder, keeping its id and items', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  const added = agentBacklog(root, alpha, [
+    'add',
+    'survives the move',
+    '-k',
+    'debt',
+    '-w',
+    'internal',
+    '--json',
+  ]);
+  const { id, repositoryId } = JSON.parse(added.stdout);
+  const moved = join(root, 'alpha-moved');
+  await rename(alpha, moved);
+  agentBacklog(root, moved, ['list', '--json']);
+
+  const result = agentBacklog(root, moved, [
+    'repos',
+    'move',
+    'alpha',
+    moved,
+    '--json',
+  ]);
+
+  assert.equal(result.status, 0, result.stderr);
+  const summary = JSON.parse(result.stdout);
+  assert.deepEqual(
+    [summary.id, summary.name, summary.gitCommonDirectory, summary.totalCount],
+    [repositoryId, 'alpha-moved', await realpath(join(moved, '.git')), 1],
+  );
+  const listed = agentBacklog(root, moved, ['list', '--json']);
+  assert.deepEqual(
+    JSON.parse(listed.stdout).map((item: { id: number }) => item.id),
+    [id],
+  );
+  const repos = agentBacklog(root, moved, ['repos', '--json']);
+  assert.deepEqual(
+    JSON.parse(repos.stdout).map((repo: { id: number }) => repo.id),
+    [repositoryId],
+  );
+});
+
+test('repos move to a re-cloned folder that never ran a command keeps the items', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  const added = agentBacklog(root, alpha, [
+    'add',
+    'survives the clone',
+    '-k',
+    'debt',
+    '-w',
+    'internal',
+    '--json',
+  ]);
+  const { id } = JSON.parse(added.stdout);
+  const clone = await gitRepository(root, 'alpha-clone');
+
+  const result = agentBacklog(root, root, [
+    'repos',
+    'move',
+    'alpha',
+    'alpha-clone',
+    '--json',
+  ]);
+
+  assert.equal(result.status, 0, result.stderr);
+  const listed = agentBacklog(root, clone, ['list', '--json']);
+  assert.deepEqual(
+    JSON.parse(listed.stdout).map((item: { id: number }) => item.id),
+    [id],
+  );
+});
+
+test('repos move refuses a folder whose repository holds items, and changes nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  const beta = await gitRepository(root, 'beta');
+  for (const [directory, title] of [
+    [alpha, 'in alpha'],
+    [beta, 'in beta'],
+  ] as const) {
+    agentBacklog(root, directory, [
+      'add',
+      title,
+      '-k',
+      'debt',
+      '-w',
+      'internal',
+      '--json',
+    ]);
+  }
+  const before = agentBacklog(root, root, ['repos', '--json']).stdout;
+  const betaId = JSON.parse(before).find(
+    (repo: { name: string }) => repo.name === 'beta',
+  ).id;
+
+  const result = agentBacklog(root, root, [
+    'repos',
+    'move',
+    'alpha',
+    beta,
+    '--json',
+  ]);
+
+  assert.deepEqual(result, {
+    status: 1,
+    stdout: '',
+    stderr: `The folder is already repository "beta" (#${betaId}) at ${await realpath(join(beta, '.git'))}, which holds 1 item; move or remove them first.\n`,
+  });
+  assert.equal(agentBacklog(root, root, ['repos', '--json']).stdout, before);
+});
+
+test('repos move to a folder that is no Git checkout fails and changes nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  agentBacklog(root, alpha, ['list', '--json']);
+  const plain = join(root, 'plain');
+  await mkdir(plain);
+  const before = agentBacklog(root, root, ['repos', '--json']).stdout;
+
+  const result = agentBacklog(root, root, [
+    'repos',
+    'move',
+    'alpha',
+    plain,
+    '--json',
+  ]);
+
+  assert.deepEqual(result, {
+    status: 1,
+    stdout: '',
+    stderr: `"${plain}" is not a Git checkout.\n`,
+  });
+  assert.equal(agentBacklog(root, root, ['repos', '--json']).stdout, before);
 });
 
 test('add without --repo files the item under the working directory repository', async () => {

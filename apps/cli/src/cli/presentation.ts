@@ -173,6 +173,20 @@ export function printRepositories(
   }
 }
 
+export function printMovedRepository(
+  repository: RepositorySummary,
+  json: boolean,
+): void {
+  if (json) {
+    printJson(repository);
+    return;
+  }
+
+  clack.log.success(
+    `${repository.name} (#${repository.id}) now lives at ${repository.gitCommonDirectory}`,
+  );
+}
+
 export function printDoctorReport(report: DoctorReport, json: boolean): void {
   if (json) {
     printJson(report);
