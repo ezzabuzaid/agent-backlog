@@ -87,6 +87,13 @@ function messageOf(error: unknown): string {
   return Error.isError(error) ? error.message : String(error);
 }
 
+// A reader that closes the pipe early (`| head`) ends the run quietly, as git
+// and coreutils do: the shell sees 141, 128 + SIGPIPE (#7250).
+process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code === 'EPIPE') process.exit(141);
+  throw error;
+});
+
 async function main(): Promise<void> {
   const args = parseCliArguments(process.argv.slice(2));
   const json = args.values.json ?? false;

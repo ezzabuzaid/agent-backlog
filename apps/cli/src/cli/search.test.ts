@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -302,4 +303,26 @@ test('list --ids with an id that is no positive whole number, a search or --sess
       { status: 1, stdout: '', stderr: message },
     );
   }
+});
+
+test('list --json exits quietly with 141 when its reader closes the pipe early', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-epipe-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  add(home, alpha, 'a pipe reader that stops early');
+
+  const child = spawn(
+    process.execPath,
+    ['--no-warnings', CLI, 'list', '--all-repos', '--json'],
+    { cwd: alpha, env: { ...process.env, HOME: home } },
+  );
+  child.stdout.destroy();
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
+  const [code] = await once(child, 'close');
+
+  assert.equal(code, 141);
+  assert.equal(stderr, '');
 });
