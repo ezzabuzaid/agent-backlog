@@ -1,0 +1,35 @@
+# Dependencies and Nx state
+node_modules/
+.nx/
+
+# Build and test output
+dist/
+out-tsc/
+coverage/
+test-results.xml
+*.tsbuildinfo
+vite.config.*.timestamp*
+vitest.config.*.timestamp*
+
+# Generated sdk-it clients: only the committed stubs stay
+**/.sdk-it/*
+!**/.sdk-it/package.json
+!**/.sdk-it/tsconfig.json
+
+# Local configuration
+.env*
+!.env.example
+
+# Agent tools
+.playwright-mcp/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Mod plugin type files that `claude plugin` writes for the editor
+backlog-tickets/.claude-plugin/types/
+backlog-tickets/tsconfig.json

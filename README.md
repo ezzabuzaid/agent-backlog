@@ -1,0 +1,19 @@
+# agent-backlog
+
+A local backlog for coding agents, and its Claude Code mod.
+
+| Folder                                 | What lives there                                                                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apps/cli`](./apps/cli/README.md)     | The `agent-backlog` CLI: one SQLite backlog for every repository, with conditions, readiness, search and an explorer                                                                        |
+| [`backlog-tickets`](./backlog-tickets) | A Claude Code mod: each `#7194` in a reply is a link, and a click shows the ticket from `agent-backlog show <id> --json`; `/ticket-view` picks `band` (default), `pane`, `inline` or `full` |
+
+Install the mod from the `ezzabuzaid` marketplace:
+
+```
+/plugin marketplace add ezzabuzaid/agent-plugin
+/plugin install backlog-tickets@ezzabuzaid
+```
+
+The commands are in [AGENTS.md](./AGENTS.md). The mod's tests: `claude plugin test backlog-tickets`.
+
+The code moved here from agent-plugin on 2026-12-04; its earlier history is there, up to commit `a1d5f402`.
