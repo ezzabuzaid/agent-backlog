@@ -25,20 +25,53 @@ function prose(text: string): string[] {
   return text.split(/(```[\s\S]*?```|`[^`\n]*`)/);
 }
 
-// Every #number is linked: ticket ids are one global sequence, so nearly every such number is a ticket,
-// and listing them all to check costs ~16 MB of JSON (2026-12-04), past $.process.run's 4 MB cap.
-// A number that is no ticket shows agent-backlog's own answer when clicked.
-function linkify(text: string): { text: string; linked: string[] } {
-  const linked = new Set<string>();
-  const parts = prose(text).map((part, index) =>
-    index % 2 === 1
-      ? part
-      : part.replace(ID, (_, id: string) => {
-          linked.add(id);
-          return `[#${id}](${LINK}${id})`;
-        }),
-  );
-  return { text: parts.join(''), linked: [...linked] };
+/** The distinct #numbers of the text's prose, first seen first. */
+function idsIn(text: string): string[] {
+  const ids = new Set<string>();
+  prose(text).forEach((part, index) => {
+    if (index % 2 === 0)
+      for (const [, id] of part.matchAll(ID)) ids.add(id as string);
+  });
+  return [...ids];
+}
+
+/** The text with each #number of its prose that is a ticket made a link. */
+function linkify(text: string, tickets: readonly string[]): string {
+  return prose(text)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part.replace(ID, (match, id: string) =>
+            tickets.includes(id) ? `[#${id}](${LINK}${id})` : match,
+          ),
+    )
+    .join('');
+}
+
+/**
+ * Which of a reply's ids are tickets, keyed by the ids joined with commas; `asking` until
+ * agent-backlog answers. A draw may not write state, so the answer is kept here, and a
+ * reload only asks again.
+ */
+const known = new Map<string, readonly string[] | 'asking'>();
+
+/** Asks agent-backlog which of the ids are tickets, keeps the answer and draws again. */
+async function ask($: EngineInterface, key: string): Promise<void> {
+  known.set(key, 'asking');
+  const tickets = await $.process
+    .run(['agent-backlog', 'list', '--ids', key, '--json'], {
+      timeoutMs: 15_000,
+    })
+    .then((run) =>
+      run.exitCode === 0
+        ? (JSON.parse(run.stdout) as Pick<Ticket, 'id'>[]).map((ticket) =>
+            String(ticket.id),
+          )
+        : [],
+    )
+    .catch(() => []);
+  known.set(key, tickets);
+  $.ui.invalidate('ui.render');
 }
 
 async function viewOf($: EngineInterface): Promise<View> {
@@ -200,8 +233,13 @@ export const register: Register = (on) => {
   });
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    const { text, linked } = linkify(e.props.text);
-    if (linked.length === 0) return next(e);
+    const ids = idsIn(e.props.text);
+    if (ids.length === 0) return next(e);
+    const key = ids.join(',');
+    const tickets = known.get(key);
+    if (tickets === undefined) void ask($, key);
+    if (tickets === undefined || tickets === 'asking' || tickets.length === 0)
+      return next(e);
     const elements = $.ui.resolve(e);
     const { Box, Markdown } = elements;
     const reply = e.requestId;
@@ -212,8 +250,8 @@ export const register: Register = (on) => {
       <Box flexDirection="column">
         <Markdown
           key="tickets"
-          text={text}
-          pressableLinks={linked.map((id) => `${LINK}${id}`)}
+          text={linkify(e.props.text, tickets)}
+          pressableLinks={tickets.map((id) => `${LINK}${id}`)}
           onLinkPress={(link) => press($, link.href.slice(LINK.length), reply)}
         />
         {card ? (

@@ -31,6 +31,7 @@ export interface CliArguments {
     clean?: string[];
     description?: string;
     help?: boolean;
+    ids?: string;
     json?: boolean;
     kind?: string;
     limit?: string;
@@ -63,6 +64,7 @@ export function parseCliArguments(args: string[]): CliArguments {
       'all-repos': { type: 'boolean', default: false },
       description: { type: 'string', short: 'd' },
       help: { type: 'boolean', short: 'h', default: false },
+      ids: { type: 'string' },
       json: { type: 'boolean', default: false },
       kind: { type: 'string', short: 'k' },
       limit: { type: 'string' },
@@ -88,6 +90,7 @@ export function parseCliArguments(args: string[]): CliArguments {
       clean: parsedValues.clean,
       description: parsedValues.description,
       help: parsedValues.help,
+      ids: parsedValues.ids,
       json: parsedValues.json,
       kind: parsedValues.kind,
       limit: parsedValues.limit,

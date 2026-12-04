@@ -267,9 +267,10 @@ async function listItems(context: CommandContext) {
     await listSessionItems(context, args.values.session);
     return;
   }
+  // --ids names items of any repository, so the current one is no default scope.
   const items = await matchingItems(
     context,
-    resolveFilters(args, repository),
+    resolveFilters(args, repository, args.values.ids !== undefined),
   )();
   const conditions = await evaluateConditions(
     repository,
@@ -292,6 +293,9 @@ async function listSessionItems(
   if (!session.trim()) throw new Error('--session takes a session id.');
   if (args.values.search !== undefined || args.values.similar !== undefined) {
     throw new Error('Use either --session or a search, not both.');
+  }
+  if (args.values.ids !== undefined) {
+    throw new Error('Use either --session or --ids, not both.');
   }
   const items = repository.listWrittenBy(
     session,
@@ -324,9 +328,9 @@ async function exploreItems(context: CommandContext) {
 }
 
 /**
- * The items that the filters and the words of --search or the text of
- * --similar select, best match first. Each call searches again, so it sees
- * every write before it.
+ * The items that the filters and the ids of --ids, the words of --search or
+ * the text of --similar select; a search gives them best match first. Each
+ * call searches again, so it sees every write before it.
  */
 function matchingItems(
   context: CommandContext,
@@ -340,6 +344,13 @@ function matchingItems(
   }
   if (args.values.limit !== undefined && !similar) {
     throw new Error('--limit counts the items of --similar; give --similar.');
+  }
+  if (args.values.ids !== undefined) {
+    if (words || similar) {
+      throw new Error('Use either --ids or a search, not both.');
+    }
+    const ids = resolveIds(args.values.ids);
+    return async () => repository.listIds(ids, filters);
   }
   const limit = resolveLimit(args.values.limit);
   // The search modules load only when a search runs, so the other commands
@@ -384,6 +395,18 @@ function matchingItems(
     };
   }
   return async () => repository.list(filters);
+}
+
+function resolveIds(value: string): number[] {
+  return value.split(',').map((part) => {
+    const id = Number(part.trim());
+    if (!part.trim() || !Number.isSafeInteger(id) || id <= 0) {
+      throw new Error(
+        `--ids takes positive item ids separated by commas; got "${value}".`,
+      );
+    }
+    return id;
+  });
 }
 
 function resolveLimit(value?: string): number {

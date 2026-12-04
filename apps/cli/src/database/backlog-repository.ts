@@ -159,7 +159,12 @@ export class BacklogRepository {
 
   /** The items that the session wrote, in the order of list, within the filters. */
   listWrittenBy(session: string, filters: BacklogFilters = {}): BacklogItem[] {
-    return this.#list(filters, session);
+    return this.#list(filters, { writtenBy: session });
+  }
+
+  /** The items of the ids that exist, in the order of list, within the filters. */
+  listIds(ids: readonly number[], filters: BacklogFilters = {}): BacklogItem[] {
+    return this.#list(filters, { ids });
   }
 
   /** The writes of the session to each of the items, oldest first. */
@@ -228,18 +233,26 @@ export class BacklogRepository {
     return this.#list(filters);
   }
 
-  #list(filters: BacklogFilters, writtenBy?: string): BacklogItem[] {
+  #list(
+    filters: BacklogFilters,
+    only?: { writtenBy: string } | { ids: readonly number[] },
+  ): BacklogItem[] {
     const clauses: string[] = [];
     const parameters: SQLInputValue[] = [];
 
-    if (writtenBy !== undefined) {
+    if (only !== undefined && 'writtenBy' in only) {
       clauses.push(
         `EXISTS (
            SELECT 1 FROM item_events
            WHERE item_events.item_id = backlog.id AND item_events.session = ?
          )`,
       );
-      parameters.push(writtenBy);
+      parameters.push(only.writtenBy);
+    }
+
+    if (only !== undefined && 'ids' in only) {
+      clauses.push('backlog.id IN (SELECT value FROM json_each(?))');
+      parameters.push(JSON.stringify(only.ids));
     }
 
     if (filters.repositoryId !== undefined) {

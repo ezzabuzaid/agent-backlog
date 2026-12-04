@@ -168,3 +168,138 @@ test('list --search lists the best match first', async () => {
     [best, medium, worst],
   );
 });
+
+test('list --ids lists the items of the ids in any repository and status, as list --json prints them, and leaves out ids that do not exist', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-search-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const beta = await gitRepository(home, 'beta');
+  const inAlpha = add(home, alpha, 'flaky reaper on CI');
+  const inBeta = add(home, beta, 'docker build fails on arm64');
+  const unasked = add(home, alpha, 'slow typecheck');
+  const done = agentBacklog(home, beta, ['done', String(inBeta), '--json']);
+  assert.equal(done.status, 0, done.stderr);
+
+  const listed = agentBacklog(home, alpha, [
+    'list',
+    '--ids',
+    `${inAlpha},${inBeta},99999`,
+    '--json',
+  ]);
+  const everything = agentBacklog(home, alpha, [
+    'list',
+    '--all-repos',
+    '--json',
+  ]);
+
+  assert.equal(listed.status, 0, listed.stderr);
+  const items: { id: number }[] = JSON.parse(listed.stdout);
+  assert.deepEqual(
+    items.map((item) => item.id).sort(),
+    [inAlpha, inBeta].sort(),
+  );
+  assert.deepEqual(
+    items.toSorted((left, right) => left.id - right.id),
+    JSON.parse(everything.stdout)
+      .filter((item: { id: number }) => item.id !== unasked)
+      .toSorted(
+        (left: { id: number }, right: { id: number }) => left.id - right.id,
+      ),
+  );
+});
+
+test('list --ids keeps only the ids within --repo and --status', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-search-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const beta = await gitRepository(home, 'beta');
+  const openInAlpha = add(home, alpha, 'flaky reaper on CI');
+  const doneInAlpha = add(home, alpha, 'slow typecheck');
+  const openInBeta = add(home, beta, 'docker build fails on arm64');
+  const done = agentBacklog(home, alpha, [
+    'done',
+    String(doneInAlpha),
+    '--json',
+  ]);
+  assert.equal(done.status, 0, done.stderr);
+  const ids = `${openInAlpha},${doneInAlpha},${openInBeta}`;
+
+  const inBeta = agentBacklog(home, alpha, [
+    'list',
+    '--ids',
+    ids,
+    '--repo',
+    'beta',
+    '--json',
+  ]);
+  const open = agentBacklog(home, alpha, [
+    'list',
+    '--ids',
+    ids,
+    '--status',
+    'open',
+    '--json',
+  ]);
+
+  assert.deepEqual(
+    JSON.parse(inBeta.stdout).map((item: { id: number }) => item.id),
+    [openInBeta],
+  );
+  assert.deepEqual(
+    JSON.parse(open.stdout)
+      .map((item: { id: number }) => item.id)
+      .sort(),
+    [openInAlpha, openInBeta].sort(),
+  );
+});
+
+test('list --ids with an id that is no positive whole number, a search or --session fails with one plain line on stderr', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-search-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+
+  const notAnId = agentBacklog(home, alpha, [
+    'list',
+    '--ids',
+    '12,#13',
+    '--json',
+  ]);
+  const zero = agentBacklog(home, alpha, ['list', '--ids', '0', '--json']);
+  const withSearch = agentBacklog(home, alpha, [
+    'list',
+    '--ids',
+    '12',
+    '--search',
+    'docker',
+    '--json',
+  ]);
+  const withSession = agentBacklog(home, alpha, [
+    'list',
+    '--ids',
+    '12',
+    '--session',
+    'a-session',
+    '--json',
+  ]);
+
+  for (const [run, message] of [
+    [
+      notAnId,
+      '--ids takes positive item ids separated by commas; got "12,#13".\n',
+    ],
+    [zero, '--ids takes positive item ids separated by commas; got "0".\n'],
+    [withSearch, 'Use either --ids or a search, not both.\n'],
+    [withSession, 'Use either --session or --ids, not both.\n'],
+  ] as const) {
+    assert.deepEqual(
+      { status: run.status, stdout: run.stdout, stderr: run.stderr },
+      { status: 1, stdout: '', stderr: message },
+    );
+  }
+});

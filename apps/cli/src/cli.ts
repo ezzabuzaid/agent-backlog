@@ -16,6 +16,7 @@ Usage:
   agent-backlog doctor [--json]
   agent-backlog explore [filters]
   agent-backlog list [filters] [--json]
+  agent-backlog list --ids <id,...> [filters] [--json]
   agent-backlog list --session <id> [--repo <name|id> | --all-repos] [--json]
   agent-backlog repos [--json]
   agent-backlog show <id> [--json]
@@ -52,6 +53,8 @@ Options:
       --search <query>       Items containing every word
       --similar <text>       Items most like the text, by meaning and words
       --limit <n>            How many --similar items (default 10)
+      --ids <id,...>         Only the items of these ids that exist, any
+                             repository unless --repo
       --session <id>         Items a Claude Code session wrote, any status,
                              with its writes (sessionEvents in --json)
   -d, --description <text>  Full context

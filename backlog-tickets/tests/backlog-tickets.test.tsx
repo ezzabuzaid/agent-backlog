@@ -66,16 +66,28 @@ const typed = {
   presentation: { isFullscreen: false, columns: 120 },
 } as const;
 
-/** agent-backlog as the engine's process answers it: `show` knows ticket 7194 alone. */
+/** agent-backlog as the engine's process answers it: ticket 7194 alone exists. */
 const backlog = (argv: readonly string[]) => {
-  const [, command, id] = argv;
+  const [, command, ...rest] = argv;
   const ran = { isStdoutTruncated: false, isStderrTruncated: false };
-  if (command === 'show' && id === '7194')
+  if (command === 'list' && rest[0] === '--ids') {
+    const found = rest[1]
+      ?.split(',')
+      .filter((id) => id === '7194')
+      .map(() => TICKET);
+    return { ...ran, exitCode: 0, stdout: JSON.stringify(found), stderr: '' };
+  }
+  if (command === 'show' && rest[0] === '7194')
     return { ...ran, exitCode: 0, stdout: JSON.stringify(TICKET), stderr: '' };
-  return { ...ran, exitCode: 1, stdout: '', stderr: `no such ticket #${id}` };
+  return {
+    ...ran,
+    exitCode: 1,
+    stdout: '',
+    stderr: `no such ticket #${rest[0]}`,
+  };
 };
 
-test('in the pane view, a reply links each #number and a click shows the ticket beside the chat', async ($, on) => {
+test('in the pane view, a reply links each ticket id and a click shows the ticket beside the chat', async ($, on) => {
   on('process.run', (_, e) => ({ value: backlog(e.argv) }));
   on('command.register', () => ({ value: { command: 'ticket-view' } }));
   on('store.get', () => ({ value: 'pane' }));
@@ -87,7 +99,7 @@ test('in the pane view, a reply links each #number and a click shows the ticket 
     reply('Filed as #7194; GitHub PR #123 is unrelated.'),
   );
   expect((await ui.find({ type: 'Markdown' }))?.props.text).toBe(
-    `Filed as [#7194](${HREF}); GitHub PR [#123](https://agent-backlog.invalid/123) is unrelated.`,
+    `Filed as [#7194](${HREF}); GitHub PR #123 is unrelated.`,
   );
 
   await ui.press({ key: 'tickets', link: { href: HREF } });
@@ -167,24 +179,84 @@ test('a ticket id inside code is not linked', async ($, on) => {
   await ui.unmount();
 });
 
-test("a number that is no ticket opens the view with agent-backlog's answer", async ($, on) => {
-  on('process.run', (_, e) => ({ value: backlog(e.argv) }));
+test("a ticket gone by the click opens the view with agent-backlog's answer", async ($, on) => {
+  on('process.run', (_, e) => ({
+    value:
+      e.argv[1] === 'show'
+        ? {
+            isStdoutTruncated: false,
+            isStderrTruncated: false,
+            exitCode: 1,
+            stdout: '',
+            stderr: 'no such ticket #7194',
+          }
+        : backlog(e.argv),
+  }));
   on('command.register', () => ({ value: { command: 'ticket-view' } }));
   on('store.get', () => ({ value: 'pane' }));
   on('ui.open', () => ({ value: { isPlaced: true } }));
   on('session.start', (_, e) => ({ cwd: e.cwd }));
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true });
 
-  const ui = await $.ui.mount(reply('PR #123 is not a ticket.'));
-  await ui.press({
-    key: 'tickets',
-    link: { href: 'https://agent-backlog.invalid/123' },
-  });
+  const ui = await $.ui.mount(reply('See #7194.'));
+  await ui.press({ key: 'tickets', link: { href: HREF } });
   const shown = await $.ui.mount(pane);
-  expect((await shown.find({ type: 'Text', text: /#123/ }))?.text).toBe(
-    '#123: no such ticket #123',
+  expect((await shown.find({ type: 'Text', text: /#7194/ }))?.text).toBe(
+    '#7194: no such ticket #7194',
   );
   await shown.unmount();
+  await ui.unmount();
+});
+
+test("a reply's ids are asked of agent-backlog once, however often it is drawn", async ($, on) => {
+  const asked: (readonly string[])[] = [];
+  on('process.run', (_, e) => {
+    asked.push(e.argv);
+    return { value: backlog(e.argv) };
+  });
+  on('command.register', () => ({ value: { command: 'ticket-view' } }));
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true });
+
+  const first = await $.ui.mount(reply('See #7194, not #123; #7194 again.'));
+  const again = await $.ui.mount(
+    reply('See #7194, not #123; #7194 again.', 'reply-2'),
+  );
+
+  expect(asked).toEqual([
+    ['agent-backlog', 'list', '--ids', '7194,123', '--json'],
+  ]);
+  expect((await again.find({ type: 'Markdown' }))?.props.text).toBe(
+    `See [#7194](${HREF}), not #123; [#7194](${HREF}) again.`,
+  );
+  await again.unmount();
+  await first.unmount();
+});
+
+test('until agent-backlog answers, the reply is drawn by the engine', async ($, on) => {
+  const answer = Promise.withResolvers<void>();
+  on('process.run', async (_, e) => {
+    await answer.promise;
+    return { value: backlog(e.argv) };
+  });
+  on('command.register', () => ({ value: { command: 'ticket-view' } }));
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e);
+    return <Text>engine</Text>;
+  });
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true });
+
+  const ui = await $.ui.mount(reply('See #7194.'));
+  const before = await ui.find({ type: 'Text', text: /engine/ });
+  answer.resolve();
+  const after = await $.ui.mount(reply('See #7194.', 'reply-2'));
+
+  expect(before?.text).toBe('engine');
+  expect((await after.find({ type: 'Markdown' }))?.props.text).toBe(
+    `See [#7194](${HREF}).`,
+  );
+  await after.unmount();
   await ui.unmount();
 });
 
@@ -340,14 +412,17 @@ test('each kind of condition shows its own line', async ($, on) => {
     { kind: 'until', state: 'not-met', text: 'a third consumer' },
     { kind: 'decision', state: 'not-met', question: 'Ship it?' },
   ];
-  on('process.run', () => ({
-    value: {
-      isStdoutTruncated: false,
-      isStderrTruncated: false,
-      exitCode: 0,
-      stdout: JSON.stringify({ ...TICKET, conditions }),
-      stderr: '',
-    },
+  on('process.run', (_, e) => ({
+    value:
+      e.argv[1] === 'list'
+        ? backlog(e.argv)
+        : {
+            isStdoutTruncated: false,
+            isStderrTruncated: false,
+            exitCode: 0,
+            stdout: JSON.stringify({ ...TICKET, conditions }),
+            stderr: '',
+          },
   }));
   on('command.register', () => ({ value: { command: 'ticket-view' } }));
   on('store.get', () => ({ value: 'pane' }));
@@ -375,14 +450,17 @@ test('each kind of condition shows its own line', async ($, on) => {
 
 test('the band keeps a long title whole and its status before it, for the terminal to cut at the line end', async ($, on) => {
   const title = `${'claude-pool: #forward and #askProfile repeat the upstream send '.repeat(3)}end`;
-  on('process.run', () => ({
-    value: {
-      isStdoutTruncated: false,
-      isStderrTruncated: false,
-      exitCode: 0,
-      stdout: JSON.stringify({ ...TICKET, title }),
-      stderr: '',
-    },
+  on('process.run', (_, e) => ({
+    value:
+      e.argv[1] === 'list'
+        ? backlog(e.argv)
+        : {
+            isStdoutTruncated: false,
+            isStderrTruncated: false,
+            exitCode: 0,
+            stdout: JSON.stringify({ ...TICKET, title }),
+            stderr: '',
+          },
   }));
   on('command.register', () => ({ value: { command: 'ticket-view' } }));
   on('store.get', () => ({ value: 'band' }));
