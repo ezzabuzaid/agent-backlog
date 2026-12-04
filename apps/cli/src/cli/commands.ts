@@ -235,7 +235,9 @@ async function listReady({ arguments: args, repository }: CommandContext) {
   const entries = evaluated.flatMap(
     ({ item, conditions: itemConditions, readiness }): ReadyEntry[] => {
       if (readiness === 'ready') {
-        return [{ ...item, readiness, newlyReady: newlyReady.has(item.id) }];
+        return [
+          { ...item, readiness, newlyReady: newlyReady.includes(item.id) },
+        ];
       }
       if (readiness === 'unknown') {
         return [
@@ -315,7 +317,7 @@ async function listSessionItems(
     items.map((item) => ({
       ...item,
       readiness: readinessOf(item, conditions.get(item.id) ?? []),
-      sessionEvents: events.get(item.id) ?? [],
+      sessionEvents: events[item.id] ?? [],
     })),
     args.values.json ?? false,
   );

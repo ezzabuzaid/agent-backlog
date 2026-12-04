@@ -6,15 +6,21 @@ import { open } from '@zukhruf/sqlite-open';
 import { transaction } from '@zukhruf/sqlite-transaction';
 
 import {
+  AmbiguousRepositoryError,
+  type Backlog,
   type BacklogFilters,
   type BacklogItem,
+  BacklogItemNotFoundError,
   type BacklogKind,
   type BacklogStats,
   type BacklogStatus,
+  BlockingItemRemovalError,
   type ConditionInput,
   type CreateBacklogItem,
+  type DatabaseDiagnostics,
   type GitRepository,
   type ItemEvent,
+  RepositoryNotFoundError,
   type RepositorySummary,
   type SessionWrite,
   type UpdateBacklogItem,
@@ -27,12 +33,6 @@ import {
 
 import { ConditionRepository } from './condition-repository.ts';
 import {
-  AmbiguousRepositoryError,
-  BacklogItemNotFoundError,
-  BlockingItemRemovalError,
-  RepositoryNotFoundError,
-} from './errors.ts';
-import {
   readNullableNumber,
   readNullableString,
   readNumber,
@@ -43,14 +43,6 @@ import { recordSessionWrite } from './session-writes.ts';
 
 const DATABASE_FILENAME = 'backlog.sqlite';
 const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
-
-export interface DatabaseDiagnostics {
-  databasePath: string;
-  foreignKeyViolationCount: number;
-  integrityMessages: string[];
-  schemaVersion: number;
-  sqliteVersion: string;
-}
 
 /** An item as the search index reads it, with the version of its last write. */
 export interface BacklogIndexRow {
@@ -77,7 +69,7 @@ interface BacklogRepositoryOptions {
   readOnly?: boolean;
 }
 
-export class BacklogRepository {
+export class BacklogRepository implements Backlog {
   readonly databasePath: string;
   readonly conditions: ConditionRepository;
   readonly #database: DatabaseSync;
@@ -142,11 +134,11 @@ export class BacklogRepository {
     return this.#list(filters, { ids });
   }
 
-  /** The writes of the session to each of the items, oldest first. */
+  /** The writes of the session to each of the items, oldest first, by item id. */
   eventsOf(
     session: string,
     itemIds: readonly number[],
-  ): Map<number, ItemEvent[]> {
+  ): Partial<Record<number, ItemEvent[]>> {
     const rows = this.#database
       .prepare(
         `SELECT item_id, action, at_ms FROM item_events
@@ -154,16 +146,14 @@ export class BacklogRepository {
          ORDER BY rowid`,
       )
       .all(session, JSON.stringify(itemIds));
-    const events = new Map<number, ItemEvent[]>();
+    const events: Partial<Record<number, ItemEvent[]>> = {};
     for (const row of rows) {
       const itemId = readNumber(row, 'item_id');
       const action = readString(row, 'action');
       if (!isItemAction(action)) {
         throw new Error(`Unexpected item event action: ${action}`);
       }
-      const itemEvents = events.get(itemId) ?? [];
-      itemEvents.push({ action, atMs: readNumber(row, 'at_ms') });
-      events.set(itemId, itemEvents);
+      (events[itemId] ??= []).push({ action, atMs: readNumber(row, 'at_ms') });
     }
     return events;
   }

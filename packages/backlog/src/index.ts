@@ -1,5 +1,11 @@
+export type {
+  Backlog,
+  BacklogConditions,
+  MaybePromise,
+} from './domain/backlog.ts';
 export {
   BACKLOG_KINDS,
+  BACKLOG_STATUSES,
   type BacklogFilters,
   type BacklogItem,
   type BacklogKind,
@@ -31,8 +37,24 @@ export {
   type StoredCondition,
   readinessOf,
 } from './domain/condition.ts';
-export type { DoctorCheck, DoctorReport } from './domain/doctor-report.ts';
+export type {
+  DatabaseDiagnostics,
+  DoctorCheck,
+  DoctorReport,
+} from './domain/doctor-report.ts';
 export {
+  AmbiguousRepositoryError,
+  BacklogItemNotFoundError,
+  BlockedByCycleError,
+  BlockingItemRemovalError,
+  ConditionAlreadyMetError,
+  ConditionNotFoundError,
+  NoOpenDecisionError,
+  OpenDecisionExistsError,
+  RepositoryNotFoundError,
+} from './domain/errors.ts';
+export {
+  ITEM_ACTIONS,
   type ItemAction,
   type ItemEvent,
   type SessionItem,

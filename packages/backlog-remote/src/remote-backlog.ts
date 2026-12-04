@@ -1,0 +1,314 @@
+import { isEncodedReason } from '@zukhruf/rpc';
+import z from 'zod';
+
+import type {
+  Backlog,
+  BacklogConditions,
+  BacklogFilters,
+  BacklogItem,
+  BacklogStats,
+  BacklogStatus,
+  CheckedCondition,
+  ConditionCheck,
+  ConditionInput,
+  ConditionState,
+  CreateBacklogItem,
+  DatabaseDiagnostics,
+  GitRepository,
+  ItemEvent,
+  OpenDecision,
+  RepositorySummary,
+  SessionWrite,
+  StoredCondition,
+  UpdateBacklogItem,
+} from '@agent-backlog/backlog';
+
+import {
+  OPERATIONS,
+  type OperationPath,
+  type Operations,
+  backlogErrors,
+} from './operations.ts';
+
+/**
+ * One call of an operation, with its answer checked by the operation's own
+ * schema: the intersection refuses the schema of another operation.
+ */
+type Call = <P extends OperationPath, T>(
+  path: P,
+  answer: z.ZodType<T> & Operations[P]['answer'],
+  parameters: unknown[],
+) => Promise<T>;
+
+/** The body of each answer of `serveBacklog`. */
+const answerBody = z.object({
+  result: z.unknown().optional(),
+  error: z.unknown().optional(),
+});
+
+/**
+ * A backlog that a `serveBacklog` server answers, at `url` (its origin, such
+ * as http://127.0.0.1:47801). Each operation is one POST; an error that the
+ * server's backlog threw is thrown here as the same class with its message.
+ */
+export class RemoteBacklog implements Backlog {
+  readonly conditions: RemoteConditions;
+  readonly #url: URL;
+
+  constructor(url: string | URL) {
+    this.#url = new URL('backlog/', url);
+    this.conditions = new RemoteConditions(this.#call);
+  }
+
+  registerRepository(repository: GitRepository): Promise<RepositorySummary> {
+    return this.#call(
+      'registerRepository',
+      OPERATIONS.registerRepository.answer,
+      [repository],
+    );
+  }
+
+  getRepository(selector: string): Promise<RepositorySummary> {
+    return this.#call('getRepository', OPERATIONS.getRepository.answer, [
+      selector,
+    ]);
+  }
+
+  findRepositoryByGitCommonDirectory(
+    gitCommonDirectory: string,
+  ): Promise<RepositorySummary | null> {
+    return this.#call(
+      'findRepositoryByGitCommonDirectory',
+      OPERATIONS.findRepositoryByGitCommonDirectory.answer,
+      [gitCommonDirectory],
+    );
+  }
+
+  listRepositories(): Promise<RepositorySummary[]> {
+    return this.#call(
+      'listRepositories',
+      OPERATIONS.listRepositories.answer,
+      [],
+    );
+  }
+
+  moveRepository(
+    selector: string,
+    target: GitRepository,
+  ): Promise<RepositorySummary> {
+    return this.#call('moveRepository', OPERATIONS.moveRepository.answer, [
+      selector,
+      target,
+    ]);
+  }
+
+  create(
+    repository: GitRepository,
+    input: CreateBacklogItem,
+    conditions?: readonly ConditionInput[],
+    by?: SessionWrite,
+  ): Promise<BacklogItem> {
+    return this.#call('create', OPERATIONS.create.answer, [
+      repository,
+      input,
+      conditions,
+      by,
+    ]);
+  }
+
+  update(
+    id: number,
+    input: UpdateBacklogItem,
+    by?: SessionWrite,
+  ): Promise<BacklogItem> {
+    return this.#call('update', OPERATIONS.update.answer, [id, input, by]);
+  }
+
+  setStatus(
+    id: number,
+    status: BacklogStatus,
+    by?: SessionWrite,
+  ): Promise<BacklogItem> {
+    return this.#call('setStatus', OPERATIONS.setStatus.answer, [
+      id,
+      status,
+      by,
+    ]);
+  }
+
+  remove(id: number, by?: SessionWrite): Promise<BacklogItem> {
+    return this.#call('remove', OPERATIONS.remove.answer, [id, by]);
+  }
+
+  get(id: number): Promise<BacklogItem> {
+    return this.#call('get', OPERATIONS.get.answer, [id]);
+  }
+
+  list(filters?: BacklogFilters): Promise<BacklogItem[]> {
+    return this.#call('list', OPERATIONS.list.answer, [filters]);
+  }
+
+  listIds(
+    ids: readonly number[],
+    filters?: BacklogFilters,
+  ): Promise<BacklogItem[]> {
+    return this.#call('listIds', OPERATIONS.listIds.answer, [ids, filters]);
+  }
+
+  listWrittenBy(
+    session: string,
+    filters?: BacklogFilters,
+  ): Promise<BacklogItem[]> {
+    return this.#call('listWrittenBy', OPERATIONS.listWrittenBy.answer, [
+      session,
+      filters,
+    ]);
+  }
+
+  items(ids: readonly number[]): Promise<BacklogItem[]> {
+    return this.#call('items', OPERATIONS.items.answer, [ids]);
+  }
+
+  eventsOf(
+    session: string,
+    itemIds: readonly number[],
+  ): Promise<Partial<Record<number, ItemEvent[]>>> {
+    return this.#call('eventsOf', OPERATIONS.eventsOf.answer, [
+      session,
+      itemIds,
+    ]);
+  }
+
+  stats(
+    repositoryId: number | undefined,
+    sinceMs: number,
+  ): Promise<BacklogStats> {
+    return this.#call('stats', OPERATIONS.stats.answer, [
+      repositoryId,
+      sinceMs,
+    ]);
+  }
+
+  diagnose(): Promise<DatabaseDiagnostics> {
+    return this.#call('diagnose', OPERATIONS.diagnose.answer, []);
+  }
+
+  /**
+   * Sends one operation and checks its answer: the server may run another
+   * commit of this repository, and a mismatch fails here with its paths
+   * instead of in the caller.
+   */
+  #call: Call = async (path, answer, parameters) => {
+    const response = await fetch(new URL(path, this.#url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(trimLeftOut(parameters)),
+    });
+    if (!response.headers.get('content-type')?.startsWith('application/json')) {
+      throw new TypeError(
+        `The backlog server answered ${path} with ${response.status} and no JSON.`,
+      );
+    }
+    const { result, error } = answerBody.parse(await response.json());
+    if (isEncodedReason(error)) throw backlogErrors.decode(error);
+    return answer.parse(result);
+  };
+}
+
+class RemoteConditions implements BacklogConditions {
+  readonly #call: Call;
+
+  constructor(call: Call) {
+    this.#call = call;
+  }
+
+  add(
+    itemId: number,
+    inputs: readonly ConditionInput[],
+    by?: SessionWrite,
+  ): Promise<void> {
+    return this.#call('conditions/add', OPERATIONS['conditions/add'].answer, [
+      itemId,
+      inputs,
+      by,
+    ]);
+  }
+
+  list(itemIds?: readonly number[]): Promise<StoredCondition[]> {
+    return this.#call('conditions/list', OPERATIONS['conditions/list'].answer, [
+      itemIds,
+    ]);
+  }
+
+  saveCheck(
+    condition: CheckedCondition,
+    result: { state: ConditionState; detail: string },
+  ): Promise<ConditionCheck> {
+    return this.#call(
+      'conditions/saveCheck',
+      OPERATIONS['conditions/saveCheck'].answer,
+      [condition, result],
+    );
+  }
+
+  markMet(
+    conditionId: number,
+    note: string,
+    by?: SessionWrite,
+  ): Promise<number> {
+    return this.#call(
+      'conditions/markMet',
+      OPERATIONS['conditions/markMet'].answer,
+      [conditionId, note, by],
+    );
+  }
+
+  answer(itemId: number, answer: string, by?: SessionWrite): Promise<void> {
+    return this.#call(
+      'conditions/answer',
+      OPERATIONS['conditions/answer'].answer,
+      [itemId, answer, by],
+    );
+  }
+
+  openDecisions(repositoryId: number | undefined): Promise<OpenDecision[]> {
+    return this.#call(
+      'conditions/openDecisions',
+      OPERATIONS['conditions/openDecisions'].answer,
+      [repositoryId],
+    );
+  }
+
+  markReady(
+    scopeItemIds: readonly number[],
+    readyItemIds: readonly number[],
+  ): Promise<number[]> {
+    return this.#call(
+      'conditions/markReady',
+      OPERATIONS['conditions/markReady'].answer,
+      [scopeItemIds, readyItemIds],
+    );
+  }
+
+  listTriggerProseWithoutConditions(): Promise<number[]> {
+    return this.#call(
+      'conditions/listTriggerProseWithoutConditions',
+      OPERATIONS['conditions/listTriggerProseWithoutConditions'].answer,
+      [],
+    );
+  }
+
+  nowMs(): Promise<number> {
+    return this.#call(
+      'conditions/nowMs',
+      OPERATIONS['conditions/nowMs'].answer,
+      [],
+    );
+  }
+}
+
+/** The arguments without the ones left out at the end, so an operation's defaults apply. */
+function trimLeftOut(parameters: unknown[]): unknown[] {
+  const last = parameters.findLastIndex((value) => value !== undefined);
+  return parameters.slice(0, last + 1);
+}

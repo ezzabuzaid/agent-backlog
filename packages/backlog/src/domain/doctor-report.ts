@@ -10,3 +10,12 @@ export interface DoctorReport {
   checks: DoctorCheck[];
   ok: boolean;
 }
+
+/** The health of the database file that holds the backlog. */
+export interface DatabaseDiagnostics {
+  databasePath: string;
+  foreignKeyViolationCount: number;
+  integrityMessages: string[];
+  schemaVersion: number;
+  sqliteVersion: string;
+}

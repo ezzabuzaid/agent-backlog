@@ -2,17 +2,23 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
 import { transaction } from '@zukhruf/sqlite-transaction';
 
-import type {
-  CheckedCondition,
-  ConditionCheck,
-  ConditionInput,
-  ConditionState,
-  OpenDecision,
-  SessionWrite,
-  StoredCondition,
+import {
+  type BacklogConditions,
+  BacklogItemNotFoundError,
+  BlockedByCycleError,
+  type CheckedCondition,
+  ConditionAlreadyMetError,
+  type ConditionCheck,
+  type ConditionInput,
+  ConditionNotFoundError,
+  type ConditionState,
+  NoOpenDecisionError,
+  type OpenDecision,
+  OpenDecisionExistsError,
+  type SessionWrite,
+  type StoredCondition,
 } from '@agent-backlog/backlog';
 
-import { BacklogItemNotFoundError } from './errors.ts';
 import {
   readNullableNumber,
   readNullableString,
@@ -24,47 +30,8 @@ import { recordSessionWrite } from './session-writes.ts';
 const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
 const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
 
-export class BlockedByCycleError extends Error {
-  constructor(itemId: number, blockingItemId: number) {
-    super(
-      `#${itemId} cannot be blocked by #${blockingItemId}: #${blockingItemId} already waits on #${itemId}.`,
-    );
-    this.name = 'BlockedByCycleError';
-  }
-}
-
-export class ConditionNotFoundError extends Error {
-  constructor(kind: string, id: number) {
-    super(`No ${kind} condition #${id} was found.`);
-    this.name = 'ConditionNotFoundError';
-  }
-}
-
-export class ConditionAlreadyMetError extends Error {
-  constructor(id: number) {
-    super(`Until condition #${id} is already met.`);
-    this.name = 'ConditionAlreadyMetError';
-  }
-}
-
-export class OpenDecisionExistsError extends Error {
-  constructor(itemId: number, question: string) {
-    super(
-      `#${itemId} already waits on the question "${question}". Record its answer with decide first.`,
-    );
-    this.name = 'OpenDecisionExistsError';
-  }
-}
-
-export class NoOpenDecisionError extends Error {
-  constructor(itemId: number) {
-    super(`#${itemId} has no decision that waits for an answer.`);
-    this.name = 'NoOpenDecisionError';
-  }
-}
-
 /** The condition rows of the backlog database. */
-export class ConditionRepository {
+export class ConditionRepository implements BacklogConditions {
   readonly #database: DatabaseSync;
 
   constructor(database: DatabaseSync) {
@@ -249,13 +216,13 @@ export class ConditionRepository {
   }
 
   /**
-   * Records which items of the scope are ready now, and returns the ones that
-   * were not ready at the last record.
+   * Records which items of the scope are ready now, and returns the ids of the
+   * ones that were not ready at the last record.
    */
   markReady(
     scopeItemIds: readonly number[],
     readyItemIds: readonly number[],
-  ): Set<number> {
+  ): number[] {
     return transaction(
       this.#database,
       () => {
@@ -279,7 +246,7 @@ export class ConditionRepository {
              ON CONFLICT (item_id) DO NOTHING`,
           )
           .run(ready);
-        return new Set(newlyReady);
+        return newlyReady;
       },
       { mode: 'immediate' },
     );

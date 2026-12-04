@@ -1,0 +1,33 @@
+{
+  "name": "@agent-backlog/backlog-remote",
+  "version": "0.1.0",
+  "description": "The backlog over HTTP: serveBacklog answers each operation of a backlog, and RemoteBacklog calls them.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "@agent-backlog/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/spec/**",
+    "!**/*.tsbuildinfo",
+    "!**/*.test.*"
+  ],
+  "dependencies": {
+    "@agent-backlog/backlog": "^0.1.0",
+    "@zukhruf/rpc": "^0.8.352",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@agent-backlog/backlog-store": "^0.1.0",
+    "@zukhruf/fs": "^0.8.349",
+    "@zukhruf/net": "^0.8.352"
+  }
+}
