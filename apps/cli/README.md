@@ -72,7 +72,8 @@ Every item is classified on two axes:
 unplanned share — the ratio the work-type axis exists to measure.
 
 `add` and `list` default to the current Git repository. `--repo <name|id>`
-selects another registered repository instead. `repos`, `explore`,
+selects another registered repository instead, and `update <id> --repo <name|id>`
+moves an item to another registered repository. `repos`, `explore`,
 `list --all-repos`, and `add` or `list` with `--repo` work from any directory.
 Run `agent-backlog --help` for the complete command reference. Fully specified
 commands never prompt; missing interactive values and the cross-repository

@@ -53,6 +53,8 @@ export interface CreateBacklogItem {
 }
 
 export interface UpdateBacklogItem {
+  /** The registered repository the item moves to. */
+  repositoryId?: number;
   title?: string;
   description?: string;
   kind?: BacklogKind;

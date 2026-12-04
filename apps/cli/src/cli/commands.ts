@@ -426,6 +426,9 @@ function updateItem(context: SessionContext) {
   const { arguments: args, repository } = context;
   const id = resolveId(args.operands[0]);
   const input: UpdateBacklogItem = {
+    repositoryId: args.values.repo
+      ? repository.getRepository(args.values.repo).id
+      : undefined,
     title: args.values.title,
     description: args.values.description,
     kind: resolveOptionalKind(args.values.kind),

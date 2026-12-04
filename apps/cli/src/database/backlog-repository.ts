@@ -370,6 +370,11 @@ export class BacklogRepository {
     const assignments: string[] = [];
     const parameters: SQLInputValue[] = [];
 
+    if (input.repositoryId !== undefined) {
+      assignments.push('repository_id = ?');
+      parameters.push(input.repositoryId);
+    }
+
     if (input.title !== undefined) {
       assignments.push('title = ?');
       parameters.push(input.title);

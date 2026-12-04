@@ -46,7 +46,8 @@ Conditions (add and wait; each can repeat):
 Options:
   -k, --kind <kind>          Item kind
   -w, --work-type <type>     How the work entered the system
-  -r, --repo <name|id>       Select a registered repository
+  -r, --repo <name|id>       Select a registered repository; on update, move the
+                             item there
       --all-repos            Include every registered repository
       --search <query>       Items containing every word
       --similar <text>       Items most like the text, by meaning and words

@@ -110,6 +110,78 @@ test('add --repo files the item under the named repository, not the working dire
   );
 });
 
+test('update --repo moves the item to the named repository', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  const beta = await gitRepository(root, 'beta');
+  agentBacklog(root, alpha, ['list', '--json']);
+  const added = agentBacklog(root, beta, [
+    'add',
+    'belongs in alpha',
+    '-k',
+    'debt',
+    '-w',
+    'internal',
+    '--json',
+  ]);
+  const { id } = JSON.parse(added.stdout);
+
+  const moved = agentBacklog(root, beta, [
+    'update',
+    String(id),
+    '--repo',
+    'alpha',
+    '--json',
+  ]);
+
+  assert.equal(moved.status, 0);
+  assert.equal(JSON.parse(moved.stdout).repositoryName, 'alpha');
+  const inBeta = agentBacklog(root, beta, ['list', '--json']);
+  assert.deepEqual(JSON.parse(inBeta.stdout), []);
+  const inAlpha = agentBacklog(root, alpha, ['list', '--json']);
+  assert.deepEqual(
+    JSON.parse(inAlpha.stdout).map((item: { id: number }) => item.id),
+    [id],
+  );
+});
+
+test('update --repo with an unknown repository fails and leaves the item where it was', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const beta = await gitRepository(root, 'beta');
+  const added = agentBacklog(root, beta, [
+    'add',
+    'stays in beta',
+    '-k',
+    'debt',
+    '-w',
+    'internal',
+    '--json',
+  ]);
+  const { id } = JSON.parse(added.stdout);
+
+  const moved = agentBacklog(root, beta, [
+    'update',
+    String(id),
+    '--repo',
+    'gamma',
+    '--json',
+  ]);
+
+  assert.deepEqual(moved, {
+    status: 1,
+    stdout: '',
+    stderr: 'Repository "gamma" was not found.\n',
+  });
+  const shown = agentBacklog(root, beta, ['show', String(id), '--json']);
+  assert.equal(JSON.parse(shown.stdout).repositoryName, 'beta');
+});
+
 test('add without --repo files the item under the working directory repository', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
