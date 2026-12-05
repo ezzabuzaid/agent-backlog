@@ -53,6 +53,11 @@ export {
   OpenDecisionExistsError,
   RepositoryNotFoundError,
 } from './domain/errors.ts';
+export type {
+  ItemSearch,
+  SearchWarning,
+  SimilarItems,
+} from './domain/item-search.ts';
 export {
   ITEM_ACTIONS,
   type ItemAction,

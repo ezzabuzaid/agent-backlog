@@ -13,6 +13,7 @@ import {
   ConditionAlreadyMetError,
   ConditionNotFoundError,
   ITEM_ACTIONS,
+  type ItemSearch,
   NoOpenDecisionError,
   OpenDecisionExistsError,
   RepositoryNotFoundError,
@@ -21,9 +22,16 @@ import {
 
 type ItemOperation = Exclude<keyof Backlog, 'conditions'>;
 type ConditionOperation = keyof BacklogConditions;
+type SearchOperation = keyof ItemSearch;
 
-/** The path of each operation under /backlog/: an item operation by its name, a condition operation under conditions/. */
-export type OperationPath = ItemOperation | `conditions/${ConditionOperation}`;
+/**
+ * The path of each operation under /backlog/: an item operation by its name,
+ * a condition operation under conditions/ and a search under search/.
+ */
+export type OperationPath =
+  | ItemOperation
+  | `conditions/${ConditionOperation}`
+  | `search/${SearchOperation}`;
 
 const id = z.number().int();
 const ids = z.array(id);
@@ -64,14 +72,13 @@ const backlogItem = z.object({
   updatedAtMs: z.number(),
   completedAtMs: z.number().nullable(),
 });
-const filters = z
-  .object({
-    kind: kind.optional(),
-    workType: workType.optional(),
-    repositoryId: id.optional(),
-    status: status.optional(),
-  })
-  .optional();
+const backlogFilters = z.object({
+  kind: kind.optional(),
+  workType: workType.optional(),
+  repositoryId: id.optional(),
+  status: status.optional(),
+});
+const filters = backlogFilters.optional();
 const conditionInput = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('blocked-by'), blockingItemId: id }),
   z.object({
@@ -267,6 +274,25 @@ export const OPERATIONS = {
     answer: ids,
   },
   'conditions/nowMs': { params: z.tuple([]), answer: z.number() },
+  'search/keywords': {
+    params: z.tuple([z.string(), backlogFilters]),
+    answer: ids,
+  },
+  'search/similar': {
+    params: z.tuple([z.string(), backlogFilters, z.number().int()]),
+    answer: z.discriminatedUnion('found', [
+      z.object({ found: z.literal('by meaning and words'), ids }),
+      z.object({
+        found: z.literal('by words'),
+        ids,
+        warning: z.object({
+          name: z.string(),
+          code: z.string(),
+          message: z.string(),
+        }),
+      }),
+    ]),
+  },
 } as const satisfies Record<
   OperationPath,
   { params: z.ZodTuple; answer: z.ZodType }

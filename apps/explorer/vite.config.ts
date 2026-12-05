@@ -35,7 +35,7 @@ export default defineConfig({
         const { serveBacklogApi } = await ssr.runner.import<BacklogApi>(
           '/src/server/backlog-api.ts',
         );
-        serveBacklogApi(server);
+        await serveBacklogApi(server);
       },
     },
     react(),

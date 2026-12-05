@@ -4,11 +4,12 @@ import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+import { cliUnderTest } from '../testing/cli-under-test.ts';
+
+const CLI = cliUnderTest(import.meta.url);
 
 // HOME points the CLI at a backlog in the test's own folder, and hides the
 // login Keychain from security(1). The CLI gets no OPENROUTER_API_KEY, so no

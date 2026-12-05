@@ -1,6 +1,7 @@
 # Explorer
 
-The web UI over the global backlog database, `~/.agent-backlog/backlog.sqlite`.
+The web UI over the global backlog database, `~/.agent-backlog/backlog.sqlite`,
+or over the `agent-backlog serve` of `AGENT_BACKLOG_URL` when it is set.
 
 ## Run the explorer
 

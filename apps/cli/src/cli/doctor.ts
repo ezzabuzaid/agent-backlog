@@ -1,11 +1,11 @@
 import type {
+  Backlog,
   CleanCondition,
   Condition,
   DoctorCheck,
   DoctorReport,
   PublishedCondition,
 } from '@agent-backlog/backlog';
-import type { BacklogRepository } from '@agent-backlog/backlog-store';
 import { SCHEMA_VERSION } from '@agent-backlog/backlog-store';
 import {
   GitRepositoryRequiredError,
@@ -23,10 +23,10 @@ const LONG_WAIT_DAYS = 30;
 const DAY_MS = 24 * 60 * 60_000;
 
 export async function runDoctor(
-  repository: BacklogRepository,
+  repository: Backlog,
   json: boolean,
 ): Promise<boolean> {
-  const diagnostics = repository.diagnose();
+  const diagnostics = await repository.diagnose();
   const checks: DoctorCheck[] = [
     {
       label: 'Storage',
@@ -41,7 +41,7 @@ export async function runDoctor(
     createSchemaCheck(diagnostics.schemaVersion),
     createIntegrityCheck(diagnostics.integrityMessages),
     createForeignKeyCheck(diagnostics.foreignKeyViolationCount),
-    createRepositoryCheck(repository, diagnostics.schemaVersion),
+    await createRepositoryCheck(repository, diagnostics.schemaVersion),
     ...(diagnostics.schemaVersion === SCHEMA_VERSION
       ? await createConditionChecks(repository)
       : []),
@@ -91,10 +91,10 @@ function createForeignKeyCheck(violationCount: number): DoctorCheck {
   };
 }
 
-function createRepositoryCheck(
-  repository: BacklogRepository,
+async function createRepositoryCheck(
+  repository: Backlog,
   schemaVersion: number,
-): DoctorCheck {
+): Promise<DoctorCheck> {
   if (schemaVersion !== SCHEMA_VERSION) {
     return {
       label: 'Repository',
@@ -105,7 +105,7 @@ function createRepositoryCheck(
 
   try {
     const current = resolveCurrentGitRepository();
-    const registered = repository.findRepositoryByGitCommonDirectory(
+    const registered = await repository.findRepositoryByGitCommonDirectory(
       current.gitCommonDirectory,
     );
 
@@ -137,7 +137,7 @@ function createRepositoryCheck(
  * and runs its own checks without storing them.
  */
 async function createConditionChecks(
-  repository: BacklogRepository,
+  repository: Backlog,
 ): Promise<DoctorCheck[]> {
   const conditions = [
     ...(
@@ -146,7 +146,7 @@ async function createConditionChecks(
       }).evaluate()
     ).values(),
   ].flat();
-  const nowMs = repository.conditions.nowMs();
+  const nowMs = await repository.conditions.nowMs();
 
   return [
     await createPublishedPackageCheck(
@@ -163,7 +163,7 @@ async function createConditionChecks(
     ),
     createLongWaitCheck(conditions, nowMs),
     createTriggerProseCheck(
-      repository.conditions.listTriggerProseWithoutConditions(),
+      await repository.conditions.listTriggerProseWithoutConditions(),
     ),
   ];
 }

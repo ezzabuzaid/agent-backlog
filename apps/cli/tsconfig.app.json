@@ -7,7 +7,7 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"],
+  "exclude": ["src/**/*.test.ts", "src/testing/**"],
   "references": [
     {
       "path": "../../packages/search/tsconfig.lib.json"
@@ -20,6 +20,9 @@
     },
     {
       "path": "../../packages/backlog-store/tsconfig.lib.json"
+    },
+    {
+      "path": "../../packages/backlog-remote/tsconfig.lib.json"
     },
     {
       "path": "../../packages/backlog/tsconfig.lib.json"

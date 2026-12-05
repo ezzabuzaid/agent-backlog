@@ -3,7 +3,7 @@ import { text } from 'node:stream/consumers';
 
 import z from 'zod';
 
-import type { Backlog } from '@agent-backlog/backlog';
+import type { Backlog, ItemSearch } from '@agent-backlog/backlog';
 
 import {
   OPERATIONS,
@@ -15,15 +15,17 @@ import {
 const PREFIX = '/backlog/';
 
 /**
- * A node:http request listener that answers each operation of `backlog`:
- * POST /backlog/<operation> (a condition operation as
- * /backlog/conditions/<operation>) with a JSON array of the arguments. It
+ * A node:http request listener that answers each operation of `backlog` and
+ * each search of `search`: POST /backlog/<operation> (a condition operation
+ * as /backlog/conditions/<operation>, a search as /backlog/search/<search>)
+ * with a JSON array of the arguments. It
  * answers `{ "result": value }`, with no `result` for an operation that gives
  * nothing, or `{ "error": encoded }` with the error that the operation threw,
  * encoded so that the client throws the same class with the same message.
  */
 export function serveBacklog(
   backlog: Backlog,
+  search: ItemSearch,
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
   return async (request, response) => {
     try {
@@ -49,7 +51,11 @@ export function serveBacklog(
         );
         return;
       }
-      const result: unknown = await run(backlog, path, parameters.data);
+      const result: unknown = await run(
+        { backlog, search },
+        path,
+        parameters.data,
+      );
       answer(response, 200, { result });
     } catch (error) {
       answer(response, 500, { error: backlogErrors.encode(error) });
@@ -58,17 +64,27 @@ export function serveBacklog(
 }
 
 function run(
-  backlog: Backlog,
+  { backlog, search }: { backlog: Backlog; search: ItemSearch },
   path: OperationPath,
   parameters: readonly unknown[],
 ): unknown {
-  const [first, second] = path.split('/');
-  const target = second === undefined ? backlog : backlog.conditions;
-  const method: unknown = Reflect.get(target, second ?? first ?? '');
+  const [group, name] = path.split('/');
+  const target = groupOf(group, { backlog, search });
+  const method: unknown = Reflect.get(target, name ?? group ?? '');
   if (typeof method !== 'function') {
     throw new TypeError(`The backlog has no operation ${path}.`);
   }
   return Reflect.apply(method, target, parameters);
+}
+
+/** The object that answers the operations of a path's first segment. */
+function groupOf(
+  group: string | undefined,
+  { backlog, search }: { backlog: Backlog; search: ItemSearch },
+): object {
+  if (group === 'conditions') return backlog.conditions;
+  if (group === 'search') return search;
+  return backlog;
 }
 
 /**

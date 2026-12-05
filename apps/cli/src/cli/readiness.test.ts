@@ -9,12 +9,13 @@ import {
 } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+import { cliUnderTest } from '../testing/cli-under-test.ts';
+
+const CLI = cliUnderTest(import.meta.url);
 
 interface Registry {
   url: string;

@@ -17,6 +17,24 @@ common directory, and the repository name derives from that directory too, so
 commands run from worktrees identify (and name) the same logical repository as
 the main checkout.
 
+## One backlog for two machines
+
+`agent-backlog serve [--port <n>]` serves the database of its machine and its
+search index on `127.0.0.1` (default port 47801; `0` for any free port). It
+prints one line with its URL, `agent-backlog serves http://127.0.0.1:47801`,
+and stops on SIGTERM or SIGINT: it answers the operations in flight, closes the
+server and the database, and ends by that signal.
+
+With `AGENT_BACKLOG_URL` set to such a server's origin, every command runs on
+that server: reads, writes, `list --search` and `list --similar` (the server
+reads `OPENROUTER_API_KEY` from its own environment). The Git checks of
+`clean` conditions and the npm checks of `published` conditions still run on
+the machine of the command. Unset, the command opens the local database, as
+before. A set URL never falls back to the local database: when the server does
+not answer, the command fails with one line,
+`agent-backlog server at <url> does not answer` (on stderr under `--json`,
+with exit code 1 and nothing on stdout). The explorer reads the same variable.
+
 ## Install the global command
 
 From the root of this repo, after `npm install`:

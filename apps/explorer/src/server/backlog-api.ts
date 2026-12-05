@@ -2,7 +2,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { ViteDevServer } from 'vite';
 
-import { type ItemWithReadiness, readinessOf } from '@agent-backlog/backlog';
+import {
+  type Backlog,
+  type ItemWithReadiness,
+  readinessOf,
+} from '@agent-backlog/backlog';
+import { RemoteBacklog } from '@agent-backlog/backlog-remote';
 import {
   BacklogRepository,
   getBacklogDirectory,
@@ -10,19 +15,17 @@ import {
 import { resolveCurrentGitRepository } from '@agent-backlog/git-repository';
 import { ConditionEvaluator } from '@agent-backlog/readiness';
 
-export function serveBacklogApi(server: ViteDevServer): void {
-  const repository = new BacklogRepository(getBacklogDirectory());
-  repository.registerRepository(
+import '../startup.ts';
+
+/**
+ * Serves /api/backlog from the server of AGENT_BACKLOG_URL when it is set,
+ * else from the database of this machine, as the CLI does.
+ */
+export async function serveBacklogApi(server: ViteDevServer): Promise<void> {
+  const repository = openBacklog(server);
+  await repository.registerRepository(
     resolveCurrentGitRepository(import.meta.dirname),
   );
-  registerBacklogApi(server, repository);
-}
-
-function registerBacklogApi(
-  server: ViteDevServer,
-  repository: BacklogRepository,
-): void {
-  server.httpServer?.once('close', () => repository.close());
   server.middlewares.use(
     (request: IncomingMessage, response: ServerResponse, next) => {
       const url = new URL(request.url ?? '/', 'http://agent-backlog.local');
@@ -37,27 +40,38 @@ function registerBacklogApi(
         return;
       }
 
-      void listItems(repository).then(
-        (items) =>
-          writeJson(response, 200, {
-            items,
-            repositories: repository.listRepositories(),
-            databasePath: repository.databasePath,
-          }),
+      void readBacklog(repository).then(
+        (body) => writeJson(response, 200, body),
         next,
       );
     },
   );
 }
 
+function openBacklog(server: ViteDevServer): Backlog {
+  if (process.env.AGENT_BACKLOG_URL) {
+    return new RemoteBacklog(process.env.AGENT_BACKLOG_URL);
+  }
+  const store = new BacklogRepository(getBacklogDirectory());
+  server.httpServer?.once('close', () => store.close());
+  return store;
+}
+
+async function readBacklog(repository: Backlog) {
+  const [items, repositories, diagnostics] = await Promise.all([
+    listItems(repository),
+    repository.listRepositories(),
+    repository.diagnose(),
+  ]);
+  return { items, repositories, databasePath: diagnostics.databasePath };
+}
+
 /**
  * The UI only reads: it shows the last stored npm and Git results and runs
  * no check itself.
  */
-async function listItems(
-  repository: BacklogRepository,
-): Promise<ItemWithReadiness[]> {
-  const items = repository.list();
+async function listItems(repository: Backlog): Promise<ItemWithReadiness[]> {
+  const items = await repository.list();
   const conditions = await new ConditionEvaluator(repository.conditions, {
     refresh: false,
   }).evaluate();

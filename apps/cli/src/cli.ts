@@ -3,14 +3,18 @@ import './startup.ts';
 
 import * as clack from '@clack/prompts';
 
+import type { Backlog, ItemSearch } from '@agent-backlog/backlog';
+import { RemoteBacklog } from '@agent-backlog/backlog-remote';
 import {
   BacklogRepository,
   getBacklogDirectory,
 } from '@agent-backlog/backlog-store';
 
-import { parseCliArguments } from './cli/arguments.ts';
+import { type CliCommand, parseCliArguments } from './cli/arguments.ts';
 import { runCommand } from './cli/commands.ts';
+import { LocalSearch } from './cli/local-search.ts';
 import { CliCancelledError, resolveCommand } from './cli/prompts.ts';
+import { resolvePort, serve } from './cli/serve.ts';
 
 const USAGE = `agent-backlog — a local backlog for coding agents
 
@@ -35,6 +39,7 @@ Usage:
   agent-backlog met <until-condition-id> --note <text> [--json]
   agent-backlog ready [--repo <name|id> | --all-repos] [--json]
   agent-backlog decisions [--repo <name|id> | --all-repos] [--json]
+  agent-backlog serve [--port <n>]
 
 Kinds (what the item is):
   feature | defect | risk | debt
@@ -66,6 +71,8 @@ Options:
   -t, --title <text>        Updated title
       --status <status>     open | done
       --note <text>         Why an until condition is met
+      --port <n>            The port of serve on 127.0.0.1 (default 47801;
+                            0 for any free port)
       --json                Machine-readable output
   -y, --yes                 Skip removal confirmation
   -h, --help                Show this help
@@ -77,6 +84,12 @@ Sessions:
 Storage:
   One global database for all repositories at ~/.agent-backlog/backlog.sqlite
   The search index at ~/.agent-backlog/search.sqlite, made again when deleted
+
+Server:
+  serve answers every command for the database of its machine, searches too.
+  With AGENT_BACKLOG_URL set (such as http://127.0.0.1:47801), each command
+  runs on that server, and fails when it does not answer; Git and npm checks
+  still run here.
 
 Search by meaning (--similar):
   An OpenRouter API key in OPENROUTER_API_KEY, or in the macOS Keychain:
@@ -116,22 +129,42 @@ async function run(
     return;
   }
 
-  const directory = getBacklogDirectory();
   const command = await resolveCommand(args.command);
-  const repository = new BacklogRepository(directory, {
-    readOnly: command === 'doctor',
-  });
+  if (command === 'serve') {
+    await serve(resolvePort(args.values.port));
+    return;
+  }
+  using backlog = openBacklog(command);
 
   if (!json) clack.intro('agent-backlog');
 
-  try {
-    await runCommand({ arguments: args, command, directory, repository });
-    if (!json) {
-      clack.outro(process.exitCode === 1 ? 'Issues found.' : 'Done.');
-    }
-  } finally {
-    repository.close();
+  await runCommand({ arguments: args, command, ...backlog });
+  if (!json) {
+    clack.outro(process.exitCode === 1 ? 'Issues found.' : 'Done.');
   }
+}
+
+/**
+ * The server of AGENT_BACKLOG_URL when it is set, else the database of this
+ * machine. A set URL never falls back to the local database: a server that
+ * does not answer fails the command.
+ */
+function openBacklog(
+  command: Exclude<CliCommand, 'serve'>,
+): { repository: Backlog; search: ItemSearch } & Disposable {
+  if (process.env.AGENT_BACKLOG_URL) {
+    const remote = new RemoteBacklog(process.env.AGENT_BACKLOG_URL);
+    return { repository: remote, search: remote.search, [Symbol.dispose]() {} };
+  }
+  const directory = getBacklogDirectory();
+  const store = new BacklogRepository(directory, {
+    readOnly: command === 'doctor',
+  });
+  return {
+    repository: store,
+    search: new LocalSearch(directory, store),
+    [Symbol.dispose]: () => store.close(),
+  };
 }
 
 main().catch((error: unknown) => {

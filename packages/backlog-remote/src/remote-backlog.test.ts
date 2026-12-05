@@ -8,16 +8,45 @@ import { HttpServer } from '@zukhruf/net/http';
 import {
   BacklogItemNotFoundError,
   ConditionNotFoundError,
+  type ItemSearch,
   RepositoryNotFoundError,
 } from '@agent-backlog/backlog';
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { RemoteBacklog, serveBacklog } from './index.ts';
+import {
+  RemoteBacklog,
+  ServerNotAnsweringError,
+  serveBacklog,
+} from './index.ts';
 
 const text2sql = {
   name: 'text2sql',
   gitCommonDirectory: '/tmp/text2sql/.git',
 };
+
+/**
+ * The searches of the server: the items whose title holds the words, and for
+ * `similar` the same by words, with the warning that says so.
+ */
+function titleSearch(store: BacklogRepository): ItemSearch {
+  const matching = (words: string) =>
+    store
+      .list()
+      .filter((item) => item.title.includes(words))
+      .map((item) => item.id);
+  return {
+    keywords: (words) => matching(words),
+    similar: (text, _filters, limit) => ({
+      found: 'by words',
+      ids: matching(text).slice(0, limit),
+      warning: {
+        name: 'KeywordsOnlyWarning',
+        code: 'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY',
+        message: 'by words alone',
+      },
+    }),
+  };
+}
 
 /** A store over a temporary database, served on a free port of 127.0.0.1, and a client of that server. */
 async function servedBacklog() {
@@ -29,7 +58,9 @@ async function servedBacklog() {
     const store = new BacklogRepository(folder.path);
     stack.defer(() => store.close());
     const serving = stack.use(
-      await new HttpServer(serveBacklog(store)).serve(new TcpEndpoint()),
+      await new HttpServer(serveBacklog(store, titleSearch(store))).serve(
+        new TcpEndpoint(),
+      ),
     );
     const remote = new RemoteBacklog(serving.origin);
     const moved = stack.move();
@@ -286,3 +317,53 @@ function captured(run: () => unknown): unknown {
   }
   return undefined;
 }
+
+test('a search runs on the server and answers its ids, and how it found them', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const cache = store.create(text2sql, {
+    title: 'Cache the schema',
+    kind: 'feature',
+    workType: 'business',
+  });
+  store.create(text2sql, {
+    title: 'Rename the table',
+    kind: 'debt',
+    workType: 'internal',
+  });
+
+  const keywords = await remote.search.keywords('Cache', {});
+  const similar = await remote.search.similar('Cache', {}, 5);
+
+  assert.deepEqual(keywords, [cache.id]);
+  assert.deepEqual(similar, {
+    found: 'by words',
+    ids: [cache.id],
+    warning: {
+      name: 'KeywordsOnlyWarning',
+      code: 'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY',
+      message: 'by words alone',
+    },
+  });
+});
+
+test('a client of a URL where no server listens fails with one line that names the URL', async () => {
+  const origin = await (async () => {
+    await using serving = await new HttpServer(() => {}).serve(
+      new TcpEndpoint(),
+    );
+    return serving.origin;
+  })();
+  const remote = new RemoteBacklog(origin);
+
+  const listing = remote.list();
+
+  await assert.rejects(listing, (error: unknown) => {
+    assert.ok(error instanceof ServerNotAnsweringError);
+    assert.equal(
+      error.message,
+      `agent-backlog server at ${new URL(origin).origin} does not answer`,
+    );
+    return true;
+  });
+});

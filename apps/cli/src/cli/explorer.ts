@@ -1,7 +1,6 @@
 import * as clack from '@clack/prompts';
 
-import type { BacklogItem } from '@agent-backlog/backlog';
-import type { BacklogRepository } from '@agent-backlog/backlog-store';
+import type { Backlog, BacklogItem } from '@agent-backlog/backlog';
 
 import { printItem } from './presentation.ts';
 import { requireInteractive } from './prompts.ts';
@@ -9,7 +8,7 @@ import { requireInteractive } from './prompts.ts';
 const EXIT_ID = 0;
 
 export async function exploreBacklog(
-  repository: BacklogRepository,
+  repository: Backlog,
   matching: () => Promise<BacklogItem[]>,
 ): Promise<void> {
   requireInteractive('The explore command requires an interactive terminal.');
@@ -24,13 +23,16 @@ export async function exploreBacklog(
     const selectedId = await selectItem(items);
     if (selectedId === null || selectedId === EXIT_ID) return;
 
-    const item = repository.get(selectedId);
+    const item = await repository.get(selectedId);
     printItem(item, false);
 
     const action = await selectAction(item);
     if (action === 'exit' || action === null) return;
     if (action === 'toggle') {
-      repository.setStatus(item.id, item.status === 'open' ? 'done' : 'open');
+      await repository.setStatus(
+        item.id,
+        item.status === 'open' ? 'done' : 'open',
+      );
     }
   }
 }

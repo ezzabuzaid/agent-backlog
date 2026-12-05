@@ -3,12 +3,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, realpath, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+import { cliUnderTest } from '../testing/cli-under-test.ts';
+
+const CLI = cliUnderTest(import.meta.url);
 
 // HOME points the CLI at a backlog database inside the test's own folder.
 // The CLI runs as the Claude Code session of `session`, or outside Claude Code

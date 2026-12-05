@@ -2,6 +2,9 @@ import z from 'zod';
 
 // Every key of process.env that agent-backlog reads, checked once at boot.
 const env = z.object({
+  // The origin of an agent-backlog serve that runs every command, such as
+  // http://127.0.0.1:47801; unset, the CLI opens the database of this machine.
+  AGENT_BACKLOG_URL: z.url({ protocol: /^https?$/ }).optional(),
   // Claude Code sets it in each session; a write with it records an event of
   // that session.
   CLAUDE_CODE_SESSION_ID: z.string().optional(),

@@ -4,7 +4,6 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
@@ -12,7 +11,9 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+import { cliUnderTest } from '../testing/cli-under-test.ts';
+
+const CLI = cliUnderTest(import.meta.url);
 
 // The readiness tables as schemas 4 to 6 held them (git history of
 // src/database/schema.ts).

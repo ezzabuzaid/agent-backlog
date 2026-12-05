@@ -16,9 +16,11 @@ import type {
   DatabaseDiagnostics,
   GitRepository,
   ItemEvent,
+  ItemSearch,
   OpenDecision,
   RepositorySummary,
   SessionWrite,
+  SimilarItems,
   StoredCondition,
   UpdateBacklogItem,
 } from '@agent-backlog/backlog';
@@ -29,6 +31,7 @@ import {
   type Operations,
   backlogErrors,
 } from './operations.ts';
+import { ServerNotAnsweringError } from './server-not-answering-error.ts';
 
 /**
  * One call of an operation, with its answer checked by the operation's own
@@ -48,16 +51,20 @@ const answerBody = z.object({
 
 /**
  * A backlog that a `serveBacklog` server answers, at `url` (its origin, such
- * as http://127.0.0.1:47801). Each operation is one POST; an error that the
- * server's backlog threw is thrown here as the same class with its message.
+ * as http://127.0.0.1:47801), with the searches of its index. Each operation
+ * is one POST; an error that the server's backlog threw is thrown here as the
+ * same class with its message, and a server that does not answer throws
+ * `ServerNotAnsweringError`.
  */
 export class RemoteBacklog implements Backlog {
   readonly conditions: RemoteConditions;
+  readonly search: RemoteSearch;
   readonly #url: URL;
 
   constructor(url: string | URL) {
     this.#url = new URL('backlog/', url);
     this.conditions = new RemoteConditions(this.#call);
+    this.search = new RemoteSearch(this.#call);
   }
 
   registerRepository(repository: GitRepository): Promise<RepositorySummary> {
@@ -199,11 +206,7 @@ export class RemoteBacklog implements Backlog {
    * instead of in the caller.
    */
   #call: Call = async (path, answer, parameters) => {
-    const response = await fetch(new URL(path, this.#url), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(trimLeftOut(parameters)),
-    });
+    const response = await this.#post(path, parameters);
     if (!response.headers.get('content-type')?.startsWith('application/json')) {
       throw new TypeError(
         `The backlog server answered ${path} with ${response.status} and no JSON.`,
@@ -213,6 +216,50 @@ export class RemoteBacklog implements Backlog {
     if (isEncodedReason(error)) throw backlogErrors.decode(error);
     return answer.parse(result);
   };
+
+  /**
+   * One POST of an operation. fetch rejects with a TypeError only when no
+   * response came: nothing listens at the URL, or the network failed.
+   */
+  async #post(path: OperationPath, parameters: unknown[]): Promise<Response> {
+    try {
+      return await fetch(new URL(path, this.#url), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(trimLeftOut(parameters)),
+      });
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      throw new ServerNotAnsweringError(this.#url.origin, { cause: error });
+    }
+  }
+}
+
+class RemoteSearch implements ItemSearch {
+  readonly #call: Call;
+
+  constructor(call: Call) {
+    this.#call = call;
+  }
+
+  keywords(words: string, filters: BacklogFilters): Promise<number[]> {
+    return this.#call('search/keywords', OPERATIONS['search/keywords'].answer, [
+      words,
+      filters,
+    ]);
+  }
+
+  similar(
+    text: string,
+    filters: BacklogFilters,
+    limit: number,
+  ): Promise<SimilarItems> {
+    return this.#call('search/similar', OPERATIONS['search/similar'].answer, [
+      text,
+      filters,
+      limit,
+    ]);
+  }
 }
 
 class RemoteConditions implements BacklogConditions {

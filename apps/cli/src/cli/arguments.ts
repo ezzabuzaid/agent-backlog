@@ -18,6 +18,7 @@ const CLI_COMMANDS = [
   'met',
   'ready',
   'decisions',
+  'serve',
 ] as const;
 
 export type CliCommand = (typeof CLI_COMMANDS)[number];
@@ -36,6 +37,7 @@ export interface CliArguments {
     kind?: string;
     limit?: string;
     note?: string;
+    port?: string;
     published?: string[];
     repo?: string;
     search?: string;
@@ -59,6 +61,7 @@ export function parseCliArguments(args: string[]): CliArguments {
       after: { type: 'string', multiple: true },
       clean: { type: 'string', multiple: true },
       note: { type: 'string' },
+      port: { type: 'string' },
       published: { type: 'string', multiple: true },
       until: { type: 'string', multiple: true },
       'all-repos': { type: 'boolean', default: false },
@@ -95,6 +98,7 @@ export function parseCliArguments(args: string[]): CliArguments {
       kind: parsedValues.kind,
       limit: parsedValues.limit,
       note: parsedValues.note,
+      port: parsedValues.port,
       published: parsedValues.published,
       repo: parsedValues.repo,
       search: parsedValues.search,

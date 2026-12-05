@@ -15,9 +15,6 @@
   "exclude": ["src/**/*.test.ts", "src/testing/**"],
   "references": [
     {
-      "path": "../backlog-store/tsconfig.lib.json"
-    },
-    {
       "path": "../backlog/tsconfig.lib.json"
     }
   ]

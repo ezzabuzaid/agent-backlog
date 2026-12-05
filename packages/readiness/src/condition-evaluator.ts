@@ -1,10 +1,10 @@
 import type {
+  BacklogConditions,
   CheckedCondition,
   Condition,
   ConditionCheck,
   StoredCondition,
 } from '@agent-backlog/backlog';
-import type { ConditionRepository } from '@agent-backlog/backlog-store';
 
 import { GitWorkingTree } from './git-working-tree.ts';
 import { type CheckResult, NpmRegistry } from './npm-registry.ts';
@@ -24,12 +24,12 @@ const CLEAN_RECHECK_MS = 60_000;
  * it reads the last stored result, and a condition never checked is unknown.
  */
 export class ConditionEvaluator {
-  readonly #conditions: ConditionRepository;
+  readonly #conditions: BacklogConditions;
   readonly #refresh: boolean;
   readonly #npm = new NpmRegistry();
   readonly #git = new GitWorkingTree();
 
-  constructor(conditions: ConditionRepository, options: { refresh: boolean }) {
+  constructor(conditions: BacklogConditions, options: { refresh: boolean }) {
     this.#conditions = conditions;
     this.#refresh = options.refresh;
   }
@@ -38,12 +38,12 @@ export class ConditionEvaluator {
   async evaluate(
     itemIds?: readonly number[],
   ): Promise<Map<number, Condition[]>> {
-    const nowMs = this.#conditions.nowMs();
+    const nowMs = await this.#conditions.nowMs();
     const runs = new Map<string, Promise<CheckResult>>();
     const evaluated = await Promise.all(
-      this.#conditions
-        .list(itemIds)
-        .map((condition) => this.#evaluate(condition, nowMs, runs)),
+      (await this.#conditions.list(itemIds)).map((condition) =>
+        this.#evaluate(condition, nowMs, runs),
+      ),
     );
 
     const byItem = new Map<number, Condition[]>();
@@ -96,7 +96,7 @@ export class ConditionEvaluator {
         ? this.#npm.check(condition.packageName, condition.range)
         : this.#git.checkClean(condition.gitCommonDirectory, condition.glob));
     runs.set(key, result);
-    return this.#conditions.saveCheck(condition, await result);
+    return await this.#conditions.saveCheck(condition, await result);
   }
 }
 
