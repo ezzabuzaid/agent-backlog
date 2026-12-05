@@ -8,9 +8,12 @@ identity from Git.
 
 One global database for every repository: `~/.agent-backlog/backlog.sqlite`
 (plus its WAL files while open), and its search index beside it:
-`~/.agent-backlog/search.sqlite`. No per-repo files. The one setting is the
-OpenRouter API key of `--similar`: `OPENROUTER_API_KEY`, or the macOS Keychain
-item of service `openrouter` and account `agent-backlog`.
+`~/.agent-backlog/search.sqlite`. No per-repo files. Two settings:
+`AGENT_BACKLOG_URL`, which, when set, sends every command to the server that
+`agent-backlog serve` runs (that server then owns the database and reads the
+OpenRouter key from its own environment); and the OpenRouter API key of
+`--similar`: `OPENROUTER_API_KEY`, or the macOS Keychain item of service
+`openrouter` and account `agent-backlog`.
 
 The first command run inside a repository registers it by its canonical Git
 common directory, and the repository name derives from that directory too, so
