@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { type Socket, connect } from 'node:net';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
@@ -74,6 +76,51 @@ async function servedBacklog() {
     await stack.disposeAsync();
     throw error;
   }
+}
+
+/**
+ * A TCP front of `origin` on a free port of 127.0.0.1 that pipes each
+ * connection to it, except the first: `first` destroys that one when its
+ * request comes ('request'), or after the server answered it, before the
+ * answer reaches the client ('answer').
+ */
+async function frontOf(origin: string, first: 'request' | 'answer') {
+  const target = new URL(origin);
+  const sockets = new Set<Socket>();
+  let connections = 0;
+  const listener = await new TcpEndpoint().listen((client) => {
+    connections += 1;
+    const upstream = connect(Number(target.port), target.hostname);
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('error', () => {});
+    }
+    if (connections === 1 && first === 'request') {
+      client.once('data', () => {
+        client.destroy();
+        upstream.destroy();
+      });
+      return;
+    }
+    client.pipe(upstream);
+    if (connections === 1) {
+      upstream.once('data', () => {
+        client.destroy();
+        upstream.destroy();
+      });
+      return;
+    }
+    upstream.pipe(client);
+  });
+  return {
+    origin: `http://${listener.address.address}:${listener.address.port}`,
+    connections: () => connections,
+    [Symbol.asyncDispose]: async () => {
+      const closing = listener.close();
+      for (const socket of sockets) socket.destroy();
+      await closing;
+    },
+  };
 }
 
 test('every operation answers over HTTP as the store answers it', async () => {
@@ -366,4 +413,68 @@ test('a client of a URL where no server listens fails with one line that names t
     );
     return true;
   });
+});
+
+test('a read whose first connection drops before an answer is sent again and answers', async () => {
+  await using backlog = await servedBacklog();
+  const { store, origin } = backlog;
+  const created = store.create(text2sql, {
+    title: 'Cache the schema',
+    kind: 'feature',
+    workType: 'business',
+  });
+  await using front = await frontOf(origin, 'request');
+  const remote = new RemoteBacklog(front.origin);
+
+  const items = await remote.list();
+
+  assert.deepEqual(items, [created]);
+  assert.equal(front.connections(), 2);
+});
+
+test('a write whose connection was refused is sent again when the server listens, and applied once', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-remote-');
+  const store = new BacklogRepository(folder.path);
+  try {
+    const port = await (async () => {
+      await using serving = await new HttpServer(() => {}).serve(
+        new TcpEndpoint(),
+      );
+      return Number(new URL(serving.origin).port);
+    })();
+    const remote = new RemoteBacklog(`http://127.0.0.1:${port}`);
+
+    const creating = remote.create(text2sql, {
+      title: 'Cache the schema',
+      kind: 'feature',
+      workType: 'business',
+    });
+    // The first send is refused at once; the second goes 300 ms after it.
+    await setTimeout(100);
+    await using _serving = await new HttpServer(
+      serveBacklog(store, titleSearch(store)),
+    ).serve(new TcpEndpoint({ host: '127.0.0.1', port }));
+    const created = await creating;
+
+    assert.deepEqual(store.list(), [created]);
+  } finally {
+    store.close();
+  }
+});
+
+test('a write whose request reached the server is not sent again when its answer is lost', async () => {
+  await using backlog = await servedBacklog();
+  const { store, origin } = backlog;
+  await using front = await frontOf(origin, 'answer');
+  const remote = new RemoteBacklog(front.origin);
+
+  const creating = remote.create(text2sql, {
+    title: 'Cache the schema',
+    kind: 'feature',
+    workType: 'business',
+  });
+
+  await assert.rejects(creating, ServerNotAnsweringError);
+  assert.equal(store.list().length, 1);
+  assert.equal(front.connections(), 1);
 });

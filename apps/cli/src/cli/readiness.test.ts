@@ -34,6 +34,7 @@ async function agentBacklog(
   const env = {
     ...process.env,
     HOME: home,
+    AGENT_BACKLOG_URL: undefined,
     npm_config_fetch_retries: '0',
     npm_config_update_notifier: 'false',
     ...(registry ? { npm_config_registry: registry.url } : {}),

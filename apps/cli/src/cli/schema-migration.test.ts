@@ -322,7 +322,9 @@ function cliEnvironment(home: string, session?: string) {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
         ([name]) =>
-          name !== 'OPENROUTER_API_KEY' && name !== 'CLAUDE_CODE_SESSION_ID',
+          name !== 'OPENROUTER_API_KEY' &&
+          name !== 'CLAUDE_CODE_SESSION_ID' &&
+          name !== 'AGENT_BACKLOG_URL',
       ),
     ),
     HOME: home,

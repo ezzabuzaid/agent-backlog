@@ -17,7 +17,7 @@ const CLI = cliUnderTest(import.meta.url);
 function agentBacklog(home: string, cwd: string, args: string[]) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => name !== 'OPENROUTER_API_KEY',
+      ([name]) => name !== 'OPENROUTER_API_KEY' && name !== 'AGENT_BACKLOG_URL',
     ),
   );
   const { status, stdout, stderr } = spawnSync(
@@ -317,7 +317,10 @@ test('list --json exits quietly with 141 when its reader closes the pipe early',
   const child = spawn(
     process.execPath,
     ['--no-warnings', CLI, 'list', '--all-repos', '--json'],
-    { cwd: alpha, env: { ...process.env, HOME: home } },
+    {
+      cwd: alpha,
+      env: { ...process.env, HOME: home, AGENT_BACKLOG_URL: undefined },
+    },
   );
   child.stdout.destroy();
   let stderr = '';

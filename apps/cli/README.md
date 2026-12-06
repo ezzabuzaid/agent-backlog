@@ -33,8 +33,10 @@ that server: reads, writes, `list --search` and `list --similar` (the server
 reads `OPENROUTER_API_KEY` from its own environment). The Git checks of
 `clean` conditions and the npm checks of `published` conditions still run on
 the machine of the command. Unset, the command opens the local database, as
-before. A set URL never falls back to the local database: when the server does
-not answer, the command fails with one line,
+before. A request that gets no answer is sent again, up to 4 sends within
+10 s: a read always, a write only when its connection never opened, so a write
+is never applied twice. A set URL never falls back to the local database: when
+the server still does not answer, the command fails with one line,
 `agent-backlog server at <url> does not answer` (on stderr under `--json`,
 with exit code 1 and nothing on stdout). The explorer reads the same variable.
 

@@ -143,6 +143,14 @@ const countsByKind = z.record(kind, z.number());
 const countsByWorkType = z.record(workType, z.number());
 
 /**
+ * What an operation does to the backlog: a `read` changes no row of it (a
+ * search may catch its own index up, which a second run repeats harmlessly),
+ * and a `write` changes rows, so a second run of a write that reached the
+ * server could apply it twice.
+ */
+export type Effect = 'read' | 'write';
+
+/**
  * The check of each operation's arguments, which the server runs before the
  * backlog does, and of its answer, which the client runs before the caller
  * gets it: the two ends run on two machines, each at its own commit, as
@@ -150,20 +158,32 @@ const countsByWorkType = z.record(workType, z.number());
  */
 export const OPERATIONS = {
   registerRepository: {
+    effect: 'write',
     params: z.tuple([gitRepository]),
     answer: repositorySummary,
   },
-  getRepository: { params: z.tuple([z.string()]), answer: repositorySummary },
+  getRepository: {
+    effect: 'read',
+    params: z.tuple([z.string()]),
+    answer: repositorySummary,
+  },
   findRepositoryByGitCommonDirectory: {
+    effect: 'read',
     params: z.tuple([z.string()]),
     answer: repositorySummary.nullable(),
   },
-  listRepositories: { params: z.tuple([]), answer: z.array(repositorySummary) },
+  listRepositories: {
+    effect: 'read',
+    params: z.tuple([]),
+    answer: z.array(repositorySummary),
+  },
   moveRepository: {
+    effect: 'write',
     params: z.tuple([z.string(), gitRepository]),
     answer: repositorySummary,
   },
   create: {
+    effect: 'write',
     params: z.tuple([
       gitRepository,
       z.object({
@@ -179,6 +199,7 @@ export const OPERATIONS = {
     answer: backlogItem,
   },
   update: {
+    effect: 'write',
     params: z.tuple([
       id,
       z.object({
@@ -193,17 +214,35 @@ export const OPERATIONS = {
     ]),
     answer: backlogItem,
   },
-  setStatus: { params: z.tuple([id, status, by]), answer: backlogItem },
-  remove: { params: z.tuple([id, by]), answer: backlogItem },
-  get: { params: z.tuple([id]), answer: backlogItem },
-  list: { params: z.tuple([filters]), answer: z.array(backlogItem) },
-  listIds: { params: z.tuple([ids, filters]), answer: z.array(backlogItem) },
+  setStatus: {
+    effect: 'write',
+    params: z.tuple([id, status, by]),
+    answer: backlogItem,
+  },
+  remove: { effect: 'write', params: z.tuple([id, by]), answer: backlogItem },
+  get: { effect: 'read', params: z.tuple([id]), answer: backlogItem },
+  list: {
+    effect: 'read',
+    params: z.tuple([filters]),
+    answer: z.array(backlogItem),
+  },
+  listIds: {
+    effect: 'read',
+    params: z.tuple([ids, filters]),
+    answer: z.array(backlogItem),
+  },
   listWrittenBy: {
+    effect: 'read',
     params: z.tuple([z.string(), filters]),
     answer: z.array(backlogItem),
   },
-  items: { params: z.tuple([ids]), answer: z.array(backlogItem) },
+  items: {
+    effect: 'read',
+    params: z.tuple([ids]),
+    answer: z.array(backlogItem),
+  },
   eventsOf: {
+    effect: 'read',
     params: z.tuple([z.string(), ids]),
     answer: z.partialRecord(
       z.coerce.number().pipe(id),
@@ -211,6 +250,7 @@ export const OPERATIONS = {
     ),
   },
   stats: {
+    effect: 'read',
     params: z.tuple([id.optional(), z.number()]),
     answer: z.object({
       openByKind: countsByKind,
@@ -223,6 +263,7 @@ export const OPERATIONS = {
     }),
   },
   diagnose: {
+    effect: 'read',
     params: z.tuple([]),
     answer: z.object({
       databasePath: z.string(),
@@ -233,14 +274,17 @@ export const OPERATIONS = {
     }),
   },
   'conditions/add': {
+    effect: 'write',
     params: z.tuple([id, z.array(conditionInput), by]),
     answer: z.undefined(),
   },
   'conditions/list': {
+    effect: 'read',
     params: z.tuple([ids.optional()]),
     answer: z.array(storedCondition),
   },
   'conditions/saveCheck': {
+    effect: 'write',
     params: z.tuple([
       checkedCondition,
       z.object({ state: conditionState, detail: z.string() }),
@@ -248,14 +292,17 @@ export const OPERATIONS = {
     answer: conditionCheck,
   },
   'conditions/markMet': {
+    effect: 'write',
     params: z.tuple([id, z.string(), by]),
     answer: id,
   },
   'conditions/answer': {
+    effect: 'write',
     params: z.tuple([id, z.string(), by]),
     answer: z.undefined(),
   },
   'conditions/openDecisions': {
+    effect: 'read',
     params: z.tuple([id.optional()]),
     answer: z.array(
       z.object({
@@ -268,17 +315,28 @@ export const OPERATIONS = {
       }),
     ),
   },
-  'conditions/markReady': { params: z.tuple([ids, ids]), answer: ids },
+  'conditions/markReady': {
+    effect: 'write',
+    params: z.tuple([ids, ids]),
+    answer: ids,
+  },
   'conditions/listTriggerProseWithoutConditions': {
+    effect: 'read',
     params: z.tuple([]),
     answer: ids,
   },
-  'conditions/nowMs': { params: z.tuple([]), answer: z.number() },
+  'conditions/nowMs': {
+    effect: 'read',
+    params: z.tuple([]),
+    answer: z.number(),
+  },
   'search/keywords': {
+    effect: 'read',
     params: z.tuple([z.string(), backlogFilters]),
     answer: ids,
   },
   'search/similar': {
+    effect: 'read',
     params: z.tuple([z.string(), backlogFilters, z.number().int()]),
     answer: z.discriminatedUnion('found', [
       z.object({ found: z.literal('by meaning and words'), ids }),
@@ -295,7 +353,7 @@ export const OPERATIONS = {
   },
 } as const satisfies Record<
   OperationPath,
-  { params: z.ZodTuple; answer: z.ZodType }
+  { effect: Effect; params: z.ZodTuple; answer: z.ZodType }
 >;
 
 export type Operations = typeof OPERATIONS;

@@ -1,3 +1,6 @@
+import { setTimeout } from 'node:timers/promises';
+
+import { Backoff } from '@zukhruf/async';
 import { isEncodedReason } from '@zukhruf/rpc';
 import z from 'zod';
 
@@ -218,19 +221,34 @@ export class RemoteBacklog implements Backlog {
   };
 
   /**
-   * One POST of an operation. fetch rejects with a TypeError only when no
-   * response came: nothing listens at the URL, or the network failed.
+   * One operation's POST, sent again after a failed fetch when a second send
+   * cannot apply it twice: a read always, a write only when its connection
+   * never opened, so no byte of it reached the server. fetch rejects with a
+   * TypeError only when no response came. After the last send, or once the
+   * retries' time is spent, it throws `ServerNotAnsweringError`.
    */
   async #post(path: OperationPath, parameters: unknown[]): Promise<Response> {
-    try {
-      return await fetch(new URL(path, this.#url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(trimLeftOut(parameters)),
-      });
-    } catch (error) {
-      if (!(error instanceof TypeError)) throw error;
-      throw new ServerNotAnsweringError(this.#url.origin, { cause: error });
+    const body = JSON.stringify(trimLeftOut(parameters));
+    const giveUpAt = performance.now() + RETRY_LIMIT_MS;
+    for (let retries = 0; ; retries++) {
+      try {
+        return await fetch(new URL(path, this.#url), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        const wait = RETRY_BACKOFF.duration(retries);
+        const sendAgain =
+          retries + 1 < MAX_SENDS &&
+          performance.now() + wait < giveUpAt &&
+          (OPERATIONS[path].effect === 'read' || neverConnected(error));
+        if (!sendAgain) {
+          throw new ServerNotAnsweringError(this.#url.origin, { cause: error });
+        }
+        await setTimeout(wait);
+      }
     }
   }
 }
@@ -353,6 +371,46 @@ class RemoteConditions implements BacklogConditions {
     );
   }
 }
+
+/**
+ * The codes of a failed fetch whose connection never opened (undici puts the
+ * socket's error in `cause`; a connect to several addresses gives an
+ * AggregateError with the same code), so no byte of the request was sent.
+ * EHOSTUNREACH and ENETUNREACH are left out: a socket that was open can fail
+ * with them too.
+ */
+const NEVER_CONNECTED = new Set([
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+
+function neverConnected(error: TypeError): boolean {
+  const { cause } = error;
+  return (
+    cause instanceof Error &&
+    'code' in cause &&
+    typeof cause.code === 'string' &&
+    NEVER_CONNECTED.has(cause.code)
+  );
+}
+
+/**
+ * Sends of one operation, and the time its retries may take. Measured from
+ * the Mac to devbox (#7365): 447 ms round trip, 0.6-1.7 s a request. Four
+ * sends of 1.7 s and the waits of 0.3, 0.6 and 1.2 s end within 9 s; a retry
+ * whose wait would end after 10 s is not sent, so an unreachable server
+ * (undici's connect timeout is 10 s) is not tried again.
+ */
+const MAX_SENDS = 4;
+const RETRY_LIMIT_MS = 10_000;
+const RETRY_BACKOFF = new Backoff({
+  initial: 300,
+  multiplier: 2,
+  max: 1200,
+  jitter: { kind: 'none' },
+});
 
 /** The arguments without the ones left out at the end, so an operation's defaults apply. */
 function trimLeftOut(parameters: unknown[]): unknown[] {

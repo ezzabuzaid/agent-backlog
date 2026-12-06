@@ -70,7 +70,10 @@ test('serve prints its URL, answers the commands there, and stops on SIGTERM', a
   const server = spawn(
     process.execPath,
     ['--no-warnings', CLI, 'serve', '--port', '0'],
-    { env: { ...process.env, HOME: home }, stdio: ['ignore', 'pipe', 'pipe'] },
+    {
+      env: { ...process.env, HOME: home, AGENT_BACKLOG_URL: undefined },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
   );
   try {
     let line = '';
