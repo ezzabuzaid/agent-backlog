@@ -11,9 +11,18 @@ One global database for every repository: `~/.agent-backlog/backlog.sqlite`
 `~/.agent-backlog/search.sqlite`. No per-repo files. Two settings:
 `AGENT_BACKLOG_URL`, which, when set, sends every command to the server that
 `agent-backlog serve` runs (that server then owns the database and reads the
-OpenRouter key from its own environment); and the OpenRouter API key of
-`--similar`: `OPENROUTER_API_KEY`, or the macOS Keychain item of service
-`openrouter` and account `agent-backlog`.
+OpenRouter key itself); and the OpenRouter API key of `--similar`:
+`OPENROUTER_API_KEY`, else the operating system's own secret store.
+
+- macOS: the Keychain item of service `openrouter` and account
+  `agent-backlog`. Add it with
+  `security add-generic-password -s openrouter -a agent-backlog -w`.
+- Linux: the systemd encrypted credential `openrouter.agent-backlog`. A systemd
+  service that loads it (`LoadCredentialEncrypted=openrouter.agent-backlog`)
+  reads it from `$CREDENTIALS_DIRECTORY`; elsewhere the CLI decrypts
+  `~/.config/credstore.encrypted/openrouter.agent-backlog` with
+  `systemd-creds --user decrypt`. Add it with the key on stdin:
+  `systemd-creds --user encrypt --name=openrouter.agent-backlog - ~/.config/credstore.encrypted/openrouter.agent-backlog`.
 
 The first command run inside a repository registers it by its canonical Git
 common directory, and the repository name derives from that directory too, so

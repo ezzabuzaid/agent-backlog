@@ -1,3 +1,5 @@
+import { homedir } from 'node:os';
+
 import type {
   BacklogFilters,
   ItemSearch,
@@ -45,6 +47,7 @@ export class LocalSearch implements ItemSearch {
     const apiKey = await searchModule.openRouterApiKey(
       process.env,
       process.platform,
+      homedir(),
     );
     const search = new searchModule.BacklogSearch({
       directory: this.#directory,

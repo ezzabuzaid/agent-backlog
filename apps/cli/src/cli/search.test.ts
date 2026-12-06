@@ -12,12 +12,16 @@ import { cliUnderTest } from '../testing/cli-under-test.ts';
 const CLI = cliUnderTest(import.meta.url);
 
 // HOME points the CLI at a backlog in the test's own folder, and hides the
-// login Keychain from security(1). The CLI gets no OPENROUTER_API_KEY, so no
-// test reaches OpenRouter.
+// login Keychain from security(1) and the systemd credential store from
+// systemd-creds. The CLI gets no OPENROUTER_API_KEY and no
+// CREDENTIALS_DIRECTORY, so no test reaches OpenRouter.
 function agentBacklog(home: string, cwd: string, args: string[]) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => name !== 'OPENROUTER_API_KEY' && name !== 'AGENT_BACKLOG_URL',
+      ([name]) =>
+        name !== 'OPENROUTER_API_KEY' &&
+        name !== 'AGENT_BACKLOG_URL' &&
+        name !== 'CREDENTIALS_DIRECTORY',
     ),
   );
   const { status, stdout, stderr } = spawnSync(
@@ -89,7 +93,7 @@ test('list --search lists the items of the search index with their filters', asy
   );
 });
 
-test('list --similar with no OpenRouter key fails and names both places for it', async () => {
+test('list --similar with no OpenRouter key fails and names every place for it', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -109,7 +113,7 @@ test('list --similar with no OpenRouter key fails and names both places for it',
   assert.equal(similar.stdout, '');
   assert.match(
     similar.stderr,
-    /OPENROUTER_API_KEY.*security add-generic-password -s openrouter -a agent-backlog/,
+    /OPENROUTER_API_KEY.*security add-generic-password -s openrouter -a agent-backlog -w.*systemd-creds --user encrypt --name=openrouter\.agent-backlog - ~\/\.config\/credstore\.encrypted\/openrouter\.agent-backlog/,
   );
 });
 
