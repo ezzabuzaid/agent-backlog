@@ -39,7 +39,9 @@ server and the database, and ends by that signal.
 
 With `AGENT_BACKLOG_URL` set to such a server's origin, every command runs on
 that server: reads, writes, `list --search` and `list --similar` (the server
-reads `OPENROUTER_API_KEY` from its own environment). The Git checks of
+reads the OpenRouter key the same way, from its own `OPENROUTER_API_KEY`, else
+its operating system's store; a systemd service gets the credential through
+`LoadCredentialEncrypted=`). The Git checks of
 `clean` conditions and the npm checks of `published` conditions still run on
 the machine of the command. Unset, the command opens the local database, as
 before. A request that gets no answer is sent again, up to 4 sends within
