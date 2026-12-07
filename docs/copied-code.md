@@ -22,9 +22,9 @@ The same parts: `WrappableModel` as the type of the search's `model` option, and
 
 ## C6: every match of a keyword search
 
-`packages/search/src/backlog-search.ts` `keywords()` and `apps/eval/src/build-tests.ts` `listingTests()`.
+`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/src/build-tests.ts` `listingTests()` and `apps/eval/src/providers/backlog-search.ts` (the eval's providers).
 
-The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval opens the index without a pass and ignores the CLI's repository filter. Backlog #7527 holds the trigger, a third place.
+The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval opens the index without a pass and ignores the CLI's repository filter. Three places is strike 3, but the fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and all three switch when it ships.
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 

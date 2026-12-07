@@ -12,6 +12,26 @@
         "cwd": "{projectRoot}",
         "command": "node --conditions=@agent-backlog/source src/build-tests.ts"
       }
+    },
+    "eval": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "promptfoo eval -c promptfooconfig.ts -o out/eval.json",
+        "cwd": "{projectRoot}/src",
+        "env": {
+          "NODE_OPTIONS": "--conditions=@agent-backlog/source",
+          "PROMPTFOO_DISABLE_TELEMETRY": "1",
+          "PROMPTFOO_DISABLE_UPDATE": "1",
+          "PROMPTFOO_DISABLE_SHARING": "true",
+          "PROMPTFOO_PASS_RATE_THRESHOLD": "0"
+        }
+      },
+      "configurations": {
+        "listing": {
+          "command": "promptfoo eval -c listing.config.ts -o out/listing.json"
+        }
+      }
     }
   }
 }
