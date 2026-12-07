@@ -15,31 +15,21 @@ import {
   openDestination,
   warehouse,
 } from '@eltjs/elt-sqlite';
-import { Vectorizer } from '@eltjs/vectorizer/sqlite';
+import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
 import { Mutex } from '@zukhruf/mutex';
 import { SqliteStore } from '@zukhruf/mutex/sqlite';
 import {
   type Filter,
-  FusionRetriever,
   type RankedPassage,
   type StoredPassage,
 } from '@zukhruf/retrieval';
-import {
-  AndMatch,
-  OrMatch,
-  SqliteBM25Retriever,
-  SqliteEmbeddingRetriever,
-  SqliteKeywordIndex,
-  SqlitePassageStore,
-} from '@zukhruf/retrieval/sqlite';
 import {
   MissingError,
   SQLITE_ERROR,
   open,
   sqliteResultCode,
 } from '@zukhruf/sqlite-open';
-import { install } from '@zukhruf/vectors/sqlite';
-import { APICallError, RetryError, wrapEmbeddingModel } from 'ai';
+import { APICallError, RetryError } from 'ai';
 
 import type { BacklogFilters } from '@agent-backlog/backlog';
 import type { BacklogRepository } from '@agent-backlog/backlog-store';
@@ -47,6 +37,7 @@ import { readNumber } from '@agent-backlog/backlog-store';
 
 import { KeywordsOnlyWarning } from './keywords-only-warning.ts';
 import { SearchIndexBusyError } from './search-index-busy-error.ts';
+import { type WrappableModel, searchRetrievers } from './search-retrievers.ts';
 
 /** The vector length of every item and query: Qwen3-Embedding-0.6B's own 1024. */
 export const EMBEDDING_DIMENSIONS = 1024;
@@ -71,12 +62,6 @@ export const LOCK_LIMIT_MS = 120_000;
 
 const VECTORIZER = 'backlog';
 
-const QUERY_INSTRUCTION =
-  'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
-
-/** A model that the query side can wrap with QUERY_INSTRUCTION. */
-type WrappableModel = Parameters<typeof wrapEmbeddingModel>[0]['model'];
-
 /** What `similar` found, and how. */
 export type SimilarItems =
   | { readonly found: 'by meaning and words'; readonly ids: number[] }
@@ -96,7 +81,7 @@ export type SimilarItems =
 export class BacklogSearch {
   readonly #pipeline: Pipeline<SQLiteTable>;
   readonly #path: string;
-  readonly #contract: Vectorizer['contract'];
+  readonly #contract: SqliteContract;
   readonly #lock: Mutex;
   readonly #model: WrappableModel;
   readonly #repository: BacklogRepository;
@@ -110,9 +95,8 @@ export class BacklogSearch {
     readonly clock: Pick<PipelineClock, 'setTimeout' | 'clearTimeout'>;
   }) {
     const { directory, repository, model, clock } = options;
-    const destination = new SQLiteDestination({
-      path: join(directory, 'search.sqlite'),
-    });
+    const { items, vectorizer } = searchIndex({ directory, model });
+    const destination = vectorizer.into;
     // elt's load only checks the fixed objects of its file, so the search
     // applies them first. The rows are kept: the backlog rebuilds the file,
     // but every item it loaded again would be embedded again.
@@ -120,7 +104,6 @@ export class BacklogSearch {
       using database = openDestination(destination.path);
       warehouse.apply(database, { rows: 'keep' });
     }
-    const items = destination.table('items');
     const source = new IterableSource({
       identity: 'agent-backlog',
       streams: {
@@ -178,17 +161,6 @@ export class BacklogSearch {
         },
       },
     });
-    const vectorizer = new Vectorizer({
-      into: destination,
-      from: items,
-      name: VECTORIZER,
-      description: 'Backlog items as passages, their vectors and keywords.',
-      key: 'id',
-      loading: { columns: ['title', 'description', 'source'] },
-      chunking: 'none',
-      embedding: { model, dimensions: EMBEDDING_DIMENSIONS, clock: globalThis },
-      metadata: ['repository_id', 'kind', 'work_type', 'status'],
-    });
     this.#pipeline = new Pipeline({
       clock: globalThis,
       history: new SQLiteSyncHistory(),
@@ -229,11 +201,10 @@ export class BacklogSearch {
     if (version === 0) return [];
     await this.#keywordPass(version);
     using database = open(this.#path, { readOnly: true });
-    const store = new SqlitePassageStore({
+    const { everyWord } = searchRetrievers({
       database,
-      passages: this.#contract.passages,
-      // Every other column, as the filter names them; no code reads them.
-      metadata: (columns) => columns,
+      contract: this.#contract,
+      model: this.#model,
     });
     // A keyword search lists every match, and each item is one passage, so
     // the passage count is the topK that leaves none out.
@@ -241,11 +212,7 @@ export class BacklogSearch {
       .prepare(`SELECT count(*) AS count FROM "${this.#contract.passages}"`)
       .get();
     if (!passages) throw new Error('Could not count the passages.');
-    const found = await new SqliteBM25Retriever({
-      matching: new AndMatch(
-        new SqliteKeywordIndex({ store, table: this.#contract.index }),
-      ),
-    }).retrieve(words, {
+    const found = await everyWord.retrieve(words, {
       filter: filterOf(filters),
       topK: readNumber(passages, 'count'),
     });
@@ -264,36 +231,10 @@ export class BacklogSearch {
   ): Promise<SimilarItems> {
     await this.#fullPass();
     using database = open(this.#path, { readOnly: true });
-    install(database);
-    const store = new SqlitePassageStore({
+    const { anyWord, meaningAndWords } = searchRetrievers({
       database,
-      passages: this.#contract.passages,
-      // Every other column, as the filter names them; no code reads them.
-      metadata: (columns) => columns,
-    });
-    const anyWord = new SqliteBM25Retriever({
-      matching: new OrMatch(
-        new SqliteKeywordIndex({ store, table: this.#contract.index }),
-      ),
-    });
-    const meaning = new SqliteEmbeddingRetriever({
-      store,
-      vectors: this.#contract.vectors,
-      // Qwen3-Embedding embeds a query after an instruction and a document
-      // with none (its model card), so only the query side wraps the model;
-      // the wrapper keeps the provider and model id of the stored vectors.
-      model: wrapEmbeddingModel({
-        model: this.#model,
-        middleware: {
-          specificationVersion: 'v4',
-          transformParams: async ({ params }) => ({
-            ...params,
-            values: params.values.map(
-              (value) => `${QUERY_INSTRUCTION}${value}`,
-            ),
-          }),
-        },
-      }),
+      contract: this.#contract,
+      model: this.#model,
     });
     const options = { filter: filterOf(filters), topK: limit };
     const missing = this.#itemsWithoutVectors(database);
@@ -308,12 +249,7 @@ export class BacklogSearch {
       };
     }
     try {
-      const found = await new FusionRetriever({
-        retrievers: {
-          meaning: { retriever: meaning },
-          words: { retriever: anyWord },
-        },
-      }).retrieve(text, options);
+      const found = await meaningAndWords.retrieve(text, options);
       return { found: 'by meaning and words', ids: idsOf(found.passages) };
     } catch (error) {
       if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
@@ -457,6 +393,37 @@ export class BacklogSearch {
       [Symbol.dispose]: () => this.#clock.clearTimeout(timer),
     };
   }
+}
+
+/**
+ * The tables of the search index, for the backlog search and for a reader of
+ * the same file. Building them writes nothing. A reader takes the contract
+ * from the vectorizer, as elt offers it nowhere else yet (elt #7520).
+ */
+export function searchIndex(options: {
+  readonly directory: string;
+  readonly model: WrappableModel;
+}): { readonly items: SQLiteTable; readonly vectorizer: Vectorizer } {
+  const destination = new SQLiteDestination({
+    path: join(options.directory, 'search.sqlite'),
+  });
+  const items = destination.table('items');
+  const vectorizer = new Vectorizer({
+    into: destination,
+    from: items,
+    name: VECTORIZER,
+    description: 'Backlog items as passages, their vectors and keywords.',
+    key: 'id',
+    loading: { columns: ['title', 'description', 'source'] },
+    chunking: 'none',
+    embedding: {
+      model: options.model,
+      dimensions: EMBEDDING_DIMENSIONS,
+      clock: globalThis,
+    },
+    metadata: ['repository_id', 'kind', 'work_type', 'status'],
+  });
+  return { items, vectorizer };
 }
 
 /** The item ids of the passages: one passage per item, keyed by its id. */
