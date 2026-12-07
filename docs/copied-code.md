@@ -20,6 +20,12 @@ The Linux read rule of a secret: the credential name is `<service>.<account>` (t
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. Backlog #5733 holds the trigger, a third search.
 
+## C6: every match of a keyword search
+
+`packages/search/src/backlog-search.ts` `keywords()` and `apps/eval/src/build-tests.ts` `listingTests()`.
+
+The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval opens the index without a pass and ignores the CLI's repository filter. Backlog #7527 holds the trigger, a third place.
+
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
 Both copies are in this package: `apps/cli/src/cli/add.test.ts` (`agentBacklog` and `gitRepository`, with `spawnSync`) and `apps/cli/src/cli/readiness.test.ts` (the same two helpers with `execFile`, `--json` on each command, and a fake npm registry as `npm_config_registry`). Backlog #4210 tracks the move to `apps/cli/src/testing/` when a third test file needs them.

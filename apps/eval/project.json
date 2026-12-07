@@ -1,0 +1,17 @@
+{
+  "name": "eval",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/eval/src",
+  "projectType": "application",
+  "tags": ["scope:apps"],
+  "targets": {
+    "build-tests": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/build-tests.ts"
+      }
+    }
+  }
+}

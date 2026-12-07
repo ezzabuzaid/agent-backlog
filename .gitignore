@@ -33,3 +33,7 @@ vitest.config.*.timestamp*
 # Mod plugin type files that `claude plugin` writes for the editor
 backlog-tickets/.claude-plugin/types/
 backlog-tickets/tsconfig.json
+
+# The eval's generated tests and promptfoo output: private backlog and transcript text
+apps/eval/data/
+apps/eval/src/out/
