@@ -22,7 +22,7 @@ import {
 } from '@agent-backlog/git-repository';
 import { ConditionEvaluator } from '@agent-backlog/readiness';
 
-import type { CliArguments, CliCommand } from './arguments.ts';
+import type { CliCommand, parseCliArguments } from './arguments.ts';
 import { runDoctor } from './doctor.ts';
 import { exploreBacklog } from './explorer.ts';
 import {
@@ -49,7 +49,7 @@ import {
 } from './prompts.ts';
 
 interface CommandContext {
-  arguments: CliArguments;
+  arguments: ReturnType<typeof parseCliArguments>;
   command: Exclude<CliCommand, 'serve'>;
   /** The local database, or the server of AGENT_BACKLOG_URL. */
   repository: Backlog;
@@ -77,10 +77,7 @@ export async function runCommand(
       return;
     case 'doctor':
       if (
-        !(await runDoctor(
-          context.repository,
-          context.arguments.values.json ?? false,
-        ))
+        !(await runDoctor(context.repository, context.arguments.values.json))
       ) {
         process.exitCode = 1;
       }
@@ -144,7 +141,7 @@ async function addItem(context: SessionContext) {
   const { arguments: args, repository } = context;
   const title = await resolveTitle(args.operands[0] ?? args.values.title);
   const kind = await resolveKind(args.values.kind);
-  const workType = await resolveWorkType(args.values.workType);
+  const workType = await resolveWorkType(args.values['work-type']);
   const target = args.values.repo
     ? await repository.getRepository(args.values.repo)
     : resolveCurrentGitRepository();
@@ -256,7 +253,7 @@ async function listReady({ arguments: args, repository }: CommandContext) {
       return [];
     },
   );
-  printReady(entries, args.values.json ?? false);
+  printReady(entries, args.values.json);
 }
 
 async function listDecisions({ arguments: args, repository }: CommandContext) {
@@ -264,7 +261,7 @@ async function listDecisions({ arguments: args, repository }: CommandContext) {
     await repository.conditions.openDecisions(
       await resolveRepositoryScope(args, repository),
     ),
-    args.values.json ?? false,
+    args.values.json,
   );
 }
 
@@ -288,7 +285,7 @@ async function listItems(context: CommandContext) {
       ...item,
       readiness: readinessOf(item, conditions.get(item.id) ?? []),
     })),
-    args.values.json ?? false,
+    args.values.json,
   );
 }
 
@@ -322,7 +319,7 @@ async function listSessionItems(
       readiness: readinessOf(item, conditions.get(item.id) ?? []),
       sessionEvents: events[item.id] ?? [],
     })),
-    args.values.json ?? false,
+    args.values.json,
   );
 }
 
@@ -418,10 +415,7 @@ async function listRepositories({
   arguments: args,
   repository,
 }: CommandContext) {
-  printRepositories(
-    await repository.listRepositories(),
-    args.values.json ?? false,
-  );
+  printRepositories(await repository.listRepositories(), args.values.json);
 }
 
 async function moveRepository(
@@ -436,7 +430,7 @@ async function moveRepository(
     selector,
     resolveCheckout(folder),
   );
-  printMovedRepository(moved, args.values.json ?? false);
+  printMovedRepository(moved, args.values.json);
 }
 
 function resolveCheckout(folder: string): GitRepository {
@@ -458,7 +452,7 @@ async function showItem(
     item,
     readinessOf(item, conditions),
     conditions,
-    args.values.json ?? false,
+    args.values.json,
   );
 }
 
@@ -468,7 +462,7 @@ async function showStats({ arguments: args, repository }: CommandContext) {
     await resolveRepositoryScope(args, repository),
     sinceMs,
   );
-  printStats(stats, args.values.json ?? false);
+  printStats(stats, args.values.json);
 }
 
 async function updateItem(context: SessionContext) {
@@ -481,11 +475,11 @@ async function updateItem(context: SessionContext) {
     title: args.values.title,
     description: args.values.description,
     kind: resolveOptionalKind(args.values.kind),
-    workType: resolveOptionalWorkType(args.values.workType),
+    workType: resolveOptionalWorkType(args.values['work-type']),
     source: args.values.source,
   };
   const item = await repository.update(id, input, writtenBy(context, 'update'));
-  printItem(item, args.values.json ?? false);
+  printItem(item, args.values.json);
 }
 
 async function setItemStatus(
@@ -499,7 +493,7 @@ async function setItemStatus(
     action === 'done' ? 'done' : 'open',
     writtenBy(context, action),
   );
-  printItem(item, args.values.json ?? false);
+  printItem(item, args.values.json);
 }
 
 async function removeItem(context: SessionContext) {
@@ -511,7 +505,7 @@ async function removeItem(context: SessionContext) {
   if (!confirmed) return;
 
   const item = await repository.remove(id, writtenBy(context, 'remove'));
-  printItem(item, args.values.json ?? false);
+  printItem(item, args.values.json);
 }
 
 function evaluateConditions(
@@ -524,13 +518,13 @@ function evaluateConditions(
 }
 
 async function resolveFilters(
-  args: CliArguments,
+  args: ReturnType<typeof parseCliArguments>,
   repository: Backlog,
   allRepositoriesByDefault = false,
 ): Promise<BacklogFilters> {
   return {
     kind: resolveOptionalKind(args.values.kind),
-    workType: resolveOptionalWorkType(args.values.workType),
+    workType: resolveOptionalWorkType(args.values['work-type']),
     repositoryId: await resolveRepositoryScope(
       args,
       repository,
@@ -541,11 +535,11 @@ async function resolveFilters(
 }
 
 async function resolveRepositoryScope(
-  args: CliArguments,
+  args: ReturnType<typeof parseCliArguments>,
   repository: Backlog,
   allRepositoriesByDefault = false,
 ): Promise<number | undefined> {
-  if (args.values.allRepos && args.values.repo) {
+  if (args.values['all-repos'] && args.values.repo) {
     throw new Error('Use either --all-repos or --repo, not both.');
   }
 
@@ -553,7 +547,7 @@ async function resolveRepositoryScope(
     return (await repository.getRepository(args.values.repo)).id;
   }
 
-  if (!args.values.allRepos && !allRepositoriesByDefault) {
+  if (!args.values['all-repos'] && !allRepositoriesByDefault) {
     return (await repository.registerRepository(resolveCurrentGitRepository()))
       .id;
   }
@@ -566,7 +560,7 @@ async function resolveRepositoryScope(
  * --after and a repository of --clean must exist.
  */
 async function resolveConditions(
-  args: CliArguments,
+  args: ReturnType<typeof parseCliArguments>,
   repository: Backlog,
 ): Promise<ConditionInput[]> {
   const after = await Promise.all(

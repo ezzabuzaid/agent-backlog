@@ -23,37 +23,8 @@ const CLI_COMMANDS = [
 
 export type CliCommand = (typeof CLI_COMMANDS)[number];
 
-export interface CliArguments {
-  command?: string;
-  operands: string[];
-  values: {
-    after?: string[];
-    allRepos?: boolean;
-    clean?: string[];
-    description?: string;
-    help?: boolean;
-    ids?: string;
-    json?: boolean;
-    kind?: string;
-    limit?: string;
-    note?: string;
-    port?: string;
-    published?: string[];
-    repo?: string;
-    search?: string;
-    session?: string;
-    similar?: string;
-    source?: string;
-    status?: string;
-    title?: string;
-    until?: string[];
-    workType?: string;
-    yes?: boolean;
-  };
-}
-
-export function parseCliArguments(args: string[]): CliArguments {
-  const { positionals, values: parsedValues } = parseArgs({
+export function parseCliArguments(args: string[]) {
+  const { positionals, values } = parseArgs({
     args,
     allowPositionals: true,
     strict: true,
@@ -84,34 +55,7 @@ export function parseCliArguments(args: string[]): CliArguments {
   });
 
   const [command, ...operands] = positionals;
-  return {
-    command,
-    operands,
-    values: {
-      after: parsedValues.after,
-      allRepos: parsedValues['all-repos'],
-      clean: parsedValues.clean,
-      description: parsedValues.description,
-      help: parsedValues.help,
-      ids: parsedValues.ids,
-      json: parsedValues.json,
-      kind: parsedValues.kind,
-      limit: parsedValues.limit,
-      note: parsedValues.note,
-      port: parsedValues.port,
-      published: parsedValues.published,
-      repo: parsedValues.repo,
-      search: parsedValues.search,
-      session: parsedValues.session,
-      similar: parsedValues.similar,
-      source: parsedValues.source,
-      status: parsedValues.status,
-      title: parsedValues.title,
-      until: parsedValues.until,
-      workType: parsedValues['work-type'],
-      yes: parsedValues.yes,
-    },
-  };
+  return { command, operands, values };
 }
 
 export function isCliCommand(value: unknown): value is CliCommand {

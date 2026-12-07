@@ -46,14 +46,7 @@ export class ConditionEvaluator {
       ),
     );
 
-    const byItem = new Map<number, Condition[]>();
-    for (const condition of evaluated) {
-      byItem.set(condition.itemId, [
-        ...(byItem.get(condition.itemId) ?? []),
-        condition,
-      ]);
-    }
-    return byItem;
+    return Map.groupBy(evaluated, (condition) => condition.itemId);
   }
 
   async #evaluate(

@@ -110,7 +110,7 @@ process.stdout.on('error', (error: NodeJS.ErrnoException) => {
 
 async function main(): Promise<void> {
   const args = parseCliArguments(process.argv.slice(2));
-  const json = args.values.json ?? false;
+  const json = args.values.json;
   try {
     await run(args, json);
   } catch (error) {

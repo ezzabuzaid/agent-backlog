@@ -1,5 +1,9 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
+import {
+  SQLITE_CONSTRAINT_FOREIGNKEY,
+  sqliteResultCode,
+} from '@zukhruf/sqlite-open';
 import { transaction } from '@zukhruf/sqlite-transaction';
 
 import {
@@ -27,7 +31,6 @@ import {
 } from './rows.ts';
 import { recordSessionWrite } from './session-writes.ts';
 
-const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
 const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
 
 /** The condition rows of the backlog database. */
@@ -153,7 +156,9 @@ export class ConditionRepository implements BacklogConditions {
         .prepare('INSERT INTO until_met (condition_id, note) VALUES (?, ?)')
         .run(conditionId, note);
     } catch (error) {
-      if (hasErrorCode(error, SQLITE_CONSTRAINT_PRIMARYKEY)) {
+      if (
+        sqliteResultCode(error)?.extendedCode === SQLITE_CONSTRAINT_PRIMARYKEY
+      ) {
         throw new ConditionAlreadyMetError(conditionId);
       }
       throw error;
@@ -339,7 +344,9 @@ export class ConditionRepository implements BacklogConditions {
         [itemId, blockingItemId],
       );
     } catch (error) {
-      if (hasErrorCode(error, SQLITE_CONSTRAINT_FOREIGNKEY)) {
+      if (
+        sqliteResultCode(error)?.extendedCode === SQLITE_CONSTRAINT_FOREIGNKEY
+      ) {
         throw new BacklogItemNotFoundError(blockingItemId);
       }
       throw error;
@@ -353,10 +360,6 @@ export class ConditionRepository implements BacklogConditions {
   #all(sql: string, parameters: SQLInputValue[]): Record<string, unknown>[] {
     return this.#database.prepare(sql).all(...parameters);
   }
-}
-
-function hasErrorCode(error: unknown, code: number): boolean {
-  return Error.isError(error) && 'errcode' in error && error.errcode === code;
 }
 
 function base(row: Record<string, unknown>) {

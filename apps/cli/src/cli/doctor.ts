@@ -1,3 +1,5 @@
+import { millisecondsInDay } from 'date-fns/constants';
+
 import type {
   Backlog,
   CleanCondition,
@@ -20,7 +22,6 @@ import {
 import { printDoctorReport } from './presentation.ts';
 
 const LONG_WAIT_DAYS = 30;
-const DAY_MS = 24 * 60 * 60_000;
 
 export async function runDoctor(
   repository: Backlog,
@@ -243,7 +244,7 @@ function createLongWaitCheck(
   const waiting = conditions.filter(
     (condition) =>
       condition.state !== 'met' &&
-      nowMs - condition.createdAtMs >= LONG_WAIT_DAYS * DAY_MS,
+      nowMs - condition.createdAtMs >= LONG_WAIT_DAYS * millisecondsInDay,
   );
 
   return waiting.length === 0

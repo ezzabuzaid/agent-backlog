@@ -13,6 +13,8 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
+import { BacklogRepository } from '@agent-backlog/backlog-store';
+
 import { cliUnderTest } from '../testing/cli-under-test.ts';
 
 const CLI = cliUnderTest(import.meta.url);
@@ -177,6 +179,36 @@ test('an item with no conditions is ready, and an item blocked by an open item w
     [blocker.id],
   );
   assert.deepEqual(readyIds(after), [blocked.id]);
+});
+
+test('an item blocked by two open items waits until both are done', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-ready-',
+  );
+  const root = folder.path;
+  const repo = await gitRepository(root, 'repo');
+  const first = (await agentBacklog(root, repo, add('first'))).json();
+  const second = (await agentBacklog(root, repo, add('second'))).json();
+  const blocked = (
+    await agentBacklog(
+      root,
+      repo,
+      add('blocked', '--after', String(first.id), '--after', String(second.id)),
+    )
+  ).json();
+
+  await agentBacklog(root, repo, ['done', String(first.id)]);
+  const oneDone = (
+    await agentBacklog(root, repo, ['show', String(blocked.id)])
+  ).json();
+  await agentBacklog(root, repo, ['done', String(second.id)]);
+  const bothDone = (
+    await agentBacklog(root, repo, ['show', String(blocked.id)])
+  ).json();
+
+  assert.equal(oneDone.conditions.length, 2);
+  assert.equal(oneDone.readiness, 'waiting');
+  assert.equal(bothDone.readiness, 'ready');
 });
 
 test('a blocked-by condition that closes a cycle is refused and stores nothing', async () => {
@@ -393,6 +425,70 @@ test('an until condition waits until someone marks it met, and keeps the note', 
   assert.equal(item.readiness, 'waiting');
   assert.equal(met.readiness, 'ready');
   assert.equal(met.conditions[0].met.note, 'packages/x is the third copy');
+});
+
+test('an until condition marked met a second time is refused and keeps the first note', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-ready-',
+  );
+  const root = folder.path;
+  const repo = await gitRepository(root, 'repo');
+  const item = (
+    await agentBacklog(root, repo, add('extract', '--until', 'a third copy'))
+  ).json();
+  const conditionId = item.conditions[0].id;
+  await agentBacklog(root, repo, [
+    'met',
+    String(conditionId),
+    '--note',
+    'first',
+  ]);
+
+  const again = await agentBacklog(root, repo, [
+    'met',
+    String(conditionId),
+    '--note',
+    'second',
+  ]);
+
+  assert.equal(again.status, 1);
+  assert.equal(again.stdout, '');
+  assert.equal(
+    again.stderr,
+    `Until condition #${conditionId} is already met.\n`,
+  );
+  const shown = (
+    await agentBacklog(root, repo, ['show', String(item.id)])
+  ).json();
+  assert.equal(shown.conditions[0].met.note, 'first');
+});
+
+test('a blocked-by condition on an item that does not exist is refused as not found and stores nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-ready-',
+  );
+  const repository = new BacklogRepository(folder.path);
+  try {
+    const item = repository.create(
+      { name: 'alpha', gitCommonDirectory: join(folder.path, 'alpha.git') },
+      { title: 'blocked', kind: 'feature', workType: 'internal' },
+    );
+    const missingId = item.id + 1;
+
+    assert.throws(
+      () =>
+        repository.conditions.add(item.id, [
+          { kind: 'blocked-by', blockingItemId: missingId },
+        ]),
+      {
+        name: 'BacklogItemNotFoundError',
+        message: `Backlog item #${missingId} was not found.`,
+      },
+    );
+    assert.deepEqual(repository.conditions.list([item.id]), []);
+  } finally {
+    repository.close();
+  }
 });
 
 test('a decision waits in decisions until the user answers, and the answer is kept word for word', async () => {

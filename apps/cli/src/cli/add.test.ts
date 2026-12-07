@@ -554,3 +554,77 @@ test('a failed command with --json writes its error as one plain line on stderr 
     stderr: 'Backlog item #424242 was not found.\n',
   });
 });
+
+test('add with an unknown kind fails, names the valid kinds and files nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+
+  const added = agentBacklog(root, alpha, [
+    'add',
+    'a bogus kind',
+    '--kind',
+    'bogus',
+    '--work-type',
+    'internal',
+    '--json',
+  ]);
+
+  assert.deepEqual(added, {
+    status: 1,
+    stdout: '',
+    stderr: 'Unknown kind "bogus". Valid kinds: feature, defect, risk, debt.\n',
+  });
+  const items = agentBacklog(root, alpha, ['list', '--all-repos', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout), []);
+});
+
+test('add with an unknown work type fails, names the valid work types and files nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+
+  const added = agentBacklog(root, alpha, [
+    'add',
+    'a bogus work type',
+    '--kind',
+    'feature',
+    '--work-type',
+    'bogus',
+    '--json',
+  ]);
+
+  assert.deepEqual(added, {
+    status: 1,
+    stdout: '',
+    stderr:
+      'Unknown work type "bogus". Valid work types: business, internal, change, unplanned.\n',
+  });
+  const items = agentBacklog(root, alpha, ['list', '--all-repos', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout), []);
+});
+
+test('list with an unknown status fails and names the valid statuses', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+
+  const listed = agentBacklog(root, alpha, [
+    'list',
+    '--status',
+    'bogus',
+    '--json',
+  ]);
+
+  assert.deepEqual(listed, {
+    status: 1,
+    stdout: '',
+    stderr: 'Unknown status "bogus". Valid statuses: open, done.\n',
+  });
+});

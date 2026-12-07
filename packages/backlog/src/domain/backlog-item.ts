@@ -80,23 +80,13 @@ export interface BacklogStats {
 }
 
 export function isBacklogKind(value: unknown): value is BacklogKind {
-  return (
-    value === 'feature' ||
-    value === 'defect' ||
-    value === 'risk' ||
-    value === 'debt'
-  );
+  return BACKLOG_KINDS.some((kind) => kind === value);
 }
 
 export function isWorkType(value: unknown): value is WorkType {
-  return (
-    value === 'business' ||
-    value === 'internal' ||
-    value === 'change' ||
-    value === 'unplanned'
-  );
+  return WORK_TYPES.some((workType) => workType === value);
 }
 
 export function isBacklogStatus(value: unknown): value is BacklogStatus {
-  return value === 'open' || value === 'done';
+  return BACKLOG_STATUSES.some((status) => status === value);
 }
