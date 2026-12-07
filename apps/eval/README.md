@@ -39,8 +39,9 @@ last 14 days. A `listing` test holds the items that the index finds when
 changed since.
 
 `eval` gives each provider's ranked list for each test, as the
-`[{ id, score }]` that `@zukhruf/evals/ranking` scores; its retrieval scorers
-are not wired yet. `eval:listing` passes a test when the answer lists exactly
+`[{ id, score }]` that `@zukhruf/evals/ranking` scores, and scores it under
+MTEB's names (`src/scorers.ts`): `ndcg_at_10`, `mrr_at_10`, `recall_at_1`,
+`recall_at_5` and `recall_at_10`. `eval:listing` passes a test when the answer lists exactly
 the expected items, in any order.
 
 `similar` and `all-words-fused` embed each query with Qwen3-Embedding-0.6B on
@@ -51,6 +52,23 @@ again.
 
 Extra arguments go to `promptfoo eval`, such as
 `npx nx run eval:eval -- --filter-metadata job=lookup --filter-first-n 10`.
+
+## Compare
+
+```sh
+npx nx run eval:compare -- out/eval.json search all-words-fused --job lookup
+```
+
+`compare` reads a promptfoo output file of `eval` (relative to `src/`, or `-`
+for stdin) and compares a change provider to a baseline provider, test by test
+(`vars.queryId`), with the paired bootstrap of `@zukhruf/evals`: 10,000 seeded
+resamples, a 95% percentile interval, `ndcg_at_10` as the primary score and
+Holm over the others. It prints the page of `@zukhruf/evals/report` as
+Markdown: the verdicts, recall at 1, 5 and 10, and the `ndcg_at_10` of each
+test. Its arguments are
+`<out.json> <baseline> <change> [--job <duplicate|lookup>] [--origin <search|similar>] [page.html]`:
+`--job` and `--origin` keep the tests of that job or lookup origin, and a
+`page.html` path also writes the page as HTML.
 
 ## Output
 

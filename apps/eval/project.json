@@ -13,6 +13,14 @@
         "command": "node --conditions=@agent-backlog/source src/build-tests.ts"
       }
     },
+    "compare": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node compare.ts",
+        "cwd": "{projectRoot}/src"
+      }
+    },
     "eval": {
       "executor": "nx:run-commands",
       "cache": false,

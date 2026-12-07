@@ -84,19 +84,16 @@ export function idsOf(
 }
 
 /**
- * The ids, best first, as the [{ id, score }] that @zukhruf/evals/ranking
- * reads, without the excluded ones. The score is the place from the end: the
- * scorers sort by score and break a tie by id, so a retriever's own score
- * would reorder its ties, and the list is the order the CLI prints.
+ * The ids, best first, as the list of ids that @zukhruf/evals/ranking reads
+ * in its own order, without the excluded ones.
  */
 function answer(
   ids: readonly number[],
   exclude: ReadonlySet<number>,
 ): ProviderResponse {
-  const kept = ids.filter((id) => !exclude.has(id));
   return {
     output: JSON.stringify(
-      kept.map((id, index) => ({ id: String(id), score: kept.length - index })),
+      ids.filter((id) => !exclude.has(id)).map((id) => String(id)),
     ),
   };
 }

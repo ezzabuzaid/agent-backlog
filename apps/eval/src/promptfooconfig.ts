@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 
 import type { TestCase, UnifiedConfig } from 'promptfoo';
 
+import { retrievalScoreNames, scorers } from './scorers.ts';
+
 // build-tests writes the tests; each names its job in metadata.job.
 const tests: TestCase[] = JSON.parse(
   await readFile(new URL('../data/tests.json', import.meta.url), 'utf8'),
@@ -18,6 +20,7 @@ export default {
     { id: 'file://providers/similar.ts', label: 'similar' },
     { id: 'file://providers/all-words-fused.ts', label: 'all-words-fused' },
   ],
+  defaultTest: { assert: scorers.assert(...retrievalScoreNames) },
   tests: tests.filter(
     ({ metadata }) =>
       metadata?.['job'] === 'duplicate' || metadata?.['job'] === 'lookup',
