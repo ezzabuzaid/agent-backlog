@@ -10,19 +10,12 @@ One global database for every repository: `~/.agent-backlog/backlog.sqlite`
 (plus its WAL files while open), and its search index beside it:
 `~/.agent-backlog/search.sqlite`. No per-repo files. Two settings:
 `AGENT_BACKLOG_URL`, which, when set, sends every command to the server that
-`agent-backlog serve` runs (that server then owns the database and reads the
-OpenRouter key itself); and the OpenRouter API key of `--similar`:
-`OPENROUTER_API_KEY`, else the operating system's own secret store.
-
-- macOS: the Keychain item of service `openrouter` and account
-  `agent-backlog`. Add it with
-  `security add-generic-password -s openrouter -a agent-backlog -w`.
-- Linux: the systemd encrypted credential `openrouter.agent-backlog`. A systemd
-  service that loads it (`LoadCredentialEncrypted=openrouter.agent-backlog`)
-  reads it from `$CREDENTIALS_DIRECTORY`; elsewhere the CLI decrypts
-  `~/.config/credstore.encrypted/openrouter.agent-backlog` with
-  `systemd-creds --user decrypt`. Add it with the key on stdin:
-  `systemd-creds --user encrypt --name=openrouter.agent-backlog - ~/.config/credstore.encrypted/openrouter.agent-backlog`.
+`agent-backlog serve` runs (that server then owns the database and reads its
+own embedding server setting); and `AGENT_BACKLOG_EMBEDDING_URL`, the
+OpenAI-compatible base URL (such as `http://127.0.0.1:8080/v1`) of the llama.cpp
+server of `--similar`, which serves `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` with
+`--embeddings --pooling last`. Unset, `--similar` fails and `--search` still
+works.
 
 The first command run inside a repository registers it by its canonical Git
 common directory, and the repository name derives from that directory too, so
@@ -39,9 +32,7 @@ server and the database, and ends by that signal.
 
 With `AGENT_BACKLOG_URL` set to such a server's origin, every command runs on
 that server: reads, writes, `list --search` and `list --similar` (the server
-reads the OpenRouter key the same way, from its own `OPENROUTER_API_KEY`, else
-its operating system's store; a systemd service gets the credential through
-`LoadCredentialEncrypted=`). The Git checks of
+embeds through its own `AGENT_BACKLOG_EMBEDDING_URL`). The Git checks of
 `clean` conditions and the npm checks of `published` conditions still run on
 the machine of the command. Unset, the command opens the local database, as
 before. A request that gets no answer is sent again, up to 4 sends within
@@ -209,8 +200,11 @@ backlog views, focused update and version triggers, and the `item_events`
 table of the session writes. Search reads
 `~/.agent-backlog/search.sqlite`, which an elt pipeline keeps from the changes of
 the backlog before each search: one passage per item, its keywords (FTS5) and
-its vector (Qwen3-Embedding-8B on OpenRouter, served by DeepInfra alone,
-1024 dimensions). Delete the file
+its vector (Qwen3-Embedding-0.6B on a llama.cpp server run with
+`--embeddings --pooling last`, 1024 dimensions). Each vector is named by its
+model, `llama.cpp.embedding/Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 (1024
+dimensions)`, so a change of server name or model embeds every item again.
+Delete the file
 and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.
 

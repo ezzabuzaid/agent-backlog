@@ -92,17 +92,9 @@ Server:
   still run here.
 
 Search by meaning (--similar):
-  An OpenRouter API key in OPENROUTER_API_KEY, else the operating system's
-  own secret store.
-  macOS: the Keychain item of service openrouter and account agent-backlog.
-    security add-generic-password -s openrouter -a agent-backlog -w
-  Linux: the systemd encrypted credential openrouter.agent-backlog. A systemd
-    service that loads it (LoadCredentialEncrypted=openrouter.agent-backlog)
-    reads it from $CREDENTIALS_DIRECTORY; elsewhere the CLI decrypts
-    ~/.config/credstore.encrypted/openrouter.agent-backlog with
-    systemd-creds --user decrypt. Add it with the key on stdin:
-    systemd-creds --user encrypt --name=openrouter.agent-backlog - \\
-      ~/.config/credstore.encrypted/openrouter.agent-backlog
+  AGENT_BACKLOG_EMBEDDING_URL is the OpenAI-compatible base URL of a llama.cpp
+  server (such as http://127.0.0.1:8080/v1) that serves
+  Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 with --embeddings --pooling last.
 `;
 
 function messageOf(error: unknown): string {

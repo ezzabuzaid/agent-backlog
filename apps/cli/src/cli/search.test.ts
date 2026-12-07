@@ -11,17 +11,13 @@ import { cliUnderTest } from '../testing/cli-under-test.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 
-// HOME points the CLI at a backlog in the test's own folder, and hides the
-// login Keychain from security(1) and the systemd credential store from
-// systemd-creds. The CLI gets no OPENROUTER_API_KEY and no
-// CREDENTIALS_DIRECTORY, so no test reaches OpenRouter.
+// HOME points the CLI at a backlog in the test's own folder. The CLI gets no
+// AGENT_BACKLOG_EMBEDDING_URL, so no test reaches a model server.
 function agentBacklog(home: string, cwd: string, args: string[]) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) =>
-        name !== 'OPENROUTER_API_KEY' &&
-        name !== 'AGENT_BACKLOG_URL' &&
-        name !== 'CREDENTIALS_DIRECTORY',
+        name !== 'AGENT_BACKLOG_EMBEDDING_URL' && name !== 'AGENT_BACKLOG_URL',
     ),
   );
   const { status, stdout, stderr } = spawnSync(
@@ -93,7 +89,7 @@ test('list --search lists the items of the search index with their filters', asy
   );
 });
 
-test('list --similar with no OpenRouter key fails and names every place for it', async () => {
+test('list --similar with no embedding server fails and names AGENT_BACKLOG_EMBEDDING_URL', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -113,7 +109,7 @@ test('list --similar with no OpenRouter key fails and names every place for it',
   assert.equal(similar.stdout, '');
   assert.match(
     similar.stderr,
-    /OPENROUTER_API_KEY.*security add-generic-password -s openrouter -a agent-backlog -w.*systemd-creds --user encrypt --name=openrouter\.agent-backlog - ~\/\.config\/credstore\.encrypted\/openrouter\.agent-backlog/,
+    /--similar needs AGENT_BACKLOG_EMBEDDING_URL: the OpenAI-compatible base URL, such as http:\/\/127\.0\.0\.1:8080\/v1, of a llama\.cpp server that serves Qwen\/Qwen3-Embedding-0\.6B-GGUF:Q8_0 with --embeddings --pooling last\./,
   );
 });
 

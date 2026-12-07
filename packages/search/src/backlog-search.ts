@@ -48,7 +48,7 @@ import { readNumber } from '@agent-backlog/backlog-store';
 import { KeywordsOnlyWarning } from './keywords-only-warning.ts';
 import { SearchIndexBusyError } from './search-index-busy-error.ts';
 
-/** The vector length of every item and query: Qwen3-Embedding at 1024 (MRL). */
+/** The vector length of every item and query: Qwen3-Embedding-0.6B's own 1024. */
 export const EMBEDDING_DIMENSIONS = 1024;
 
 /**
@@ -61,9 +61,11 @@ export const EMBEDDING_DIMENSIONS = 1024;
 export const KEYWORD_BUDGET_MS = 1_500;
 
 /**
- * How long a search waits for the pass of another session: a batch of 64
- * items took 3.1-6.5 s on OpenRouter (2026-11-25), so a pass that embeds the
- * items of a day ends well inside it, and a backfill of every item does not.
+ * How long a search waits for the pass of another session: the Mac mini's
+ * llama.cpp embedded 117,057 tokens of backlog items at 1,295 tokens/s, so a
+ * batch of 64 median items takes about 20 s and a pass that embeds the items
+ * of a day ends well inside it, while a backfill of every item, about 50
+ * minutes, does not.
  */
 export const LOCK_LIMIT_MS = 120_000;
 

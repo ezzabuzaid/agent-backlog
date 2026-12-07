@@ -1,5 +1,3 @@
-import { homedir } from 'node:os';
-
 import type {
   BacklogFilters,
   ItemSearch,
@@ -32,9 +30,8 @@ export class LocalSearch implements ItemSearch {
     filters: BacklogFilters,
     limit: number,
   ): Promise<SimilarItems> {
-    const { apiKey, searchModule, search } = await this.#open();
-    if (apiKey === undefined)
-      throw new searchModule.OpenRouterKeyMissingError();
+    const { url, searchModule, search } = await this.#open();
+    if (url === undefined) throw new searchModule.EmbeddingServerMissingError();
     const found = await search.similar(text, filters, limit);
     if (found.found === 'by meaning and words') return found;
     // The warning crosses to a remote client as JSON, which keeps no Error.
@@ -44,17 +41,13 @@ export class LocalSearch implements ItemSearch {
 
   async #open() {
     const searchModule = await import('@agent-backlog/search');
-    const apiKey = await searchModule.openRouterApiKey(
-      process.env,
-      process.platform,
-      homedir(),
-    );
+    const url = process.env.AGENT_BACKLOG_EMBEDDING_URL;
     const search = new searchModule.BacklogSearch({
       directory: this.#directory,
       repository: this.#store,
-      model: searchModule.openRouterEmbeddingModel(apiKey),
+      model: searchModule.embeddingModel(url),
       clock: globalThis,
     });
-    return { apiKey, searchModule, search };
+    return { url, searchModule, search };
   }
 }

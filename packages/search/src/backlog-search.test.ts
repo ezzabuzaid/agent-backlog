@@ -15,22 +15,22 @@ import {
   KEYWORD_BUDGET_MS,
   LOCK_LIMIT_MS,
 } from './backlog-search.ts';
-import { openRouterEmbeddingModel } from './openrouter-embedding-model.ts';
+import { embeddingModel } from './embedding-model.ts';
 
 const repository = {
   name: 'text2sql',
   gitCommonDirectory: '/tmp/text2sql/.git',
 };
 
-// A stand-in for the embedding model: OpenRouter is the network, and a test
-// takes no network. Its vector of a text says which concept the text holds,
+// A stand-in for the embedding model: the model server is the network, and a
+// test takes no network. Its vector of a text says which concept the text holds,
 // so a query and an item that share no word can still be near. A query
 // reaches it only with Qwen3's instruction before it; any other text, it
 // refuses, so that row of the index fails.
 function conceptModel() {
   return new MockEmbeddingModelV4({
-    provider: 'openrouter.embedding',
-    modelId: 'qwen/qwen3-embedding-8b',
+    provider: 'llama.cpp.embedding',
+    modelId: 'Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0',
     doEmbed: async ({ values }) => ({
       embeddings: values.map((text) => {
         const concept = conceptOf(text);
@@ -568,16 +568,17 @@ test('similar lists the items that hold a word, with a warning, when the model r
       model,
       clock: globalThis,
     });
-    // The vectors of the items are made; then the key is revoked, and
-    // OpenRouter answers each call with its 401 body.
+    // The vectors of the items are made; then the model server starts to ask
+    // for an API key, and answers each call with its 401 body.
     await search.keywords('user', {});
     model.doEmbed = async () => {
       throw new APICallError({
-        message: 'User not found.',
-        url: 'https://openrouter.ai/api/v1/embeddings',
+        message: 'Invalid API Key',
+        url: 'http://127.0.0.1:8080/v1/embeddings',
         requestBodyValues: {},
         statusCode: 401,
-        responseBody: '{"error":{"message":"User not found.","code":401}}',
+        responseBody:
+          '{"error":{"code":401,"message":"Invalid API Key","type":"authentication_error"}}',
         isRetryable: false,
       });
     };
@@ -596,7 +597,7 @@ test('similar lists the items that hold a word, with a warning, when the model r
     );
     assert.match(
       String(found.found === 'by words' && found.warning.message),
-      /User not found\./,
+      /Invalid API Key/,
     );
     // A keyword search does not need the model.
     assert.deepEqual(await search.keywords('user', {}), [table.id]);
@@ -627,7 +628,7 @@ test('similar lists the items that hold a word when the model stays out of reach
     model.doEmbed = async () => {
       throw new APICallError({
         message: 'Cannot connect to API: fetch failed',
-        url: 'https://openrouter.ai/api/v1/embeddings',
+        url: 'http://127.0.0.1:8080/v1/embeddings',
         requestBodyValues: {},
         isRetryable: true,
       });
@@ -682,7 +683,7 @@ test('two searches at once both run and both see an item added before them', asy
   }
 });
 
-test('with no OpenRouter key, a keyword search still finds the item', async () => {
+test('with no embedding server, a keyword search still finds the item', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);
   try {
@@ -694,7 +695,7 @@ test('with no OpenRouter key, a keyword search still finds the item', async () =
     const search = new BacklogSearch({
       directory: folder.path,
       repository: backlog,
-      model: openRouterEmbeddingModel(undefined),
+      model: embeddingModel(undefined),
       clock: globalThis,
     });
 

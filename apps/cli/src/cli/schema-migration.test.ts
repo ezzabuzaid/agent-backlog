@@ -313,18 +313,16 @@ async function schema4Backlog(home: string) {
   return directory;
 }
 
-// HOME points the CLI at a backlog database inside the test's own folder,
-// and hides the login Keychain from security(1) and the systemd credential
-// store from systemd-creds. The CLI gets no OPENROUTER_API_KEY and no
-// CREDENTIALS_DIRECTORY, so no search reaches OpenRouter. It runs as the
-// Claude Code session of `session`, or outside Claude Code without it.
+// HOME points the CLI at a backlog database inside the test's own folder.
+// The CLI gets no AGENT_BACKLOG_EMBEDDING_URL, so no search reaches a model
+// server. It runs as the Claude Code session of `session`, or outside Claude
+// Code without it.
 function cliEnvironment(home: string, session?: string) {
   return {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
         ([name]) =>
-          name !== 'OPENROUTER_API_KEY' &&
-          name !== 'CREDENTIALS_DIRECTORY' &&
+          name !== 'AGENT_BACKLOG_EMBEDDING_URL' &&
           name !== 'CLAUDE_CODE_SESSION_ID' &&
           name !== 'AGENT_BACKLOG_URL',
       ),
