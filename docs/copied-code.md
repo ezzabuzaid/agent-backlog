@@ -16,7 +16,7 @@ The Linux read rule of a secret: the credential name is `<service>.<account>` (t
 
 ## C5: the query side of a Qwen3 search
 
-`packages/search/src/backlog-search.ts` and agent-plugin `tools/google-tasks/src/search/task-search.ts`.
+`packages/search/src/search-retrievers.ts` and agent-plugin `tools/google-tasks/src/search/task-search.ts`.
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. Backlog #5733 holds the trigger, a third search.
 
