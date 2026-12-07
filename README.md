@@ -6,6 +6,7 @@ A local backlog for coding agents, and its Claude Code mod.
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`apps/cli`](./apps/cli/README.md)           | The `agent-backlog` CLI: one SQLite backlog for every repository, with conditions, readiness, search, a terminal explorer and `serve`, which answers the CLI of another machine             |
 | [`apps/explorer`](./apps/explorer/README.md) | The web UI over the same database, started by opening `explorer.playground`                                                                                                                 |
+| [`apps/eval`](./apps/eval/README.md)         | The search eval: scores `list --search`, `list --similar` and merge candidates on real queries from the backlog and recent sessions, with promptfoo and `@zukhruf/evals`                    |
 | [`backlog-tickets`](./backlog-tickets)       | A Claude Code mod: each `#7194` in a reply is a link, and a click shows the ticket from `agent-backlog show <id> --json`; `/ticket-view` picks `band` (default), `pane`, `inline` or `full` |
 
 Install the mod from the `ezzabuzaid` marketplace:
