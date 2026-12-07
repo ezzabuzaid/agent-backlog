@@ -12,6 +12,7 @@ import { BacklogRepository } from '@agent-backlog/backlog-store';
 
 import {
   BacklogSearch,
+  EMBEDDED_CHARACTERS,
   KEYWORD_BUDGET_MS,
   LOCK_LIMIT_MS,
 } from './backlog-search.ts';
@@ -983,6 +984,91 @@ test('a search of an empty backlog lists nothing', async () => {
       ids: [],
       warning: undefined,
     });
+  } finally {
+    backlog.close();
+  }
+});
+
+// A stand-in for the embedding model that keeps every text it is sent.
+function recordingModel() {
+  const sent: string[] = [];
+  const model = new MockEmbeddingModelV4({
+    provider: 'llama.cpp.embedding',
+    modelId: 'Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0',
+    doEmbed: async ({ values }) => {
+      sent.push(...values);
+      return {
+        embeddings: values.map(() =>
+          Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0)),
+        ),
+        warnings: [],
+      };
+    },
+  });
+  return { model, sent };
+}
+
+function graphemesOf(text: string): string[] {
+  return Array.from(
+    new Intl.Segmenter().segment(text),
+    ({ segment }) => segment,
+  );
+}
+
+test('similar embeds the start of a long item, up to the cap, and the whole query', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    backlog.create(repository, {
+      title: 'docker build fails',
+      description: 'the layer cache misses again. '.repeat(400),
+      kind: 'defect',
+      workType: 'unplanned',
+    });
+    const { model, sent } = recordingModel();
+    const search = new BacklogSearch({
+      directory: folder.path,
+      repository: backlog,
+      model,
+      clock: globalThis,
+    });
+    const query = 'docker layer cache keeps missing. '.repeat(200);
+
+    await search.similar(query, {}, 10);
+
+    const item = sent.find((text) => text.includes('docker build fails')) ?? '';
+    assert.equal(item.length, EMBEDDED_CHARACTERS);
+    assert.ok(item.startsWith('docker build fails'));
+    assert.ok(sent.some((text) => text.endsWith(query)));
+  } finally {
+    backlog.close();
+  }
+});
+
+test('similar cuts a long item between graphemes, never inside one', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    const family = '👩‍👩‍👧';
+    backlog.create(repository, {
+      title: 'docker build fails',
+      description: family.repeat(4_000),
+      kind: 'defect',
+      workType: 'unplanned',
+    });
+    const { model, sent } = recordingModel();
+    const search = new BacklogSearch({
+      directory: folder.path,
+      repository: backlog,
+      model,
+      clock: globalThis,
+    });
+
+    await search.similar('docker', {}, 10);
+
+    const item = sent.find((text) => text.includes('docker build fails')) ?? '';
+    assert.equal(graphemesOf(item).length, EMBEDDED_CHARACTERS);
+    assert.ok(item.endsWith(family));
   } finally {
     backlog.close();
   }

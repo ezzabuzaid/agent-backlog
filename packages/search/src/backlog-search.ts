@@ -29,7 +29,7 @@ import {
   open,
   sqliteResultCode,
 } from '@zukhruf/sqlite-open';
-import { APICallError, RetryError } from 'ai';
+import { APICallError, RetryError, wrapEmbeddingModel } from 'ai';
 
 import type { BacklogFilters } from '@agent-backlog/backlog';
 import type { BacklogRepository } from '@agent-backlog/backlog-store';
@@ -42,6 +42,15 @@ import { type WrappableModel, searchRetrievers } from './search-retrievers.ts';
 
 /** The vector length of every item and query: Qwen3-Embedding-0.6B's own 1024. */
 export const EMBEDDING_DIMENSIONS = 1024;
+
+/**
+ * How much of an item's text the model embeds, in graphemes: about 1,024
+ * tokens at the backlog's measured 3.45 characters per token. A vector of an
+ * item's first 1,024 tokens tied the whole item on the duplicate pairs, and
+ * the 64 longest items, which failed the 120 s call limit whole, embedded cut
+ * in one call in 32-38 s (#7447).
+ */
+export const EMBEDDED_CHARACTERS = 3_500;
 
 /**
  * How long a keyword search waits for its pass: the copy, the passages and
@@ -432,6 +441,8 @@ export function searchIndex(options: {
     path: join(options.directory, 'search.sqlite'),
   });
   const items = destination.table('items');
+  // Graphemes, so a cut never splits an emoji or a letter from its accent.
+  const graphemes = new Intl.Segmenter();
   const vectorizer = new Vectorizer({
     into: destination,
     from: items,
@@ -441,7 +452,24 @@ export function searchIndex(options: {
     loading: { columns: ['title', 'description', 'source'] },
     chunking: 'none',
     embedding: {
-      model: options.model,
+      // The wrapper keeps the provider and model id, so the stored vectors
+      // stay those of the model; the query side cuts nothing.
+      model: wrapEmbeddingModel({
+        model: options.model,
+        middleware: {
+          specificationVersion: 'v4',
+          transformParams: async ({ params }) => ({
+            ...params,
+            values: params.values.map((value) =>
+              Iterator.from(graphemes.segment(value))
+                .take(EMBEDDED_CHARACTERS)
+                .map(({ segment }) => segment)
+                .toArray()
+                .join(''),
+            ),
+          }),
+        },
+      }),
       dimensions: EMBEDDING_DIMENSIONS,
       clock: globalThis,
     },

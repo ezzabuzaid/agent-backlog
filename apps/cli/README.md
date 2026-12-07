@@ -201,7 +201,8 @@ table of the session writes. Search reads
 `~/.agent-backlog/search.sqlite`, which an elt pipeline keeps from the changes of
 the backlog before each search: one passage per item, its keywords (FTS5) and
 its vector (Qwen3-Embedding-0.6B on a llama.cpp server run with
-`--embeddings --pooling last`, 1024 dimensions). Each vector is named by its
+`--embeddings --pooling last`, 1024 dimensions) of the item's first 3,500
+characters; a query is embedded whole. Each vector is named by its
 model, `llama.cpp.embedding/Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 (1024
 dimensions)`, so a change of server name or model embeds every item again.
 Delete the file
