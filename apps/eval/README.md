@@ -38,8 +38,8 @@ last 14 days. A `listing` test holds the items that the index finds when
 `build-tests` runs, so run it again before `eval:listing` when the backlog has
 changed since.
 
-`eval` gives each provider's ranked list for each test, as the
-`[{ id, score }]` that `@zukhruf/evals/ranking` scores, and scores it under
+`eval` gives each provider's ranked list for each test, as a list of item
+ids best first, which `@zukhruf/evals/ranking` reads in its order, and scores it under
 MTEB's names (`src/scorers.ts`): `ndcg_at_10`, `mrr_at_10`, `recall_at_1`,
 `recall_at_5` and `recall_at_10`. `eval:listing` passes a test when the answer lists exactly
 the expected items, in any order.
