@@ -36,6 +36,7 @@ import type { BacklogRepository } from '@agent-backlog/backlog-store';
 import { readNumber } from '@agent-backlog/backlog-store';
 
 import { KeywordsOnlyWarning } from './keywords-only-warning.ts';
+import { MissingVectorsWarning } from './missing-vectors-warning.ts';
 import { SearchIndexBusyError } from './search-index-busy-error.ts';
 import { type WrappableModel, searchRetrievers } from './search-retrievers.ts';
 
@@ -64,7 +65,11 @@ const VECTORIZER = 'backlog';
 
 /** What `similar` found, and how. */
 export type SimilarItems =
-  | { readonly found: 'by meaning and words'; readonly ids: number[] }
+  | {
+      readonly found: 'by meaning and words';
+      readonly ids: number[];
+      readonly warning: MissingVectorsWarning | undefined;
+    }
   | {
       readonly found: 'by words';
       readonly ids: number[];
@@ -221,8 +226,10 @@ export class BacklogSearch {
 
   /**
    * The ids of the items most like the text, by meaning and by words, best
-   * first. When the model cannot embed the text, the items that hold any of
-   * its words, with the warning that says so.
+   * first. An item without a vector yet is found by words only, with the
+   * warning that counts them; one row the model never embeds must not turn
+   * meaning off for every query (#7495). When the model cannot embed the
+   * text, the items that hold any of its words, with the warning that says so.
    */
   async similar(
     text: string,
@@ -238,7 +245,9 @@ export class BacklogSearch {
     });
     const options = { filter: filterOf(filters), topK: limit };
     const missing = this.#itemsWithoutVectors(database);
-    if (missing > 0) {
+    // Items with no vector at all leave no meaning half to fuse, so the answer
+    // says 'by words', as it does when the model does not answer.
+    if (missing > 0 && !this.#hasVectors(database)) {
       const found = await anyWord.retrieve(text, options);
       return {
         found: 'by words',
@@ -250,7 +259,11 @@ export class BacklogSearch {
     }
     try {
       const found = await meaningAndWords.retrieve(text, options);
-      return { found: 'by meaning and words', ids: idsOf(found.passages) };
+      return {
+        found: 'by meaning and words',
+        ids: idsOf(found.passages),
+        warning: missing > 0 ? new MissingVectorsWarning(missing) : undefined,
+      };
     } catch (error) {
       if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
         throw error;
@@ -362,6 +375,17 @@ export class BacklogSearch {
       }
       throw error;
     }
+  }
+
+  /** Whether any passage has a vector of the current model. */
+  #hasVectors(database: DatabaseSync): boolean {
+    const row = database
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM "${this.#contract.vectors}") AS has`,
+      )
+      .get();
+    if (!row) throw new Error('Could not read whether any item has a vector.');
+    return readNumber(row, 'has') === 1;
   }
 
   /** The passages that no vector of the current model answers for. */

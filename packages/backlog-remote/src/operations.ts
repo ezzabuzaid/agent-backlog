@@ -139,6 +139,11 @@ const storedCondition = z.discriminatedUnion('kind', [
     answer: z.object({ text: z.string(), answeredAtMs: z.number() }).nullable(),
   }),
 ]);
+const searchWarning = z.object({
+  name: z.string(),
+  code: z.string(),
+  message: z.string(),
+});
 const countsByKind = z.record(kind, z.number());
 const countsByWorkType = z.record(workType, z.number());
 
@@ -339,16 +344,16 @@ export const OPERATIONS = {
     effect: 'read',
     params: z.tuple([z.string(), backlogFilters, z.number().int()]),
     answer: z.discriminatedUnion('found', [
-      z.object({ found: z.literal('by meaning and words'), ids }),
-      z.object({
-        found: z.literal('by words'),
-        ids,
-        warning: z.object({
-          name: z.string(),
-          code: z.string(),
-          message: z.string(),
-        }),
-      }),
+      z
+        .object({
+          found: z.literal('by meaning and words'),
+          ids,
+          warning: searchWarning.optional(),
+        })
+        // JSON drops an undefined warning, so the key is absent on the wire;
+        // the answer names it again, as SimilarItems has it.
+        .transform(({ warning, ...answer }) => ({ ...answer, warning })),
+      z.object({ found: z.literal('by words'), ids, warning: searchWarning }),
     ]),
   },
 } as const satisfies Record<

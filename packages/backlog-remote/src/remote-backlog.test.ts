@@ -394,6 +394,56 @@ test('a search runs on the server and answers its ids, and how it found them', a
   });
 });
 
+test('a search by meaning answers its warning, and none when every item has a vector', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-remote-');
+  const store = new BacklogRepository(folder.path);
+  try {
+    const search: ItemSearch = {
+      keywords: () => [],
+      similar: (text) => ({
+        found: 'by meaning and words',
+        ids: [1],
+        warning:
+          text === 'every item has a vector'
+            ? undefined
+            : {
+                name: 'MissingVectorsWarning',
+                code: 'AGENT_BACKLOG_SIMILAR_MISSING_VECTORS',
+                message: '2 items have no vector yet',
+              },
+      }),
+    };
+    await using serving = await new HttpServer(
+      serveBacklog(store, search),
+    ).serve(new TcpEndpoint());
+    const remote = new RemoteBacklog(serving.origin);
+
+    const missing = await remote.search.similar('cache', {}, 5);
+    const complete = await remote.search.similar(
+      'every item has a vector',
+      {},
+      5,
+    );
+
+    assert.deepEqual(missing, {
+      found: 'by meaning and words',
+      ids: [1],
+      warning: {
+        name: 'MissingVectorsWarning',
+        code: 'AGENT_BACKLOG_SIMILAR_MISSING_VECTORS',
+        message: '2 items have no vector yet',
+      },
+    });
+    assert.deepEqual(complete, {
+      found: 'by meaning and words',
+      ids: [1],
+      warning: undefined,
+    });
+  } finally {
+    store.close();
+  }
+});
+
 test('a client of a URL where no server listens fails with one line that names the URL', async () => {
   const origin = await (async () => {
     await using serving = await new HttpServer(() => {}).serve(

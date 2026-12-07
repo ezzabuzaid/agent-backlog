@@ -33,7 +33,7 @@ export class LocalSearch implements ItemSearch {
     const { url, searchModule, search } = await this.#open();
     if (url === undefined) throw new searchModule.EmbeddingServerMissingError();
     const found = await search.similar(text, filters, limit);
-    if (found.found === 'by meaning and words') return found;
+    if (found.warning === undefined) return found;
     // The warning crosses to a remote client as JSON, which keeps no Error.
     const { name, code, message } = found.warning;
     return { ...found, warning: { name, code, message } };

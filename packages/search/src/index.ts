@@ -3,4 +3,5 @@ export {
   EmbeddingServerMissingError,
   embeddingModel,
 } from './embedding-model.ts';
+export { MissingVectorsWarning } from './missing-vectors-warning.ts';
 export { searchRetrievers } from './search-retrievers.ts';

@@ -82,7 +82,11 @@ test('the index asks the server for Qwen3-Embedding-0.6B, and the stored vectors
       10,
     );
 
-    assert.deepEqual(found, { found: 'by meaning and words', ids: [item.id] });
+    assert.deepEqual(found, {
+      found: 'by meaning and words',
+      ids: [item.id],
+      warning: undefined,
+    });
     const requests = await Promise.all(
       server.requests.map(async (request) => ({
         url: request.url,

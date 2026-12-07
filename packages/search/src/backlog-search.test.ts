@@ -511,6 +511,7 @@ test('similar also ranks the items that hold a word of the text', async () => {
     assert.deepEqual(found, {
       found: 'by meaning and words',
       ids: [table.id, expiry.id, docker.id],
+      warning: undefined,
     });
   } finally {
     backlog.close();
@@ -700,13 +701,16 @@ test('with no embedding server, a keyword search still finds the item', async ()
     });
 
     assert.deepEqual(await search.keywords('user', {}), [item.id]);
-    // No item has a vector, so the search is by words alone, and says so.
+    // No item has a vector, so there is no meaning half: the answer is by
+    // words, and the warning says so.
     const found = await search.similar('user', {}, 10);
-    assert.equal(found.found, 'by words');
-    assert.deepEqual(found.ids, [item.id]);
-    assert.match(
-      String(found.found === 'by words' && found.warning.message),
-      /^1 items have no vector yet/,
+    assert.deepEqual(
+      { found: found.found, ids: found.ids, code: found.warning?.code },
+      {
+        found: 'by words',
+        ids: [item.id],
+        code: 'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY',
+      },
     );
   } finally {
     backlog.close();
@@ -741,7 +745,7 @@ test('a keyword search returns at its budget while the model hangs, and finds an
     slow.open();
     assert.deepEqual(
       await search.similar('user is signed out unexpectedly', {}, 10),
-      { found: 'by meaning and words', ids: [added.id] },
+      { found: 'by meaning and words', ids: [added.id], warning: undefined },
     );
   } finally {
     slow.open();
@@ -903,6 +907,7 @@ test('similar waits for its own pass past the lock limit', async () => {
     assert.deepEqual(await found, {
       found: 'by meaning and words',
       ids: [expiry.id],
+      warning: undefined,
     });
   } finally {
     slow.open();
@@ -910,7 +915,7 @@ test('similar waits for its own pass past the lock limit', async () => {
   }
 });
 
-test('similar is by words, with the warning, while an item has no vector', async () => {
+test('similar is by meaning and words, and says how many items it found by words only, while an item has no vector', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);
   try {
@@ -939,16 +944,22 @@ test('similar is by words, with the warning, while an item has no vector', async
       10,
     );
 
-    assert.equal(found.found, 'by words');
-    assert.deepEqual(found.ids, [unembedded.id]);
-    assert.notEqual(found.ids[0], expiry.id);
-    assert.equal(
-      found.found === 'by words' && found.warning.code,
-      'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY',
-    );
-    assert.match(
-      String(found.found === 'by words' && found.warning.message),
-      /^1 items have no vector yet/,
+    // Reciprocal rank fusion, k 60: the expiry item is first by meaning and
+    // the item without a vector first by words, 1/61 each.
+    assert.deepEqual(
+      {
+        found: found.found,
+        ids: found.ids,
+        code: found.warning?.code,
+        message: found.warning?.message,
+      },
+      {
+        found: 'by meaning and words',
+        ids: [expiry.id, unembedded.id],
+        code: 'AGENT_BACKLOG_SIMILAR_MISSING_VECTORS',
+        message:
+          '1 items have no vector yet, so they were found by words only.',
+      },
     );
   } finally {
     backlog.close();
@@ -970,6 +981,7 @@ test('a search of an empty backlog lists nothing', async () => {
     assert.deepEqual(await search.similar('docker', {}, 10), {
       found: 'by meaning and words',
       ids: [],
+      warning: undefined,
     });
   } finally {
     backlog.close();

@@ -364,8 +364,8 @@ function matchingItems(
   if (similar) {
     return async () => {
       const found = await search.similar(similar, filters, limit);
-      if (found.found === 'by words') {
-        const { warning } = found;
+      const { warning } = found;
+      if (warning !== undefined) {
         process.stderr.write(
           `${warning.name} [${warning.code}]: ${warning.message}\n`,
         );
