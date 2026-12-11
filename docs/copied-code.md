@@ -16,15 +16,15 @@ The Linux read rule of a secret: the credential name is `<service>.<account>` (t
 
 ## C5: the query side of a Qwen3 search
 
-`packages/search/src/search-retrievers.ts` and agent-plugin `tools/google-tasks/src/search/task-search.ts`.
+`packages/search/src/search-retrievers.ts`, agent-plugin `tools/google-tasks/src/search/task-search.ts` and, since retrieval-eval 8395a51, retrieval-eval `apps/agent-backlog/src/search/search-retrievers.ts` (a copy of the whole wiring, retrieval-eval's ledger `apps/agent-backlog/docs/copied-from-agent-backlog.md`, #7843).
 
-The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. Backlog #5733 holds the trigger, a third search.
+The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger, a third search, is met; Ezz chose not to extract now (2026-12-10), so every fix is mirrored in the three copies until #5733 starts.
 
 ## C6: every match of a keyword search
 
-`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/src/build-tests.ts` `listingTests()` and `apps/eval/src/providers/backlog-search.ts` (the eval's providers).
+`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/src/build-tests.ts` `listingTests()` and `apps/eval/src/providers/backlog-search.ts` (the eval's providers), and since retrieval-eval 8395a51 its `apps/agent-backlog/src/systems/merged.ts` with `src/indexing/backlog-index.ts` `passageCount` (a copy for the agent-backlog eval root, #7843).
 
-The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval opens the index without a pass and ignores the CLI's repository filter. Three places is strike 3, but the fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and all three switch when it ships.
+The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval opens the index without a pass and ignores the CLI's repository filter. Three places is strike 3, but the fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and every place switches when it ships; the two `apps/eval` places go with `apps/eval`.
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
