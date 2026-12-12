@@ -18,7 +18,7 @@ The Linux read rule of a secret: the credential name is `<service>.<account>` (t
 
 `packages/search/src/search-retrievers.ts`, agent-plugin `tools/google-tasks/src/search/task-search.ts` and, since retrieval-eval 8395a51, retrieval-eval's `apps/agent-backlog/src/systems/` (since retrieval-eval 368170d every system file that searches by meaning holds its own copy of the wiring and of `QUERY_INSTRUCTION`; `grep -l QUERY_INSTRUCTION apps/agent-backlog/src/systems/*.ts` lists them).
 
-The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger, a third search, is met; Ezz chose not to extract now (2026-12-10), so every fix is mirrored in the three copies until #5733 starts.
+The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger, a third search, is met; Ezz chose not to extract now (2026-12-10), so every fix is mirrored in the CLI's file, google-tasks' task-search.ts and each retrieval-eval system file that `grep -l QUERY_INSTRUCTION apps/agent-backlog/src/systems/*.ts` lists, until #5733 starts.
 
 ## C6: every match of a keyword search
 
