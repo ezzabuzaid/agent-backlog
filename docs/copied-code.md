@@ -16,7 +16,7 @@ The Linux read rule of a secret: the credential name is `<service>.<account>` (t
 
 ## C5: the query side of a Qwen3 search
 
-`packages/search/src/search-retrievers.ts`, agent-plugin `tools/google-tasks/src/search/task-search.ts` and, since retrieval-eval 8395a51, retrieval-eval's `apps/agent-backlog/src/systems/` (since the 2026-12-11 change there, each system file that searches by meaning, `similar.ts`, `similar-window-100.ts`, `similar-reranked.ts`, `similar-reranked-backlog.ts` and `merged.ts`, holds its own copy of the wiring and of `QUERY_INSTRUCTION`; retrieval-eval's ledger `apps/agent-backlog/docs/copied-from-agent-backlog.md`, #7843).
+`packages/search/src/search-retrievers.ts`, agent-plugin `tools/google-tasks/src/search/task-search.ts` and, since retrieval-eval 8395a51, retrieval-eval's `apps/agent-backlog/src/systems/` (since retrieval-eval 368170d every system file that searches by meaning holds its own copy of the wiring and of `QUERY_INSTRUCTION`; `grep -l QUERY_INSTRUCTION apps/agent-backlog/src/systems/*.ts` lists them).
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger, a third search, is met; Ezz chose not to extract now (2026-12-10), so every fix is mirrored in the three copies until #5733 starts.
 
