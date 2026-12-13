@@ -1,0 +1,34 @@
+{
+  "name": "sqlite-bench",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/sqlite-bench/src",
+  "projectType": "application",
+  "tags": ["scope:apps"],
+  "targets": {
+    "capture": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/capture.ts"
+      }
+    },
+    "weights": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/weights.ts"
+      }
+    },
+    "test": {
+      "inputs": [
+        "default",
+        "!{projectRoot}/README.md",
+        "^production",
+        { "runtime": "node -p process.version+process.platform+process.arch" },
+        { "env": "SQLITE_BENCH_SNAPSHOTS" }
+      ]
+    }
+  }
+}

@@ -22,9 +22,27 @@ The same parts: `WrappableModel` as the type of the search's `model` option, and
 
 ## C6: every match of a keyword search
 
-`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/src/build-tests.ts` `listingTests()` and `apps/eval/src/providers/backlog-search.ts` (the eval's providers), and since retrieval-eval 8395a51 its `apps/agent-backlog/src/systems/merged.ts` with `src/indexing/collection-index.ts` `passageCount` (since retrieval-eval 52a7106, which indexes with elt as the CLI does) (a copy for the agent-backlog eval root, #7843).
+`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/src/build-tests.ts` `listingTests()` and `apps/eval/src/providers/backlog-search.ts` (the eval's providers), and since retrieval-eval 8395a51 its `apps/agent-backlog/src/systems/merged.ts` with `src/indexing/collection-index.ts` `passageCount` (since retrieval-eval 52a7106, which indexes with elt as the CLI does) (a copy for the agent-backlog eval root, #7843), and since 2026-12-13 `apps/sqlite-bench/src/commands.ts` (the capture's `list --search`).
 
-The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: agent-backlog's eval opens the index without a pass and ignores the CLI's repository filter; retrieval-eval's copy runs one elt pass over its snapshot first and has no repository filter. Three places is strike 3, but the fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and every place switches when it ships; the two `apps/eval` places go with `apps/eval`.
+The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: agent-backlog's eval opens the index without a pass and ignores the CLI's repository filter; retrieval-eval's copy runs one elt pass over its snapshot first and has no repository filter. Three places is strike 3, but the fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and every place switches when it ships; the two `apps/eval` places go with `apps/eval`. sqlite-bench's copy also applies the CLI's repository filter (C7) and opens the index without a pass.
+
+## C7: the filter of a backlog search
+
+`packages/search/src/backlog-search.ts` `filterOf` (the source) and `apps/sqlite-bench/src/commands.ts` `filterOf` (the copy, 2026-12-13, the sqlite-bench pilot).
+
+The same parts: the `BacklogFilters` of a search become the `Filter` on the metadata that each passage carries. The different part: none. The copy exists because `filterOf` is private and the search has no keyword read without its pass (#8103); when #8103 ships, the copy goes.
+
+## C8: the agent-backlog subcommands of a Bash line
+
+`apps/eval/src/lookups.ts` `simpleCommands` and `parsed` (the source) and `apps/sqlite-bench/src/weights.ts` (the copy, 2026-12-13).
+
+The same parts: split a Bash tool call into its simple commands with `shell-quote` and keep the ones that run `agent-backlog`. The different part: the eval keeps the `list --search` and `list --similar` queries; the bench counts each subcommand. A third consumer extracts them (#8104); until then a fix goes into both, and the commit names both files.
+
+## C9: when a published or clean check is stale
+
+`packages/readiness/src/condition-evaluator.ts` `isStale` (the source: 10 minutes for npm, 1 minute for git) and `apps/sqlite-bench/src/sample.ts` (the copy, in SQL, 2026-12-13).
+
+The same parts: the two windows. The copy picks only items whose checks are current at the capture's frozen clock, so the capture runs no `npm view` or `git status`. It goes when the evaluator takes its checkers from its caller (#8102).
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
