@@ -4,13 +4,14 @@ import type { SqliteContract } from '@eltjs/vectorizer/sqlite';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   AndMatch,
+  MemoryExactSearch,
   OrMatch,
   SqliteBM25Retriever,
   SqliteEmbeddingRetriever,
   SqliteKeywordIndex,
   SqlitePassageStore,
+  SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
-import { install } from '@zukhruf/vectors/sqlite';
 import { wrapEmbeddingModel } from 'ai';
 
 const QUERY_INSTRUCTION =
@@ -29,7 +30,6 @@ export function searchRetrievers(options: {
   readonly model: WrappableModel;
 }) {
   const { database, contract, model } = options;
-  install(database);
   const store = new SqlitePassageStore({
     database,
     passages: contract.passages,
@@ -41,8 +41,9 @@ export function searchRetrievers(options: {
     matching: new OrMatch(keywordIndex),
   });
   const meaning = new SqliteEmbeddingRetriever({
-    store,
-    vectors: contract.vectors,
+    search: new MemoryExactSearch(
+      new SqlitePassageVectors({ store, table: contract.vectors }),
+    ),
     // Qwen3-Embedding embeds a query after an instruction and a document
     // with none (its model card), so only the query side wraps the model;
     // the wrapper keeps the provider and model id of the stored vectors.

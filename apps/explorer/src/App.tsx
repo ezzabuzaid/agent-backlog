@@ -160,7 +160,7 @@ function BacklogWorkspace() {
       <Filters items={items} repositories={repositories} />
       <div className="min-h-0 flex-1 px-3 pb-3 sm:px-6 sm:pb-5">
         <ScrollArea className="h-[calc(100dvh-17.5rem)] min-h-80 sm:h-[calc(100dvh-16rem)] lg:h-[calc(100dvh-15rem)]">
-          <div className="space-y-1.5 pr-3">
+          <div className="space-y-1.5 pe-3">
             {backlog.isPending ? <LoadingRows /> : null}
             {backlog.isError ? (
               <InlineMessage
@@ -464,7 +464,7 @@ function BacklogRow({
         )}
       >
         <CollapsibleTrigger
-          className="focus-visible:ring-ring w-full rounded-lg text-left outline-none focus-visible:ring-2"
+          className="focus-visible:ring-ring w-full rounded-lg text-start outline-none focus-visible:ring-2"
           onClick={() => view.setSelectedId(item.id)}
         >
           <span className="flex items-start gap-3">
@@ -519,7 +519,7 @@ function BacklogRow({
 
 function SelectedItem({ item }: { item: ItemWithReadiness }) {
   return (
-    <div className="mt-4 ml-10 pb-1 sm:ml-10">
+    <div className="mt-4 ms-10 pb-1 sm:ms-10">
       {item.description ? (
         <p className="text-muted-foreground max-w-3xl text-sm leading-6 text-pretty">
           {item.description}
@@ -603,8 +603,8 @@ function LoadingRows() {
         >
           <div className="bg-muted size-7 rounded-lg" />
           <div className="flex-1 space-y-2">
-            <div className="bg-muted h-4 w-2/3 rounded" />
-            <div className="bg-muted h-3 w-1/3 rounded" />
+            <div className="bg-muted h-4 w-2/3 rounded-sm" />
+            <div className="bg-muted h-3 w-1/3 rounded-sm" />
           </div>
         </div>
       ))}

@@ -13,12 +13,20 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 
-import { Bootstrap, PairedBootstrap, RunLog, RunPair } from '@zukhruf/evals';
 import {
+  Bootstrap,
+  type Call,
+  ManyToOneVerdicts,
+  PairedComparison,
+  RunLog,
+  RunPair,
+} from '@zukhruf/evals';
+import {
+  PromptfooCall,
   type PromptfooResult,
   PromptfooSamples,
 } from '@zukhruf/evals/promptfoo';
-import { QrelsVarsCase } from '@zukhruf/evals/ranking';
+import { type QrelsCase, QrelsVarsCase } from '@zukhruf/evals/ranking';
 import {
   Cutoffs,
   HtmlRenderer,
@@ -65,7 +73,9 @@ const output: {
 // The run of one provider on the kept tests: one sample for each test, the
 // query of vars.queryId, scored by the assertions of the eval under MTEB's
 // names.
-function runOf(label: string): RunLog<unknown, unknown> {
+function runOf(
+  label: string,
+): RunLog<unknown, QrelsCase, { readonly call: Call }> {
   const rows = output.results.results.filter(
     ({ provider, testCase }) =>
       provider.label === label &&
@@ -81,18 +91,18 @@ function runOf(label: string): RunLog<unknown, unknown> {
         .map(([key, value]) => ` with ${key} ${value}`)
         .join('')}`,
     );
+  // Each provider of the eval is its own run, so its id names both.
   return new RunLog(
     {
-      id: output.evalId,
+      id: `${output.evalId}/${label}`,
       label,
-      requestModel: undefined,
       createdAt: new Date(output.results.timestamp),
     },
     new PromptfooSamples(rows, {
       test: (result) => String(result.vars['queryId']),
       cases: new QrelsVarsCase(),
       answer: (answer) => answer,
-      responseModel: () => undefined,
+      call: new PromptfooCall(),
     }),
   );
 }
@@ -114,16 +124,22 @@ const resampling = {
 };
 
 const pair = new RunPair(runOf(baselineLabel), runOf(changeLabel));
+const [verdicts] = new ManyToOneVerdicts({
+  primary: { name: 'ndcg_at_10', higherIsBetter: true },
+  secondaries: [
+    { name: 'recall_at_10', higherIsBetter: true },
+    { name: 'mrr_at_10', higherIsBetter: true },
+  ],
+  comparison: new PairedComparison(resampling),
+}).verdicts({
+  baseline: {
+    id: pair.baseline.info.id,
+    experiment: pair.baseline.experiment(),
+  },
+  changes: [{ id: pair.change.info.id, experiment: pair.change.experiment() }],
+});
 const page = new Page(`${changeLabel} against ${baselineLabel}`, [
-  new Verdicts(pair, {
-    scores: [
-      { name: 'ndcg_at_10', higherIsBetter: true },
-      { name: 'recall_at_10', higherIsBetter: true },
-      { name: 'mrr_at_10', higherIsBetter: true },
-    ],
-    primary: 'ndcg_at_10',
-    bootstrap: new PairedBootstrap(resampling),
-  }),
+  new Verdicts(pair, { verdicts }),
   new Cutoffs(pair, {
     score: 'recall',
     cutoffs: [1, 5, 10],

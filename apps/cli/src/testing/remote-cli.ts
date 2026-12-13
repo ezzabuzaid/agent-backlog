@@ -28,11 +28,14 @@ if (url === undefined) {
   throw new Error(`agent-backlog serve printed no URL: ${serverErrors}`);
 }
 
-const command = spawn(
-  process.execPath,
-  ['--no-warnings', CLI, ...process.argv.slice(2)],
-  { stdio: 'inherit', env: { ...process.env, AGENT_BACKLOG_URL: url } },
-);
+// The words of the command go to the CLI unparsed: the CLI parses them.
+function runCli(args: readonly string[], serverUrl: string) {
+  return spawn(process.execPath, ['--no-warnings', CLI, ...args], {
+    stdio: 'inherit',
+    env: { ...process.env, AGENT_BACKLOG_URL: serverUrl },
+  });
+}
+const command = runCli(process.argv.slice(2), url);
 const ended = Promise.withResolvers<{
   code: number | null;
   signal: NodeJS.Signals | null;
