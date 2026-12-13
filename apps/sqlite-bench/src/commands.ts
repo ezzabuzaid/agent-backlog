@@ -71,7 +71,7 @@ export interface CallFiles {
 /**
  * Runs the repository and evaluator calls that the CLI's command makes
  * (apps/cli/src/cli/commands.ts), without printing. Each call opens the
- * backlog as one CLI process does (apps/cli/src/cli.ts openBacklog) and
+ * backlog as one CLI process does (apps/cli/src/program.ts openBacklog) and
  * closes it after. A call stands in for the CLI's current Git checkout with
  * its `repository`, so it registers that repository as the CLI does.
  */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir, realpath, rename } from 'node:fs/promises';
+import { mkdir, readdir, realpath, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -627,4 +627,31 @@ test('list with an unknown status fails and names the valid statuses', async () 
     stdout: '',
     stderr: 'Unknown status "bogus". Valid statuses: open, done.\n',
   });
+});
+
+test('a run stores the compiled code of its modules in the compile cache of its temporary folder', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) =>
+        name !== 'NODE_COMPILE_CACHE' && name !== 'NODE_DISABLE_COMPILE_CACHE',
+    ),
+  );
+
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    ['--no-warnings', CLI, '--help'],
+    {
+      env: { ...env, HOME: folder.path, TMPDIR: folder.path },
+      encoding: 'utf8',
+    },
+  );
+
+  assert.deepEqual({ status, stderr }, { status: 0, stderr: '' });
+  const cached = await readdir(join(folder.path, 'node-compile-cache'), {
+    recursive: true,
+  });
+  assert.ok(cached.length > 0);
 });
