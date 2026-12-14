@@ -9,7 +9,7 @@ import { settings } from '../startup.ts';
 // build/build-collections.ts uploads a new snapshot and prints its commit.
 export const dataset = new HfFileSystem({
   repo: { type: 'dataset', name: 'ezzabuzaid/agent-backlog-search' },
-  revision: '4960126dcee6d16bf2492d919a293c05cbf2ea01',
+  revision: '15b33b38f19c17e64b57449d682b11e2fc6f787a',
   cacheDir: getHFHubCachePath(),
   accessToken: settings.HF_TOKEN,
 });
