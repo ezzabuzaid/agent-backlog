@@ -397,7 +397,10 @@ const gated: readonly GatedJob[] = [
 
 console.log(`${search.name}: fresh real, no gate`);
 const searchHolds = await notWorseOnFresh(search, search.comparison);
-const others: boolean[] = [];
+// B names the jobs that held and those not shown not worse (failed or not
+// proven), since B holds whenever search holds and any other job does not.
+const held = ['search lookups'];
+const open: string[] = [];
 for (const job of gated) {
   console.log(`${job.name}: synthetic gate`);
   const passes = await gate(job);
@@ -413,12 +416,16 @@ for (const job of gated) {
     console.log('  beside:');
     await notWorse(job, job.fresh);
   }
-  others.push(judged);
+  (judged ? held : open).push(job.name);
 }
 
-const outcome = !searchHolds
-  ? 'C: worse on search lookups; both flags stay as today'
-  : others.every(Boolean)
-    ? 'A: not worse on all three jobs; list --search runs any-word-windows, --similar and --limit go'
-    : 'B: not worse on search lookups only; one command, default any-word-windows, a meaning setting for similar and duplicate';
+let outcome: string;
+if (!searchHolds) {
+  outcome = 'C: worse on search lookups; both flags stay as today';
+} else if (open.length === 0) {
+  outcome =
+    'A: not worse on all three jobs; list --search runs any-word-windows, --similar and --limit go';
+} else {
+  outcome = `B: not worse on ${held.join(' and ')}; not shown on ${open.join(' and ')}; one command, default any-word-windows, a meaning setting for ${open.join(' and ')}`;
+}
 console.log(`outcome ${outcome}`);
