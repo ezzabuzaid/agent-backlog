@@ -25,7 +25,10 @@ const CACHE_FOLDER = fileURLToPath(
 // Every vector the embedding model gave, by its text, so an index of another
 // snapshot of the same documents calls the model for none; and every score the
 // reranker gave, by its query and document, so a re-run reads the first
-// answer: a hosted reranker's scores drift between identical calls (#8124).
+// answer: a hosted reranker's scores drift between identical calls (#8124);
+// and every generation of src/build/synthetic-queries.ts, which writes this
+// file and table again (strike 2, #8247: a change of either is made in both,
+// and the commit names both files).
 const CACHE = join(CACHE_FOLDER, 'model-cache.sqlite');
 const CACHE_TABLE = 'model_cache';
 

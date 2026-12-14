@@ -25,7 +25,7 @@ The CLI's `searchRetrievers` wiring is spelled out in each system file, which bu
 Why: every system of this app embeds, so it always needs the server; the CLI's keyword search needs none.
 
 **`apps/eval/src/startup.ts` → `startup.ts`.**
-The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and `HF_TOKEN` for the private dataset, and exports the parsed `settings` that the dataset's file system reads its token from.
+The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and the synthetic query generator (`src/build/synthetic-queries.ts`, whose every call asks OpenRouter for zero data retention) and `HF_TOKEN` for the private dataset, and exports the parsed `settings` that the dataset's file system reads its token from.
 
 **`packages/search/src/backlog-search.ts` (`searchIndex`) → `search/search-index.ts`.**
 

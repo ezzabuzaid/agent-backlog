@@ -60,6 +60,12 @@ Source: `apps/cli/src/program.ts` (`openBacklog`). Copy: `apps/explorer/src/serv
 
 The same parts: `AGENT_BACKLOG_URL` set (from the project's own startup env schema) gives `RemoteBacklog(url)` from `@agent-backlog/backlog-remote`; unset gives the local SQLite store (`BacklogRepository` over `getBacklogDirectory()`), with no fallback between them. The different part: the CLI also builds `LocalSearch` for the local path, while the explorer needs no search. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #7257 holds the trigger, a third consumer.
 
+## M8: the eval's model cache location
+
+`apps/eval/src/indexing/collection-index.ts` (the source) and `apps/eval/src/build/synthetic-queries.ts` (the copy, 2026-12-14, #8214): `output/cache/model-cache.sqlite`, table `model_cache`, through a `SqliteModelCacheStore` of `@zukhruf/model-middleware`.
+
+The same parts: the file, the table and the store, so vectors, reranker scores and synthetic queries' generations live in one cache and a re-run pays for none. The different part: none. Interim rule: a change of the file, the table or the store is made in both files, and the commit names both. #8247 holds the trigger, a third consumer.
+
 ## M7: the tool calls of a Claude Code transcript with their results
 
 `apps/eval/src/build/agent-searches.ts` (the walk over `step.tool_calls`) and agent-plugin `skills/housekeeping/scripts/lib/session.mjs` (`toolCalls`), made 2026-12-07 in f28552e.
