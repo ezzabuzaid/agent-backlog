@@ -23,7 +23,7 @@ type Uncaptured = 'list --similar';
 const UNKNOWN = '\u0000';
 
 /**
- * Copied from apps/eval/src/lookups.ts simpleCommands: the simple commands of
+ * Copied from apps/eval/src/build/agent-searches.ts simpleCommands: the simple commands of
  * a command line, each as its words; control operators split them and a
  * comment ends the line. Mirror a fix of either copy in the other.
  */
@@ -39,7 +39,7 @@ function simpleCommands(line: string): string[][] {
 }
 
 /**
- * Copied from apps/eval/src/lookups.ts parsed: the simple commands of a line,
+ * Copied from apps/eval/src/build/agent-searches.ts parsed: the simple commands of a line,
  * or none when shell-quote rejects one of its `${…}` expansions.
  */
 function parsed(line: string): string[][] {
