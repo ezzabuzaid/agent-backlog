@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -20,7 +20,7 @@ const QUERY_INSTRUCTION =
 // gives its top 100 before the fusion, not the CLI's top 10, so an item that
 // one retriever ranks 11th to 100th can still reach the fused top 10.
 export default async function similarWindow100(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

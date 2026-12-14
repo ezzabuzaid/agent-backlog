@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -18,7 +18,7 @@ const QUERY_INSTRUCTION =
 
 // `agent-backlog list --similar` with a fusion window of 100 over a keyword index tokenized 'trigram'.
 export default async function similarWindow100Trigram(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

@@ -1,5 +1,5 @@
 import { createCohere } from '@ai-sdk/cohere';
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   rerankingCacheMiddleware,
   wrapRerankingModel,
@@ -29,7 +29,7 @@ const QUERY_INSTRUCTION =
 // rerank-2.5; rerank-3-lite is its drop-in upgrade), as the backlog
 // instruction lifted Qwen3-Reranker from MRR@10 0.456 to 0.549 (#7982).
 export default async function similarRerankedBacklog(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

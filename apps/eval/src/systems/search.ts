@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   AndMatch,
   SqliteBM25Retriever,
@@ -11,7 +11,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 // `agent-backlog list --search`: the items that hold every word, best BM25
 // first.
 export default async function search(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

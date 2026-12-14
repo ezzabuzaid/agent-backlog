@@ -1,5 +1,5 @@
 import { createCohere } from '@ai-sdk/cohere';
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   rerankingCacheMiddleware,
   wrapRerankingModel,
@@ -25,7 +25,7 @@ const QUERY_INSTRUCTION =
 // ($0.02 per million tokens, about 1 s per 100 items; the Mac mini's
 // Qwen3-Reranker-0.6B took 32 to 124 s, #8038), with the query as it is.
 export default async function similarReranked(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

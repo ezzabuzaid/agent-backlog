@@ -5,11 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 import {
   JsonVerdicts,
-  RunComparison,
   type RunScores,
   TrecRes,
+  compareRuns,
 } from '@zukhruf/evals/ranking';
-import { defaultRng } from '@zukhruf/random';
 
 import duplicateCollection from '../collections/duplicate.ts';
 import duplicateSynthetic from '../evaluations/duplicate-synthetic.ts';
@@ -149,8 +148,9 @@ function ranks(values: readonly number[]): number[] {
   );
 }
 
-// capricious's compare stage: RunComparison over the two runs' per-query
-// scores, its generator defaultRng(seed), and the runs' unjudged@<pool depth>.
+// capricious's compare stage: compareRuns of @zukhruf/evals over the two runs'
+// per-query scores (each verdict seeded from the test's seed and its names, as
+// capricious 0.1.11 compares), and the runs' unjudged@<pool depth>.
 async function realInterval(
   parts: readonly Part[],
   baseline: string,
@@ -176,16 +176,7 @@ async function realInterval(
       ]),
     ),
   );
-  const generator = defaultRng(TEST.seed);
-  const result = new RunComparison({
-    resamples: TEST.resamples,
-    randomIndex: (n) => {
-      const [index] = generator.integers(0, n, 1);
-      if (index === undefined)
-        throw new RangeError(`The generator gave no integer below ${n}`);
-      return index;
-    },
-  }).compare(
+  const result = compareRuns(
     {
       comparison: `gate-8214-${measure}`,
       evaluation: parts.map(({ evaluation }) => evaluation).join('+'),

@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   OrMatch,
   SqliteBM25Retriever,
@@ -10,7 +10,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 
 // BM25 over the items that hold any word of the query over a keyword index tokenized 'porter unicode61'.
 export default async function anyWordPorter(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

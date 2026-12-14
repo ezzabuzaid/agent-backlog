@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   AndMatch,
   SqliteBM25Retriever,
@@ -11,7 +11,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 // `agent-backlog list --search` on a keyword index tokenized 'trigram', not
 // unicode61: substring matching of 3-character runs.
 export default async function searchTrigram(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

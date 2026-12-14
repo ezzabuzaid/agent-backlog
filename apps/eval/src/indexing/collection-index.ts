@@ -8,7 +8,7 @@ import type { ChunkingOptions } from '@eltjs/vectorizer/sqlite';
 import { getHFHubCachePath } from '@huggingface/hub';
 import { Tokenizer } from '@huggingface/tokenizers';
 import { SemaphoreSlim } from '@zukhruf/async';
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { embeddingCacheMiddleware } from '@zukhruf/model-middleware';
 import { SqliteModelCacheStore } from '@zukhruf/model-middleware/sqlite';
@@ -47,7 +47,7 @@ const INDEXES = join(CACHE_FOLDER, 'elt');
  * The snapshot of the collection's files names the file.
  */
 export async function indexCollection(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
   options?: {

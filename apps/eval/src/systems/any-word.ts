@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   OrMatch,
   SqliteBM25Retriever,
@@ -12,7 +12,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 // list --similar alone: list --search asks for every word, so a long query
 // matches nothing.
 export default async function anyWord(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

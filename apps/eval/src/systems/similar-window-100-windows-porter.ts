@@ -1,5 +1,5 @@
 import type { System } from '@capricious/cli';
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { FieldCollapse, FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -19,7 +19,7 @@ const QUERY_INSTRUCTION =
 
 // `agent-backlog list --similar` with a fusion window of 100 over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP), on a keyword index tokenized 'porter unicode61'.
 export default async function similarWindow100WindowsPorter(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
   // The fused heads' own type names a symbol that @zukhruf/retrieval does

@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { FieldCollapse } from '@zukhruf/retrieval';
 import {
   AndMatch,
@@ -11,7 +11,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 
 // `agent-backlog list --search` over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP).
 export default async function searchWindows(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

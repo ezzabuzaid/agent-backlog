@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -20,7 +20,7 @@ const QUERY_INSTRUCTION =
 // by words. The CLI asks for its --limit, 10 by default, and the fusion window
 // is that topK, so a deeper run would rank another top 10 than the CLI shows.
 export default async function similar(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

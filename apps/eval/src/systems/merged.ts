@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import {
   FusionRetriever,
   type RetrieveOptions,
@@ -26,7 +26,7 @@ const QUERY_INSTRUCTION =
 // The merge candidate: the items of `list --search`, ranked by
 // `list --similar`.
 export default async function merged(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {

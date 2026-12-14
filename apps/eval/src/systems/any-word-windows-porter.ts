@@ -1,4 +1,4 @@
-import type { TestCollection } from '@zukhruf/evals/ranking';
+import type { Topics } from '@zukhruf/evals/ranking';
 import { FieldCollapse } from '@zukhruf/retrieval';
 import {
   OrMatch,
@@ -11,7 +11,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 
 // BM25 over the items that hold any word of the query over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP), on a keyword index tokenized 'porter unicode61'.
 export default async function anyWordWindowsPorter(
-  collection: TestCollection,
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {
