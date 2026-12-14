@@ -4,9 +4,11 @@ import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
 import { settings } from '../startup.ts';
 
-// One private Hugging Face dataset repository: the subsets search, similar
-// (splits dev, test) and duplicate (split test) over one shared corpus.
-// build/build-collections.ts uploads a new snapshot and prints its commit.
+// One private Hugging Face dataset repository over one shared corpus: the
+// subsets search and similar (splits dev, test, fresh), duplicate (test,
+// fresh), similar-synthetic and duplicate-synthetic (test).
+// build/build-collections.ts uploads a new snapshot; fresh-collections.ts and
+// synthetic-collections.ts add splits and subsets; each prints its commit.
 export const dataset = new HfFileSystem({
   repo: { type: 'dataset', name: 'ezzabuzaid/agent-backlog-search' },
   revision: '15b33b38f19c17e64b57449d682b11e2fc6f787a',
