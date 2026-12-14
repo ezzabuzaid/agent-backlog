@@ -1,4 +1,9 @@
-export { BacklogSearch, searchIndex } from './backlog-search.ts';
+export {
+  BacklogSearch,
+  EMBEDDED_CHARACTERS,
+  EMBEDDING_DIMENSIONS,
+  searchIndex,
+} from './backlog-search.ts';
 export {
   EmbeddingServerMissingError,
   embeddingModel,

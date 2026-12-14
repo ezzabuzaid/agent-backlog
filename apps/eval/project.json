@@ -3,44 +3,5 @@
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/eval/src",
   "projectType": "application",
-  "tags": ["scope:apps"],
-  "targets": {
-    "build-tests": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "cwd": "{projectRoot}",
-        "command": "node --conditions=@agent-backlog/source src/build-tests.ts"
-      }
-    },
-    "compare": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "command": "node compare.ts",
-        "cwd": "{projectRoot}/src"
-      }
-    },
-    "eval": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "command": "promptfoo eval -c promptfooconfig.ts -o out/eval.json",
-        "cwd": "{projectRoot}/src",
-        "env": {
-          "NODE_OPTIONS": "--conditions=@agent-backlog/source",
-          "PROMPTFOO_DISABLE_TELEMETRY": "1",
-          "PROMPTFOO_DISABLE_UPDATE": "1",
-          "PROMPTFOO_DISABLE_SHARING": "true",
-          "PROMPTFOO_PASS_RATE_THRESHOLD": "0",
-          "PROMPTFOO_DISABLE_TEMPLATING": "true"
-        }
-      },
-      "configurations": {
-        "listing": {
-          "command": "promptfoo eval -c listing.config.ts -o out/listing.json"
-        }
-      }
-    }
-  }
+  "tags": ["scope:apps"]
 }

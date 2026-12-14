@@ -1,0 +1,17 @@
+import type { Comparison } from '@capricious/cli';
+
+import evaluation from '../evaluations/lookup-similar-dev.ts';
+
+// For the lookups that ran list --similar: does a fusion window of 100 find the
+// opened item in the top 5 more often than list --similar's window of 10?
+export default {
+  evaluation,
+  design: {
+    kind: 'many-to-one',
+    baseline: 'similar',
+    changes: ['similar-window-100'],
+    primary: 'S@5',
+    secondaries: ['MRR@10', 'S@10', 'nDCG@10'],
+  },
+  test: { resamples: 10_000, seed: 42 },
+} satisfies Comparison<typeof evaluation>;

@@ -6,8 +6,8 @@
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts", "src/testing/**"],
+  "include": ["src/**/*.ts", "capricious.config.ts"],
+  "exclude": ["src/**/*.test.ts"],
   "references": [
     {
       "path": "../../packages/search/tsconfig.lib.json"
