@@ -92,7 +92,18 @@ type BacklogCall =
   | { readonly kind: 'list' }
   | { readonly kind: 'pick'; readonly id: number };
 
-const PICKS = new Set(['show', 'update', 'done']);
+// Every command that takes the id of the item it acts on; met takes a
+// condition id, so it is no pick.
+const PICKS = new Set([
+  'show',
+  'update',
+  'done',
+  'reopen',
+  'remove',
+  'wait',
+  'ask',
+  'decide',
+]);
 
 /** What a shell expansion turns into: its value is unknown in a transcript. */
 const UNKNOWN = '\u0000';
@@ -123,8 +134,9 @@ function answeredBashCommands(step: Trajectory['steps'][number]): string[] {
 
 /**
  * The lookups among the Bash command lines of one transcript, in order: a
- * search is paired with the first `show`, `update` or `done <id>` that runs
- * after it and before the next `agent-backlog list`. A search no such call
+ * search is paired with the first pick of an item id (`show`, `update`,
+ * `done`, `reopen`, `remove`, `wait`, `ask` or `decide <id>`) that runs after
+ * it and before the next `agent-backlog list`. A search no such call
  * follows gives none.
  */
 function lookups(commands: readonly string[]): Lookup[] {
