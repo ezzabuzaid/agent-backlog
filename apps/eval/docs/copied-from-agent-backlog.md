@@ -40,7 +40,7 @@ Why: the documents of a test collection have the columns of BEIR's corpus, not o
 
 **`BacklogSearch`'s pipeline in `packages/search/src/backlog-search.ts` → `indexing/collection-index.ts`.**
 
-- An `IterableSource` gives the corpus of the TestCollection as one snapshot stream, `full_refresh` and `overwrite_dedup`, not the backlog's changes since a version, `incremental` and `append_dedup`.
+- An `IterableSource` gives the corpus of the collection's `Topics` (its corpus and queries, as capricious 0.1.11 hands them to a system) as one snapshot stream, `full_refresh` and `overwrite_dedup`, not the backlog's changes since a version, `incremental` and `append_dedup`.
 - Each snapshot of a collection, chunking and tokenizer of its keyword index has its own file, `output/cache/elt/<snapshot>.<item or w<maxTokens>o<overlapTokens>>.<tokenize>.sqlite` (`unicode61` when the system names none), as Pyserini names an index `<corpus>.<representation>`, not `~/.agent-backlog/search.sqlite`.
 - Every vector, of a document and of a query, goes through the SQLite store of `@zukhruf/model-middleware` in `output/cache/model-cache.sqlite`, as the promptfoo eval's `apps/eval/src/providers/backlog-search.ts` kept its query vectors. A second collection of the same documents, and a second run, call the model for no text.
 - One `Pipeline.run()`, then the run fails unless the vectorizer's status view says `current` with no pending or failed row. There is no lock, keyword pass, warning or fallback to words when the model does not answer: a snapshot does not change while a run reads it, and a failed embedding fails the run.
