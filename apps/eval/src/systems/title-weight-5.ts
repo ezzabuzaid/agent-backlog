@@ -6,7 +6,7 @@ import {
 } from '@zukhruf/retrieval/sqlite';
 
 import { fieldedIndex } from '../indexing/fielded-index.ts';
-import { TitleWeightMatch } from '../search/title-weight-match.ts';
+import { TitleWeightMatch, anyWord } from '../search/title-weight-match.ts';
 
 // any-word-windows over the columns title and body of each window (the body without the title), the title column's bm25 weighed 5 times the body's.
 export default async function titleWeight5(
@@ -26,7 +26,12 @@ export default async function titleWeight5(
     metadata: (columns) => columns,
   });
   return new SqliteBM25Retriever({
-    matching: new TitleWeightMatch({ store, table: index, titleWeight: 5 }),
+    matching: new TitleWeightMatch({
+      store,
+      table: index,
+      titleWeight: 5,
+      expression: anyWord,
+    }),
     grouping: new FieldCollapse({ field: 'source' }),
   });
 }

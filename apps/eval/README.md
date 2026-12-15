@@ -91,6 +91,32 @@ The known leak: the corpus holds each item's title and description as they are t
 
 The rule, written before the run: the same as screen 1, per family (`lookup-search-dev-touched`, `-recency`): the best variant's Success@5 on `lookup-search@dev` is above `any-word-windows`', and the lower end of the 95% interval of the difference is above -0.03. The slice of the lookups after 2026-11-26, when `item_events` start, is reported apart: before it no item is touched.
 
+### The combined screen (#8281 family 4)
+
+The screens' winners, `title-weight-2`, `phrase-boost` and `touched-0.5`, are combined, each pair and all three, from the same parts:
+
+- `mix-title-phrase`: `phrase-boost`'s query, `phraseBoost` of `src/search/phrase-boost-match.ts`, as the `expression` of `TitleWeightMatch`, scored `bm25(t, 2, 1.0)` over the fielded index of `title-weight-2`. FTS5 matches a phrase or a NEAR group only inside one column, so a phrase whose words fall in the title and in the body gets no boost here, while `phrase-boost`'s one-column windows give it one.
+- `mix-title-touched`: `SignalRerank` with `touched` at a weight of 0.5 over `title-weight-2`'s top 100.
+- `mix-phrase-touched`: the same over `phrase-boost`'s top 100.
+- `mix-all`: the same over `mix-title-phrase`'s top 100.
+
+The rule, written before the run: the same as the screens (`lookup-search-dev-mix`): the best mix's Success@5 on `lookup-search@dev` is above `any-word-windows`', and the lower end of the 95% interval of the difference is above -0.03. A mix that passes goes to one confirmation on held-out data, whose change and rule go to Ezz first.
+
+The result, 96 dev lookups: the screen passes. `mix-phrase-touched` and `mix-all` tie for the best Success@5, +0.0521 over `any-word-windows`, 95% interval [-0.0104, 0.1146] and [-0.0104, 0.1250]; `mix-title-phrase` and `mix-title-touched` gain +0.0417. Against the best single winner, from the score files and as a description only (no test):
+
+| system               | Success@5 | RR@10  |
+| -------------------- | --------- | ------ |
+| `any-word-windows`   | 0.6458    | 0.4096 |
+| `title-weight-2`     | 0.6771    | 0.4137 |
+| `phrase-boost`       | 0.6667    | 0.4473 |
+| `touched-0.5`        | 0.6875    | 0.4457 |
+| `mix-title-phrase`   | 0.6875    | 0.4461 |
+| `mix-title-touched`  | 0.6875    | 0.4363 |
+| `mix-phrase-touched` | 0.6979    | 0.4653 |
+| `mix-all`            | 0.6979    | 0.4536 |
+
+The best single winner by Success@5, `touched-0.5`, is matched by `mix-title-phrase` and `mix-title-touched` and passed by one lookup (+0.0104) by `mix-phrase-touched` and `mix-all`; by RR@10, `mix-phrase-touched` is above every single winner (+0.0180 over `phrase-boost`), and adding the title weight to it (`mix-all`) lowers RR@10.
+
 ## Why duplicate queries are titles
 
 An item's description holds its close notes, written after it was filed, that name or describe the item it duplicates ("merged into #4515", "folded into", "subsumed by", "replaced by", "covered by"). The title is what a person filing the duplicate would search with, as BEIR's CQADupStack asks with a duplicate's title.

@@ -13,6 +13,10 @@ import anyWord from '../systems/any-word.ts';
 import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
 import merged from '../systems/merged.ts';
+import mixAll from '../systems/mix-all.ts';
+import mixPhraseTouched from '../systems/mix-phrase-touched.ts';
+import mixTitlePhrase from '../systems/mix-title-phrase.ts';
+import mixTitleTouched from '../systems/mix-title-touched.ts';
 import phraseBoost from '../systems/phrase-boost.ts';
 import recency7d from '../systems/recency-7d.ts';
 import recency30d from '../systems/recency-30d.ts';
@@ -55,7 +59,8 @@ import touchedTiebreak from '../systems/touched-tiebreak.ts';
 //
 // The text systems answer by the lookup's text alone (byText). The signal
 // systems re-rank any-word-windows' top 100 by one signal of each item, taken
-// as of the lookup's time (#8281 screen 2).
+// as of the lookup's time (#8281 screen 2). The mix systems combine the
+// screens' winners (#8281 family 4).
 export default {
   collection: lookup,
   systems: {
@@ -101,6 +106,10 @@ export default {
     'recency-7d': recency7d,
     'recency-30d': recency30d,
     'recency-90d': recency90d,
+    'mix-title-phrase': byText(mixTitlePhrase),
+    'mix-title-touched': mixTitleTouched,
+    'mix-phrase-touched': mixPhraseTouched,
+    'mix-all': mixAll,
   },
   depth: 100,
   pool: { depth: 10 },
