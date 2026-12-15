@@ -18,8 +18,8 @@ export default {
       'title-weight-5',
       'title-weight-10',
     ],
-    primary: 'S@5',
-    secondaries: ['MRR@10', 'S@10', 'nDCG@10'],
+    primary: 'Success@5',
+    secondaries: ['RR@10', 'Success@10', 'nDCG@10'],
   },
   test: { resamples: 10_000, seed: 42 },
 } satisfies Comparison<typeof evaluation>;

@@ -1,14 +1,8 @@
 import type { Evaluation } from '@capricious/cli';
-import { Recall } from '@zukhruf/evals';
-import {
-  HitRate,
-  NormalizedDcg,
-  RankedMatches,
-  ReciprocalRank,
-} from '@zukhruf/evals/ranking';
 
 import duplicate from '../collections/duplicate.ts';
 import umbrela from '../judges/umbrela-haiku.ts';
+import { measures } from '../measures.ts';
 import similarRerankedBacklog from '../systems/similar-reranked-backlog.ts';
 import similarReranked from '../systems/similar-reranked.ts';
 import similar from '../systems/similar.ts';
@@ -29,12 +23,5 @@ export default {
   depth: 100,
   pool: { depth: 10 },
   judge: umbrela,
-  measures: {
-    'MRR@10': new ReciprocalRank({ k: 10 }),
-    'S@1': new HitRate({ k: 1 }),
-    'S@5': new HitRate({ k: 5 }),
-    'S@10': new HitRate({ k: 10 }),
-    'nDCG@10': new NormalizedDcg({ k: 10 }),
-    'R@100': new Recall(new RankedMatches({ k: 100 })),
-  },
+  measures,
 } satisfies Evaluation;

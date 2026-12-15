@@ -13,8 +13,8 @@ export default {
     kind: 'many-to-one',
     baseline: 'any-word-windows',
     changes: ['touched-tiebreak', 'touched-0.5', 'touched-1', 'touched-2'],
-    primary: 'S@5',
-    secondaries: ['MRR@10', 'S@10', 'nDCG@10'],
+    primary: 'Success@5',
+    secondaries: ['RR@10', 'Success@10', 'nDCG@10'],
   },
   test: { resamples: 10_000, seed: 42 },
 } satisfies Comparison<typeof evaluation>;

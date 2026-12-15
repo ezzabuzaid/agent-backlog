@@ -11,8 +11,8 @@ export default {
     kind: 'many-to-one',
     baseline: 'similar',
     changes: ['similar-window-100'],
-    primary: 'MRR@10',
-    secondaries: ['S@10', 'nDCG@10'],
+    primary: 'RR@10',
+    secondaries: ['Success@10', 'nDCG@10'],
   },
   test: { resamples: 10_000, seed: 42 },
 } satisfies Comparison<typeof evaluation>;
