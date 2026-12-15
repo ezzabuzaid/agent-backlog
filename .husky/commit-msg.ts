@@ -1,5 +1,16 @@
 #!/usr/bin/env node
 // .husky/commit-msg is a link to this file.
-import { NxReleaseScope, commitMsg } from '@zukhruf/git-hooks';
+import {
+  ConsumerItems,
+  FixTest,
+  NxReleaseScope,
+  ReleaseType,
+  commitMsg,
+} from '@zukhruf/git-hooks';
 
-await commitMsg([new NxReleaseScope()]);
+await commitMsg([
+  new NxReleaseScope(),
+  new ReleaseType(),
+  new FixTest(),
+  new ConsumerItems(),
+]);
