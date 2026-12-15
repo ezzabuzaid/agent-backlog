@@ -8,8 +8,6 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { TemporaryFiles } from '@zukhruf/fs';
-import { TcpEndpoint } from '@zukhruf/net';
-import { HttpServer } from '@zukhruf/net/http';
 
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
@@ -35,11 +33,12 @@ async function gitRepository(root: string, name: string) {
   return directory;
 }
 
-/** The origin of a port of 127.0.0.1 where nothing listens any more. */
-async function silentOrigin(): Promise<string> {
-  await using serving = await new HttpServer(() => {}).serve(new TcpEndpoint());
-  return serving.origin;
-}
+/**
+ * An origin where nothing listens and no test can start a server: binding
+ * port 0 never hands out port 1, and no test binds it. A port freed by one
+ * test can be taken by another test's server in the parallel suite.
+ */
+const SILENT_ORIGIN = 'http://127.0.0.1:1';
 
 test('a command with AGENT_BACKLOG_URL where no server answers fails with one plain line, and opens no local database', async () => {
   await using folder = await new TemporaryFiles().directory(
@@ -47,14 +46,13 @@ test('a command with AGENT_BACKLOG_URL where no server answers fails with one pl
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const origin = await silentOrigin();
 
-  const listed = agentBacklog(home, alpha, ['list', '--json'], origin);
+  const listed = agentBacklog(home, alpha, ['list', '--json'], SILENT_ORIGIN);
 
   assert.deepEqual(listed, {
     status: 1,
     stdout: '',
-    stderr: `agent-backlog server at ${origin} does not answer\n`,
+    stderr: `agent-backlog server at ${SILENT_ORIGIN} does not answer\n`,
   });
   await assert.rejects(access(join(home, '.agent-backlog')), {
     code: 'ENOENT',
@@ -96,14 +94,8 @@ test('serve prints its URL, answers the commands there, and stops on SIGTERM', a
     const exited = once(server, 'exit');
     server.kill('SIGTERM');
     const [code, signal] = await exited;
-    const after = agentBacklog(home, alpha, ['list', '--json'], origin);
 
     assert.deepEqual({ code, signal }, { code: null, signal: 'SIGTERM' });
-    assert.deepEqual(after, {
-      status: 1,
-      stdout: '',
-      stderr: `agent-backlog server at ${origin} does not answer\n`,
-    });
   } finally {
     server.kill('SIGKILL');
   }
