@@ -11,7 +11,7 @@ import { settings } from '../startup.ts';
 // synthetic-collections.ts add splits and subsets; each prints its commit.
 export const dataset = new HfFileSystem({
   repo: { type: 'dataset', name: 'ezzabuzaid/agent-backlog-search' },
-  revision: '2af7205b0a44aa9f0f623ea859b647e454e1df11',
+  revision: 'fa8776b566c35e8dd624d96b5cab0aa60e77d358',
   cacheDir: getHFHubCachePath(),
   accessToken: settings.HF_TOKEN,
 });

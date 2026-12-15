@@ -9,6 +9,7 @@ import {
 
 import lookup from '../collections/lookup-search.ts';
 import umbrela from '../judges/umbrela-haiku.ts';
+import { type LookupQuery, byText } from '../search/lookup-query.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
 import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
@@ -19,6 +20,9 @@ import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
 import merged from '../systems/merged.ts';
 import phraseBoost from '../systems/phrase-boost.ts';
+import recency7d from '../systems/recency-7d.ts';
+import recency30d from '../systems/recency-30d.ts';
+import recency90d from '../systems/recency-90d.ts';
 import searchPorter from '../systems/search-porter.ts';
 import searchTrigram from '../systems/search-trigram.ts';
 import searchWindowsPorter from '../systems/search-windows-porter.ts';
@@ -42,6 +46,10 @@ import titleWeight2 from '../systems/title-weight-2.ts';
 import titleWeight3 from '../systems/title-weight-3.ts';
 import titleWeight5 from '../systems/title-weight-5.ts';
 import titleWeight10 from '../systems/title-weight-10.ts';
+import touched05 from '../systems/touched-0.5.ts';
+import touched1 from '../systems/touched-1.ts';
+import touched2 from '../systems/touched-2.ts';
+import touchedTiebreak from '../systems/touched-tiebreak.ts';
 
 // The lookups that ran list --search. The systems run and are compared on dev
 // only: decisions/lookup-search-confirm.ts holds test and fresh out, so no system
@@ -50,42 +58,55 @@ import titleWeight10 from '../systems/title-weight-10.ts';
 // Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and
 // score at k: R@100 shows what a reranker could still find. similar ranks 10
 // deep, as the CLI does, so its R@100 is its R@10.
+//
+// The text systems answer by the lookup's text alone (byText). The signal
+// systems re-rank any-word-windows' top 100 by one signal of each item, taken
+// as of the lookup's time (#8281 screen 2).
 export default {
   collection: lookup,
   systems: {
-    search,
-    similar,
-    merged,
-    'similar-window-100': similarWindow100,
-    'any-word': anyWord,
-    'search-porter': searchPorter,
-    'search-trigram': searchTrigram,
-    'search-windows': searchWindows,
-    'search-windows-porter': searchWindowsPorter,
-    'search-windows-trigram': searchWindowsTrigram,
-    'any-word-porter': anyWordPorter,
-    'any-word-trigram': anyWordTrigram,
-    'any-word-windows': anyWordWindows,
-    'any-word-windows-porter': anyWordWindowsPorter,
-    'any-word-windows-trigram': anyWordWindowsTrigram,
-    'similar-porter': similarPorter,
-    'similar-trigram': similarTrigram,
-    'similar-windows': similarWindows,
-    'similar-windows-porter': similarWindowsPorter,
-    'similar-windows-trigram': similarWindowsTrigram,
-    'similar-window-100-porter': similarWindow100Porter,
-    'similar-window-100-trigram': similarWindow100Trigram,
-    'similar-window-100-windows': similarWindow100Windows,
-    'similar-window-100-windows-porter': similarWindow100WindowsPorter,
-    'similar-window-100-windows-trigram': similarWindow100WindowsTrigram,
-    'common-terms-0.01': commonTerms001,
-    'common-terms-0.05': commonTerms005,
-    'phrase-boost': phraseBoost,
-    'title-weight-1': titleWeight1,
-    'title-weight-2': titleWeight2,
-    'title-weight-3': titleWeight3,
-    'title-weight-5': titleWeight5,
-    'title-weight-10': titleWeight10,
+    search: byText(search),
+    similar: byText(similar),
+    merged: byText(merged),
+    'similar-window-100': byText(similarWindow100),
+    'any-word': byText(anyWord),
+    'search-porter': byText(searchPorter),
+    'search-trigram': byText(searchTrigram),
+    'search-windows': byText(searchWindows),
+    'search-windows-porter': byText(searchWindowsPorter),
+    'search-windows-trigram': byText(searchWindowsTrigram),
+    'any-word-porter': byText(anyWordPorter),
+    'any-word-trigram': byText(anyWordTrigram),
+    'any-word-windows': byText(anyWordWindows),
+    'any-word-windows-porter': byText(anyWordWindowsPorter),
+    'any-word-windows-trigram': byText(anyWordWindowsTrigram),
+    'similar-porter': byText(similarPorter),
+    'similar-trigram': byText(similarTrigram),
+    'similar-windows': byText(similarWindows),
+    'similar-windows-porter': byText(similarWindowsPorter),
+    'similar-windows-trigram': byText(similarWindowsTrigram),
+    'similar-window-100-porter': byText(similarWindow100Porter),
+    'similar-window-100-trigram': byText(similarWindow100Trigram),
+    'similar-window-100-windows': byText(similarWindow100Windows),
+    'similar-window-100-windows-porter': byText(similarWindow100WindowsPorter),
+    'similar-window-100-windows-trigram': byText(
+      similarWindow100WindowsTrigram,
+    ),
+    'common-terms-0.01': byText(commonTerms001),
+    'common-terms-0.05': byText(commonTerms005),
+    'phrase-boost': byText(phraseBoost),
+    'title-weight-1': byText(titleWeight1),
+    'title-weight-2': byText(titleWeight2),
+    'title-weight-3': byText(titleWeight3),
+    'title-weight-5': byText(titleWeight5),
+    'title-weight-10': byText(titleWeight10),
+    'touched-tiebreak': touchedTiebreak,
+    'touched-0.5': touched05,
+    'touched-1': touched1,
+    'touched-2': touched2,
+    'recency-7d': recency7d,
+    'recency-30d': recency30d,
+    'recency-90d': recency90d,
   },
   depth: 100,
   pool: { depth: 10 },
@@ -98,4 +119,4 @@ export default {
     'nDCG@10': new NormalizedDcg({ k: 10 }),
     'R@100': new Recall(new RankedMatches({ k: 100 })),
   },
-} satisfies Evaluation;
+} satisfies Evaluation<LookupQuery>;

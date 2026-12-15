@@ -47,7 +47,7 @@ const INDEXES = join(CACHE_FOLDER, 'elt');
  * The snapshot of the collection's files names the file.
  */
 export async function indexCollection(
-  collection: Topics,
+  collection: Topics<unknown>,
   scope: AsyncDisposableStack,
   snapshot: string,
   options?: {
