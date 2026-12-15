@@ -1,0 +1,521 @@
+{
+  "id": "1a1381d3-eec1-43b2-859b-6704451b167e",
+  "judge": {
+    "model": "claude-haiku-5-5",
+    "settings": {
+      "providerOptions": {
+        "anthropic": {
+          "effort": "low"
+        }
+      }
+    },
+    "prompt": "sha256:b79b0657c2ef2633857f835c6a9371092b73662afcd2c344aa828e5c4a44a6ea"
+  },
+  "qrels": {
+    "lookup-70ceb359f335": {
+      "6001": {
+        "grade": 2,
+        "request": "sha256:d658da38506d56376ed4b855d4ed06647eec0e558d4854ad35c81a9fc115b93e"
+      }
+    },
+    "lookup-57864abc0fe8": {
+      "5853": {
+        "grade": 2,
+        "request": "sha256:488c13061f70df6c885bb9750d2a44ffae75a639fbac0f0e979424ac7c1e45ba"
+      }
+    },
+    "lookup-cb55b33a89f4": {
+      "7297": {
+        "grade": 0,
+        "request": "sha256:2ec22b051813afaee21449f3fa4899471458c85f3c800e53e3f1fc7c84b327e1"
+      }
+    },
+    "lookup-143874082426": {
+      "4473": {
+        "grade": 1,
+        "request": "sha256:7737b9f3542e5af28a013a3aba3132d765ba3a41b78258f52803f6d92191fda2"
+      }
+    },
+    "lookup-39c495d43ca3": {
+      "4473": {
+        "grade": 1,
+        "request": "sha256:c9bfa137f6e81924ca57306d059764758289a0f90fac436f3a25ca8a95100151"
+      }
+    },
+    "lookup-41d677f86fb4": {
+      "7488": {
+        "grade": 3,
+        "request": "sha256:7e5bb9decfd30854deb9713f033ff3796595ec80352cc939d389529ba94efeac"
+      }
+    },
+    "lookup-5c6d1c911e2f": {
+      "6573": {
+        "grade": 2,
+        "request": "sha256:d0fd4e6cb9067bf3c80f5488da894ea756a7b2c1355e65bd55fe65d25e8c8c9b"
+      }
+    },
+    "lookup-891ee333331b": {
+      "3380": {
+        "grade": 2,
+        "request": "sha256:285c80d3bf9598b095e8a8b387696be3eebd9a71c65b3ec01cba285da533dce1"
+      }
+    },
+    "lookup-6555a8d58cd5": {
+      "7327": {
+        "grade": 2,
+        "request": "sha256:85d197d75ecf922df2d2358b50a2e258f7834445b7dba59ceb0808b9d70794be"
+      }
+    },
+    "lookup-9b5c5b5f96ca": {
+      "3179": {
+        "grade": 1,
+        "request": "sha256:605a6c2b49328845f4770aa9f9e65c2a9cf01de735a9f9bdd4df7e00525feaa9"
+      }
+    },
+    "lookup-91e18e327491": {
+      "7268": {
+        "grade": 1,
+        "request": "sha256:883691738483b10c24540ae145ddb6a730377159b6e72f939fb86ff010f0c863"
+      }
+    },
+    "lookup-6db528caa17c": {
+      "6194": {
+        "grade": 2,
+        "request": "sha256:7c0e09a755ef105af468406326c46fa805d5508bb16e013424dfba4a30499311"
+      }
+    },
+    "lookup-c781786d51e7": {
+      "5791": {
+        "grade": 2,
+        "request": "sha256:cd1e77c86072ba9da0340b686eedf95c3120ab7bfba24c41ba16cf01a7a570ed"
+      }
+    },
+    "lookup-e24b0274098c": {
+      "350": {
+        "grade": 1,
+        "request": "sha256:76e2e5e7cf701a37aa8ab161821852793e80dcfcf4cabc02c8637e9a3f47aaed"
+      }
+    },
+    "lookup-8837060551d2": {
+      "3543": {
+        "grade": 2,
+        "request": "sha256:5e71588f74e1d91b4b4bc46522aef5783c6ed946a81bfc4bc865028534478385"
+      }
+    },
+    "lookup-14b8b9d8c938": {
+      "4325": {
+        "grade": 1,
+        "request": "sha256:0431e0008e028561c565debcee15dcd905e6de16a6577b141b3ba22e4e9aa91c"
+      }
+    },
+    "lookup-67256cfa0a39": {
+      "6211": {
+        "grade": 1,
+        "request": "sha256:41327c0257e5e702e9067da192737b6b8d182ccaa86bca7f7bdbe7958edc7425"
+      }
+    },
+    "lookup-ad9f8d94a93b": {
+      "7096": {
+        "grade": 2,
+        "request": "sha256:502e3d5f21e1bb01cb9cfd1288271d04cda9cf3d5422846990d744985f6c941a"
+      }
+    },
+    "lookup-0dc165d877d0": {
+      "6017": {
+        "grade": 1,
+        "request": "sha256:eb3c00fefeade89b262ce5876ff28488f417e041c6f2c6347fbeb1afbd362e72"
+      }
+    },
+    "lookup-5063dcc8d6f4": {
+      "2866": {
+        "grade": 2,
+        "request": "sha256:a6bcb0d3660137d2d2877bc1bb5d8c86af4555d63c6cadef09a8f08f80fef8ac"
+      }
+    },
+    "lookup-aae7aec68beb": {
+      "6610": {
+        "grade": 0,
+        "request": "sha256:998ce28661397dc4449b35bc0b316f03adbc1df0716f6bfaaa7d776f3f013dc4"
+      }
+    },
+    "lookup-86fbd0173170": {
+      "6077": {
+        "grade": 0,
+        "request": "sha256:7a21339712cc15c31cc1afad4e892d15156af4f95a42dea58ef6dd65c6b48de0"
+      }
+    },
+    "lookup-0d28d775079a": {
+      "5785": {
+        "grade": 1,
+        "request": "sha256:f41e1112ca8e68f4149cf5fadcb150a66434d0f707a1f9e4f41eba7852957b40"
+      }
+    },
+    "lookup-d8fad1050ce0": {
+      "6086": {
+        "grade": 2,
+        "request": "sha256:ac68e16e16995345b74bbc9fc3d2f4355344efde707be0d0b48ac4dbaa082a2f"
+      }
+    },
+    "lookup-fb7c59343c62": {
+      "7466": {
+        "grade": 0,
+        "request": "sha256:2e84fabbeadeea11b7c7f7a7325f300ba8051d3afc5c498060c105ecf5f9d04f"
+      }
+    },
+    "lookup-bfd78e24fb4d": {
+      "4670": {
+        "grade": 1,
+        "request": "sha256:bd5876327b550bda7081c2172352f61e04fdaf62743a9ae00a791f7ec61cf61f"
+      }
+    },
+    "lookup-291e84e7b5b5": {
+      "7694": {
+        "grade": 2,
+        "request": "sha256:ddfdbf64f2032f0036ed02d44d0792e2370a33f35b57cba85e3a0e96963c99ef"
+      }
+    },
+    "lookup-9b3c2b9b6ff4": {
+      "3463": {
+        "grade": 2,
+        "request": "sha256:7197906837eb717f88dcc6c856bff5549f835587d4ff46223520eb114d078d6b"
+      }
+    },
+    "lookup-f6ceadef2e25": {
+      "2896": {
+        "grade": 1,
+        "request": "sha256:25ad64d8870b1806bf19dec7bc3b2a0151cef2c73d7af808e315d3a5a3a6b5e2"
+      }
+    },
+    "lookup-32019cc98e5d": {
+      "6825": {
+        "grade": 2,
+        "request": "sha256:0f89e5df525c28edf8a4b157343cf83fa725582e4a77ac74270b478c42ca4a8a"
+      }
+    },
+    "lookup-a863426170f2": {
+      "4701": {
+        "grade": 1,
+        "request": "sha256:fdca53f5931c2573ebdc98357ef42fb53f29cdceb6f260980e90f4508a7c6c98"
+      }
+    },
+    "lookup-17791e5e9f93": {
+      "5682": {
+        "grade": 2,
+        "request": "sha256:3e7cda861a1bc7f0c33395699e731cda5aa3620860e524bc4fd2aa645e378079"
+      }
+    },
+    "lookup-0577be7b76e3": {
+      "4362": {
+        "grade": 2,
+        "request": "sha256:c2a1c12a1d3ca07bf4189155c60189f3911aef6570c2046896c0c8ff7ca3d18d"
+      }
+    },
+    "lookup-e09350da16f5": {
+      "7030": {
+        "grade": 2,
+        "request": "sha256:01bd552a27bc652266dbf52c2190e2326c51010f692ec7a8ee89c71b40846f56"
+      }
+    },
+    "lookup-78ea08626dc2": {
+      "5027": {
+        "grade": 1,
+        "request": "sha256:5fbdf6c6795418247103c58bb4e1be2b85cba63ee57516ab31d4b6379b3b048d"
+      }
+    },
+    "lookup-49113bc7944b": {
+      "7047": {
+        "grade": 2,
+        "request": "sha256:e2d96a8ab92d2c38116f05ce5ab97184901801a491bc5915a6bfb3368bf4d65b"
+      }
+    },
+    "lookup-e2978a00bf28": {
+      "6737": {
+        "grade": 2,
+        "request": "sha256:f6f019aadfe1249b8b61bf1dd87d78911d69a03eff4750959d58bdc082dc9d92"
+      }
+    },
+    "lookup-98893cbc7b97": {
+      "7331": {
+        "grade": 1,
+        "request": "sha256:da8e194a729b3affe8b0c09d8d5b1c0f2f9989d04dbf9943be3acaa95079eb36"
+      }
+    },
+    "lookup-3fb9c509e9b7": {
+      "5916": {
+        "grade": 0,
+        "request": "sha256:6f35d1f5d220d7215cae71d2167fbcc2bad6144c3bb3f8adfd28a31c067873fc"
+      }
+    },
+    "lookup-319ca9c25d71": {
+      "6278": {
+        "grade": 1,
+        "request": "sha256:8d0552b39c50f8722d2860fa0bbd4d3afda90850d6fe59bda607302d23bc0793"
+      }
+    },
+    "lookup-691b8733e3f6": {
+      "4456": {
+        "grade": 2,
+        "request": "sha256:f8f793d3dfdaad7afa3be14d3914ce2bc0dbc7ee9369c2c9b4201fbd18b5a507"
+      }
+    },
+    "lookup-8a85465dc3ad": {
+      "5508": {
+        "grade": 0,
+        "request": "sha256:3c336257d54635fd35a7916336e262e415a92a44b1ec503c6a14af9047116b56"
+      }
+    },
+    "lookup-929a3695c67a": {
+      "6442": {
+        "grade": 1,
+        "request": "sha256:60cf2f3dc83f29a3e14486598bf1ba6eeceffb9c714031c68621b647e53f5542"
+      }
+    },
+    "lookup-e410c90fee4d": {
+      "1324": {
+        "grade": 2,
+        "request": "sha256:bd8821e3a53ba83655a47afd23d7d03098f21d4076ac2c60b7f6d9335fe71fb4"
+      }
+    },
+    "lookup-423e43f01b58": {
+      "3449": {
+        "grade": 1,
+        "request": "sha256:33435e4b41ac1252d938c8fcac2a010d1ac098b3196ee695ad80e994d57c988a"
+      }
+    },
+    "lookup-834db60105b5": {
+      "5736": {
+        "grade": 1,
+        "request": "sha256:05ff17c6dce9082a95abc4ab97b41d95fba6fe0cb401b5b10180a2a5c497f2fd"
+      }
+    },
+    "lookup-9e0515f2e541": {
+      "4553": {
+        "grade": 1,
+        "request": "sha256:63e98d36a53a379016633ce65d03145ab293a6ca503cb9d24cb83e252c82761e"
+      }
+    },
+    "lookup-5cf25b695991": {
+      "7081": {
+        "grade": 2,
+        "request": "sha256:8776d81cc65f180d7fea481219a31e6b9355ff804e080a4d7bc86d81afe0d25c"
+      }
+    },
+    "lookup-477ca0750052": {
+      "2561": {
+        "grade": 1,
+        "request": "sha256:ebffa9cd19778d1a119a00f4adf30ef9b612f90ba8db532470f8662641a881bf"
+      }
+    },
+    "lookup-ade5591cda3d": {
+      "6554": {
+        "grade": 1,
+        "request": "sha256:27b4dc49456134fde85d8544192b2c341e0d3e0918b61e8b1dffbd751104b92a"
+      }
+    },
+    "lookup-f71657541db4": {
+      "6576": {
+        "grade": 1,
+        "request": "sha256:3d5ac15853449a0cce9192ecb9e9f9641be58c0a43973cdb6b62e1bdcf63675a"
+      }
+    },
+    "lookup-2569b198b8c6": {
+      "6821": {
+        "grade": 1,
+        "request": "sha256:ba55550cdcc8eb74d96ba8515c92e1a09d2ceb7595bbc51f2998b324f28840ca"
+      }
+    },
+    "lookup-70ec34524e64": {
+      "5121": {
+        "grade": 2,
+        "request": "sha256:53bbaa5cee2fb6be78a384f8fa1f8f49ba2d6d8e9701af0e04c0f76c931e6551"
+      }
+    },
+    "lookup-3fccaba817f6": {
+      "6951": {
+        "grade": 1,
+        "request": "sha256:7c977e96d2f264473d0cb99fb25dfed1ea57b1c171bdcf6ff6f5c4ca7bdce1f8"
+      }
+    },
+    "lookup-b32afb2c0922": {
+      "6887": {
+        "grade": 1,
+        "request": "sha256:6a47e764e46442513bdaf2ade812fe2dba99dc968b41cc47a00c6b156529519e"
+      }
+    },
+    "lookup-88f99345a746": {
+      "7058": {
+        "grade": 1,
+        "request": "sha256:d1630afac301a87119e866361e585508ce192d7d3bd42ae93b25e4de66c6b5dd"
+      }
+    },
+    "lookup-784751bff3be": {
+      "4490": {
+        "grade": 1,
+        "request": "sha256:8cca954dd7c0814f816434f54da41e232365bd5a4861dbc2dcaa90b042e5d388"
+      }
+    },
+    "lookup-21b7be71df01": {
+      "5064": {
+        "grade": 1,
+        "request": "sha256:c84e7efe219420730ec9af6c7ba9d31f613a6083232658fb230e7c3b3b60addc"
+      }
+    },
+    "lookup-1e1bb624f469": {
+      "5877": {
+        "grade": 1,
+        "request": "sha256:766a722e90c9951f9e787908f8be573b42e6b23655d02c6d99cd02688017d1c6"
+      }
+    },
+    "lookup-33309d1a581c": {
+      "6112": {
+        "grade": 1,
+        "request": "sha256:0c422a3e0ff0dc3a2ec3212e0a954d973023c26ba1d22cb4050a9463fde02439"
+      }
+    },
+    "lookup-82f742af537e": {
+      "4103": {
+        "grade": 1,
+        "request": "sha256:656cf14c70b2e8ebe16279ec9f4e440c1de8667562b3057f0523af9696038eea"
+      }
+    },
+    "lookup-0240d26390a0": {
+      "6681": {
+        "grade": 1,
+        "request": "sha256:76da2ddd8c15044ffa4607d68350371f6bc39b49656c1fa9552cf031fad8fb9c"
+      }
+    },
+    "lookup-1ff259cce981": {
+      "7056": {
+        "grade": 3,
+        "request": "sha256:8573d049b2cda10daa55d4b9041b701559e5e54be269083fbd730dc7ad13a791"
+      }
+    },
+    "lookup-c6311293c8da": {
+      "6985": {
+        "grade": 1,
+        "request": "sha256:9f99dff397650f59562c753c83fbf07d2bd57937fc1344896e44cc02414eb026"
+      }
+    },
+    "lookup-b002235b4cd4": {
+      "6151": {
+        "grade": 3,
+        "request": "sha256:7fce9d0322f5376d50bb0f6fe8a93fc1764c62d8604d87b4f293c1f1394c1308"
+      }
+    },
+    "lookup-3660b06e9b3b": {
+      "6017": {
+        "grade": 0,
+        "request": "sha256:7c399b1a9f87f84f7b8d5fc286cd70b58ce82050aab4c2faa08d7a9e2581e014"
+      }
+    },
+    "lookup-3bdadec6785e": {
+      "6285": {
+        "grade": 1,
+        "request": "sha256:02a465bf70eae69a2ef82bb72bf399fc2782304447bab62bf9c8b0c33294ee3d"
+      }
+    },
+    "lookup-09f6bc89f101": {
+      "6887": {
+        "grade": 2,
+        "request": "sha256:03bc79638fbc1cc81690473a53b3f1c84cfdb4f3170287a7cc1c21123f58f59d"
+      }
+    },
+    "lookup-41a40ec80545": {
+      "7040": {
+        "grade": 1,
+        "request": "sha256:eb469650a2c17616058f4c410d979b542062c83e6a300e7aad944beab471c19c"
+      }
+    },
+    "lookup-65a3020efd70": {
+      "7062": {
+        "grade": 1,
+        "request": "sha256:1ca0ad3bf666a02d5253b088e988a8c904461ef090bc19799cbfe1040cb711d2"
+      }
+    },
+    "lookup-f739819538af": {
+      "6213": {
+        "grade": 1,
+        "request": "sha256:bde47cca1668b2e3c3194c5029b953907772d463ccd39fd9a4b3cd68eb3043b9"
+      }
+    },
+    "lookup-b2e89ccea774": {
+      "6381": {
+        "grade": 1,
+        "request": "sha256:4bae3ca2f9d39e5232e90513ecda95b0a4febdce0e7419aa14851e12ef10e663"
+      }
+    },
+    "lookup-d1ad8dd85f2b": {
+      "5519": {
+        "grade": 1,
+        "request": "sha256:031745ad9f1fdd0225911ce7be3d4b8e7b0e4eaedba7ad3aeae8515bf64299f8"
+      }
+    },
+    "lookup-b940dd0c8280": {
+      "6201": {
+        "grade": 1,
+        "request": "sha256:4861593a1edf87b93cf1d70e17ad5c7ed4de2be8a131cde94b80457f56f1c0de"
+      }
+    },
+    "lookup-7139681a51ca": {
+      "6301": {
+        "grade": 1,
+        "request": "sha256:50b94385a5da29f09556238c51fe20b241b56240f8020e33219f91d8b2691485"
+      }
+    },
+    "lookup-1e4e1e33837f": {
+      "6171": {
+        "grade": 2,
+        "request": "sha256:4e9ac0a5b723e2e683659aa45df77fb0818ff7acfacf2aa06114e950d1a09599"
+      }
+    },
+    "lookup-54dfc3ab9fe6": {
+      "6937": {
+        "grade": 2,
+        "request": "sha256:239feca36d182d2a5a8eaedec4831c7f520a71fcdcddceb0a57197b2818a5e0a"
+      }
+    },
+    "lookup-e6b863d9da3d": {
+      "3530": {
+        "grade": 2,
+        "request": "sha256:47a69902e681685867f5fe3cfce7605d1404e78d930c5643142b69be0f04cd03"
+      }
+    },
+    "lookup-052b4a232906": {
+      "7494": {
+        "grade": 1,
+        "request": "sha256:8ff25f1c8162b7a649060008a1750fbd8d88d85f4353352d7b98ecbe57cf59e0"
+      }
+    },
+    "lookup-700301b27557": {
+      "7414": {
+        "grade": 2,
+        "request": "sha256:4887e63f8da6e3ca8d18409159f10e26a62ed26e869aee6418c84b094497a870"
+      }
+    },
+    "lookup-ec8dfee5f872": {
+      "6308": {
+        "grade": 2,
+        "request": "sha256:954fbab2232b614479e53d90f2a72c6cbd984f3be9517037b70bfa01c461487e"
+      }
+    },
+    "lookup-4fa5b30b8cf6": {
+      "5798": {
+        "grade": 2,
+        "request": "sha256:191b1792f69aac5077e36a7f0e9b1ae18b012b17442da48756902328da9f8acd"
+      }
+    },
+    "lookup-aa9e69d78ff5": {
+      "6136": {
+        "grade": 1,
+        "request": "sha256:aab0b76195481d78e2bb2b14de5981453c3c58fe1c696e0b7c2751f9db7c33e6"
+      }
+    }
+  },
+  "failed": [],
+  "usage": {
+    "calls": 83,
+    "inputTokens": 219293,
+    "outputTokens": 5003,
+    "cost": 0.012215400000000001
+  }
+}

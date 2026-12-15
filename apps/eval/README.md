@@ -119,7 +119,7 @@ The best single winner by Success@5, `touched-0.5`, is matched by `mix-title-phr
 
 ### Graded pools (#8281 step B)
 
-The shown-pick labels count only the item the agent picked, from the output of the command it ran, so a system that puts a different but useful item first gets no credit. The judge `umbrela-haiku` (the UMBRELA prompt, `claude-haiku-5-5` through Anthropic's batch API) graded the 2,859 pairs of the `lookup-search@dev` pool that had no label (each system's top 10) from 0 to 3, for $0.38: 1,037 at 0, 1,402 at 1, 415 at 2 and 5 at 3. capricious makes a pair relevant at grade 2 or more, UMBRELA's cut, and keeps each shown pick relevant: 516 of the 2,955 pairs, a median of 4 per lookup, where the shown picks give 1. The judge's agreement with people is not measured on this collection (`capricious judge-check`, a paid batch, has not run).
+The shown-pick labels count only the item the agent picked, from the output of the command it ran, so a system that puts a different but useful item first gets no credit. The judge `umbrela-haiku` (the UMBRELA prompt, `claude-haiku-5-5` through Anthropic's batch API) graded the 2,859 pairs of the `lookup-search@dev` pool that had no label (each system's top 10) from 0 to 3, for $0.38: 1,037 at 0, 1,402 at 1, 415 at 2 and 5 at 3. capricious makes a pair relevant at grade 2 or more, UMBRELA's cut, and keeps each shown pick relevant: 516 of the 2,955 pairs, a median of 4 per lookup, where the shown picks give 1. `capricious judge-check` ($0.01) graded the 83 shown picks of the pool with the same request: the judge grades 39.8% of them 2 or more and 91.6% 1 or more, so at UMBRELA's cut it calls most of the items agents picked related but not answering, and it ranks the 44 systems as the shown picks do with a Kendall tau of 0.77 on Success@5 and 0.64 on RR@10 (`output/agreements/lookup-search/dev/umbrela-haiku.json`).
 
 | system               | Success@5 | RR@10  | nDCG@10 |
 | -------------------- | --------- | ------ | ------- |
@@ -134,7 +134,7 @@ The shown-pick labels count only the item the agent picked, from the output of t
 
 The screens' rule on the graded pools: fields passes (`title-weight-2`, Success@5 +0.0208 [-0.0208, 0.0625]), touched passes (`touched-0.5`, +0.0104 [-0.0208, 0.0521]), phrase fails (`phrase-boost`, +0.0000), recency fails (`recency-7d`, -0.1458), and the combined screen fails: the three best mixes gain +0.0104 each, and the lower end of each interval is -0.0313. `any-word-windows` already has a relevant item in its top 5 for 92.7% of the lookups, so the differences are one or two lookups. By RR@10, `title-weight-2` and `mix-title-phrase` gain +0.027, and `mix-phrase-touched` loses 0.017.
 
-A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias. Their gains shrink here, and do not grow. The confirmation's candidate is picked again on both views when the confirmation starts.
+A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias, and the judge's low agreement with the picks keeps them a check. Their gains shrink here, and do not grow. The confirmation's candidate is picked again on both views when the confirmation starts.
 
 ## Why duplicate queries are titles
 
