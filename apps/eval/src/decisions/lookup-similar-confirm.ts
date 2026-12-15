@@ -5,8 +5,9 @@ import evaluation from '../evaluations/lookup-similar.ts';
 // Holds test and fresh out (capricious ADR 0007): no evaluation runs or scores them, and
 // no comparison compares them, while systems are picked on dev. No change is
 // set, so no system runs on a held-out split. The rule is a placeholder, ADR
-// 0020's standard form of #8214's non-inferiority margin; #8281 family 4 sets
-// the real rule and change before any confirm, and a confirm records the
+// 0020's standard form of #8214's non-inferiority margin. #8281's screens
+// name no candidate here (their rules read lookup-search only); a change and
+// the real rule go to Ezz before any confirm, and a confirm records the
 // measures by the names they give themselves (zukhruf #8366).
 // test was compared by the 2026-12-12 lookup-*-test-confirm comparisons
 // (a8088d8) and fresh by #8214's confirm-8214-* (README, Decisions).
