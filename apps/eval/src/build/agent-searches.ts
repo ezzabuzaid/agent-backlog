@@ -17,8 +17,21 @@ import type { Item, Pair } from './backlog.ts';
 /** The flag a backlog search ran with. */
 export type Flag = 'search' | 'similar';
 
-/** A search of an agent and the item it then opened, changed or closed. */
-export type SearchPair = Pair & { readonly flag: Flag };
+/**
+ * When and in which session an agent ran a search: the ISO time of the agent
+ * step that ran it and the Claude Code session that agent-backlog's
+ * item_events record (a subagent's search names its main session).
+ */
+export type SearchContext = {
+  readonly at: string;
+  readonly session: string;
+};
+
+/**
+ * A search of an agent and the item it then opened, changed or closed, with
+ * the context of its earliest search that showed the item.
+ */
+export type SearchPair = Pair & SearchContext & { readonly flag: Flag };
 
 /**
  * The searches agents ran in the Claude Code transcripts of the last days:
@@ -52,7 +65,7 @@ export class AgentSearches {
     const ids = new Set(items.map(({ id }) => id));
     const distinct = new Map<string, SearchPair>();
     const unseen = { unshown: new Set<string>(), sameLine: new Set<string>() };
-    for (const { query, flag, id, seen } of await this.#lookups()) {
+    for (const { query, flag, id, seen, ...context } of await this.#lookups()) {
       // The query id stays the same from build to build, so a judgment of a
       // pair keeps its query.
       const queryId = `lookup-${hash('sha256', JSON.stringify([query, id])).slice(0, 12)}`;
@@ -60,9 +73,20 @@ export class AgentSearches {
         unseen[seen].add(queryId);
         continue;
       }
-      // A search run with both flags counts as 'search'.
-      if (distinct.get(queryId)?.flag === 'search') continue;
-      distinct.set(queryId, { queryId, query, answer: id, flag });
+      const known = distinct.get(queryId);
+      const earliest =
+        known && Date.parse(known.at) <= Date.parse(context.at)
+          ? known
+          : context;
+      distinct.set(queryId, {
+        queryId,
+        query,
+        answer: id,
+        // A search run with both flags counts as 'search'.
+        flag: known?.flag === 'search' ? 'search' : flag,
+        at: earliest.at,
+        session: earliest.session,
+      });
     }
     const kept = [...distinct.values()].filter(({ answer }) => ids.has(answer));
     return {
@@ -77,18 +101,24 @@ export class AgentSearches {
     };
   }
 
-  async #lookups(): Promise<Lookup[]> {
+  async #lookups(): Promise<(Lookup & SearchContext)[]> {
     const store = new ClaudeCodeStore({ root: join(homedir(), '.claude') });
     const since = subDays(new Date(), this.#days);
-    const found: Lookup[] = [];
+    const found: (Lookup & SearchContext)[] = [];
     let unreadable = 0;
-    for await (const { session } of store.sessions({ since })) {
+    // The listing's id is the transcript's Claude Code session id, the
+    // CLAUDE_CODE_SESSION_ID that agent-backlog records in item_events; a
+    // subagent's Bash runs with its main session's.
+    for await (const { session, id } of store.sessions({ since })) {
       try {
         const { trajectory } = await store.adapter.read(session, {
           subagents: true,
         });
-        for (const calls of bashTranscripts(trajectory))
-          found.push(...lookups(calls));
+        found.push(
+          ...bashTranscripts(trajectory)
+            .flatMap(lookups)
+            .map((lookup) => ({ ...lookup, session: id })),
+        );
       } catch (error) {
         if (!(error instanceof SessionReadError)) throw error;
         unreadable += 1;
@@ -110,10 +140,22 @@ type Search = { readonly query: string; readonly flag: Flag };
 type Lookup = Search & {
   readonly id: number;
   readonly seen: 'shown' | 'unshown' | 'sameLine';
+  /** The ISO time of the agent step that ran the search. */
+  readonly at: string;
 };
 
-/** A Bash command line and the text its call gave back. */
-type BashCall = { readonly command: string; readonly output: string };
+/**
+ * A Bash command line, the text its call gave back, and the ISO time of the
+ * agent step that ran it. Every call of one step, an assistant message, shares
+ * the step's time, the time of its first entry: an event that an earlier call
+ * of the same message wrote can fall after it, so a signal can miss it, but
+ * none falls before it that ran after.
+ */
+type BashCall = {
+  readonly command: string;
+  readonly output: string;
+  readonly at: string;
+};
 
 /**
  * What one `agent-backlog` call in a command line does, for the pairing, with
@@ -164,7 +206,12 @@ function answeredBashCommands(step: Trajectory['steps'][number]): BashCall[] {
       ({ source_call_id }) => source_call_id === call.tool_call_id,
     );
     if (call.function_name !== 'Bash' || typeof command !== 'string') return [];
-    return result ? [{ command, output: text(result.content) }] : [];
+    if (!result) return [];
+    if (!step.timestamp)
+      throw new Error(
+        `The agent step ${step.step_id} that ran ${call.tool_call_id} has no timestamp.`,
+      );
+    return [{ command, output: text(result.content), at: step.timestamp }];
   });
 }
 
@@ -198,7 +245,12 @@ function lookups(calls: readonly BashCall[]): Lookup[] {
           : shows(open.line.output, call.id)
             ? 'shown'
             : 'unshown';
-      found.push({ ...open.search, id: call.id, seen });
+      found.push({
+        ...open.search,
+        id: call.id,
+        seen,
+        at: open.line.at,
+      });
       open = undefined;
     }
   }

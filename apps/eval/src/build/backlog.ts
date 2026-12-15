@@ -39,4 +39,59 @@ export class Backlog {
         source: String(row.source),
       }));
   }
+
+  /**
+   * Each item's history, by id: its creation and each event agent-backlog
+   * recorded of it, oldest first; and the time of the first event of any
+   * item, or null when none.
+   */
+  itemHistory(): {
+    readonly items: ReadonlyMap<number, ItemHistory>;
+    readonly firstEvent: number | null;
+  } {
+    using database = open(this.#path, { readOnly: true });
+    const events = Map.groupBy(
+      database
+        .prepare(
+          `SELECT item_id, session, at_ms FROM item_events ORDER BY at_ms, rowid`,
+        )
+        .all()
+        .map((row) => ({
+          item: Number(row.item_id),
+          session: String(row.session),
+          at_ms: Number(row.at_ms),
+        })),
+      ({ item }) => item,
+    );
+    const items = new Map(
+      database
+        .prepare('SELECT id, created_at_ms FROM backlog_items ORDER BY id')
+        .all()
+        .map((row): [number, ItemHistory] => [
+          Number(row.id),
+          {
+            createdAtMs: Number(row.created_at_ms),
+            events: (events.get(Number(row.id)) ?? []).map(
+              ({ session, at_ms }) => ({ session, at_ms }),
+            ),
+          },
+        ]),
+    );
+    const { first } = database
+      .prepare('SELECT min(at_ms) AS first FROM item_events')
+      .get() as { readonly first: number | null };
+    return { items, firstEvent: first };
+  }
 }
+
+/**
+ * An item's history as agent-backlog's database holds it: its creation and
+ * the session and time of each of its events, oldest first.
+ */
+export type ItemHistory = {
+  readonly createdAtMs: number;
+  readonly events: readonly {
+    readonly session: string;
+    readonly at_ms: number;
+  }[];
+};
