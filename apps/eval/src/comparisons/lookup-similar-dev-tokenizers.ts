@@ -1,12 +1,13 @@
 import type { Comparison } from '@capricious/cli';
 
-import evaluation from '../evaluations/lookup-similar-dev.ts';
+import evaluation from '../evaluations/lookup-similar.ts';
 
 // Does a keyword index with English stemming (porter) or with substring
 // matching (trigram), in place of unicode61, find the opened item in the top 5
 // more often than similar does today?
 export default {
   evaluation,
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',

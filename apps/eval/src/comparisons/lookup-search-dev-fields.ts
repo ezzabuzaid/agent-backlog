@@ -1,12 +1,13 @@
 import type { Comparison } from '@capricious/cli';
 
-import evaluation from '../evaluations/lookup-search-dev.ts';
+import evaluation from '../evaluations/lookup-search.ts';
 
 // Does weighing a hit in the item's title above a hit in its text find the
 // opened item in the top 5 more often than any-word-windows does? title-weight-1
 // is the control for the move from one column to two.
 export default {
   evaluation,
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'any-word-windows',

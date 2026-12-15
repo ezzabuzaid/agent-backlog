@@ -1,0 +1,339 @@
+{
+  "build": {
+    "replayed": false,
+    "latencyMs": 1712.0374759999977,
+    "calls": []
+  },
+  "workers": 1,
+  "concurrency": 1,
+  "wallMs": 5557.289806999994,
+  "latencyMs": {
+    "lookup-b86f1ad28cda": 391.7497979999971,
+    "lookup-829e6cb6047b": 271.74042600000394,
+    "lookup-8224ca092ba0": 164.19267799999943,
+    "lookup-a0482622b2a3": 203.16555399999925,
+    "lookup-bb52299f35f9": 297.1746640000056,
+    "lookup-91362bd45bd0": 239.09132800000225,
+    "lookup-024df1ad6cba": 195.13633100000152,
+    "lookup-fb1cb75cd39b": 180.5183029999971,
+    "lookup-697c7987778b": 152.43362699999852,
+    "lookup-9c67c923ebbd": 154.52415299999848,
+    "lookup-febdfb6d1907": 185.82107600000018,
+    "lookup-9e54c216ee71": 222.39333500000066,
+    "lookup-512f9061bd3e": 243.18385899999703,
+    "lookup-460d74cafdda": 247.71713200000522,
+    "lookup-7975170ea69f": 257.0865969999941,
+    "lookup-a03609c79157": 240.709262999997,
+    "lookup-b63ab2a59826": 230.96188700000494,
+    "lookup-50229116fa72": 210.80422299999918,
+    "lookup-539bf6d842e1": 210.3216820000016,
+    "lookup-cd9b7be89ca5": 212.68526900000143,
+    "lookup-2d2f82dd3aab": 147.24622300000192,
+    "lookup-f4be5533cb61": 236.9979719999974,
+    "lookup-09fb7c69dce8": 227.9660290000029,
+    "lookup-ebe7e821b254": 219.51805599999352,
+    "lookup-5e1b261e346b": 211.35757500000182
+  },
+  "calls": {
+    "lookup-b86f1ad28cda": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7472019999986514,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-829e6cb6047b": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6204819999984466,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-8224ca092ba0": [
+      {
+        "replayed": false,
+        "latencyMs": 0.422350999993796,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-a0482622b2a3": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5927309999970021,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-bb52299f35f9": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7694320000009611,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-91362bd45bd0": [
+      {
+        "replayed": false,
+        "latencyMs": 0.3885009999939939,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-024df1ad6cba": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4862009999997099,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-fb1cb75cd39b": [
+      {
+        "replayed": false,
+        "latencyMs": 0.47909100000106264,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-697c7987778b": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4653519999992568,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-9c67c923ebbd": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5011520000043674,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-febdfb6d1907": [
+      {
+        "replayed": false,
+        "latencyMs": 0.49814100000367034,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-9e54c216ee71": [
+      {
+        "replayed": false,
+        "latencyMs": 0.3328509999992093,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-512f9061bd3e": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4586609999969369,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-460d74cafdda": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4956110000057379,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-7975170ea69f": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5123309999980847,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-a03609c79157": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5936319999964326,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-b63ab2a59826": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6138819999978296,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-50229116fa72": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5472320000044419,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-539bf6d842e1": [
+      {
+        "replayed": false,
+        "latencyMs": 0.584102000000712,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-cd9b7be89ca5": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5811919999978272,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-2d2f82dd3aab": [
+      {
+        "replayed": false,
+        "latencyMs": 0.611402000002272,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-f4be5533cb61": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4746309999973164,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-09fb7c69dce8": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5772609999985434,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-ebe7e821b254": [
+      {
+        "replayed": false,
+        "latencyMs": 0.43333200000051875,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ],
+    "lookup-5e1b261e346b": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5297009999994771,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      }
+    ]
+  }
+}

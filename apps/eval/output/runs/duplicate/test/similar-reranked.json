@@ -1,0 +1,842 @@
+{
+  "build": {
+    "replayed": false,
+    "latencyMs": 881.6475839999985,
+    "calls": []
+  },
+  "workers": 1,
+  "concurrency": 1,
+  "wallMs": 2607.1549830000004,
+  "latencyMs": {
+    "476": 138.3897539999998,
+    "510": 46.842053000000305,
+    "1184": 39.915194999997766,
+    "1212": 45.49634900000092,
+    "1221": 43.42920400000003,
+    "1265": 45.442000000002736,
+    "1297": 40.10040599999775,
+    "1336": 36.81887700000152,
+    "1371": 40.795076999998855,
+    "1521": 42.32232099999965,
+    "1559": 41.52724899999885,
+    "2179": 33.59317799999917,
+    "2187": 37.50776799999949,
+    "2431": 55.166275000003225,
+    "2571": 57.260379999999714,
+    "3074": 57.39535099999921,
+    "3130": 54.7172129999999,
+    "3227": 51.52434500000163,
+    "3261": 61.455110999999306,
+    "3294": 43.31306400000176,
+    "3394": 75.90343999999823,
+    "3428": 64.94638099999793,
+    "3496": 60.65466000000015,
+    "3533": 62.19158299999981,
+    "3534": 60.80710899999758,
+    "3605": 70.24152400000094,
+    "3752": 44.25950599999851,
+    "3887": 72.94652099999803,
+    "3899": 54.929213999999774,
+    "4825": 64.28070899999875,
+    "4828": 39.03683199999796,
+    "5135": 66.22612399999707,
+    "5191": 57.399711000001844,
+    "5220": 74.89608600000065,
+    "5407": 65.42572199999995,
+    "5416": 57.943341999998665,
+    "5492": 64.0220479999989,
+    "5998": 54.511413000000175,
+    "6030": 50.197831999998016,
+    "6047": 50.91593300000022,
+    "6420": 71.11972699999751,
+    "6649": 83.3350790000004,
+    "6966": 60.17071799999758,
+    "7370": 53.16665899999862,
+    "7606": 55.77438600000096,
+    "7747": 47.087132999997266
+  },
+  "calls": {
+    "476": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7662720000007539,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 11.092648999998346,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "510": [
+      {
+        "replayed": false,
+        "latencyMs": 0.649290999997902,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 6.423836999998457,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1184": [
+      {
+        "replayed": false,
+        "latencyMs": 0.616652000000613,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 6.526727000000392,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1212": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6381419999997888,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 6.21286599999803,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1221": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5980520000011893,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 5.134193000001687,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1265": [
+      {
+        "replayed": false,
+        "latencyMs": 0.662002000000939,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.2423410000010335,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1297": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6093020000007527,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.8290930000002845,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1336": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5931319999981497,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.721689999998489,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1371": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6033910000005562,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.901190000000497,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1521": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6409510000012233,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.7787700000008044,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "1559": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6261020000019926,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.624789999998029,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "2179": [
+      {
+        "replayed": false,
+        "latencyMs": 0.47015100000135135,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.7257190000018454,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "2187": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7365819999977248,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.072048000001814,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "2431": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5767510000005132,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.1609580000003916,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "2571": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6314119999988179,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.997588000001997,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3074": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5895820000005187,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.401339000000007,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3130": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6561619999993127,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.507618999999977,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3227": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5852320000012696,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.870950000000448,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3261": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7291420000001381,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 6.5120869999991555,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3294": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5351110000010522,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.4417260000009264,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3394": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5850109999992128,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.4941020000005665,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3428": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7022420000030252,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 6.264425999997911,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3496": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5932510000020557,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.230350999998336,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3533": [
+      {
+        "replayed": false,
+        "latencyMs": 0.41178100000252016,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.804230000001553,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3534": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6767619999991439,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.648639999999432,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3605": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7517619999998715,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.980948000000353,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3752": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6342120000008435,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.4900390000002517,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3887": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4683919999988575,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.815020000001823,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "3899": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7213019999981043,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.7689919999975245,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "4825": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6320620000005874,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.579620000000432,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "4828": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6727419999988342,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.253218999998353,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5135": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6277520000003278,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.7952799999984563,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5191": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6022609999999986,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.4649890000000596,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5220": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6879410000001371,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.3672890000016196,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5407": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6473819999991974,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.970486999998684,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5416": [
+      {
+        "replayed": false,
+        "latencyMs": 0.7253620000010415,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 6.28484699999899,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5492": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5663409999979194,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.35870900000009,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "5998": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5669909999996889,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.6019300000007206,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "6030": [
+      {
+        "replayed": false,
+        "latencyMs": 0.5938220000025467,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.6530019999991055,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "6047": [
+      {
+        "replayed": false,
+        "latencyMs": 0.4284509999997681,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 4.006690999998682,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "6420": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6436920000014652,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 5.624234000002616,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "6649": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6024809999980789,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.8536869999988994,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "6966": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6380209999988438,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.45709700000225,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "7370": [
+      {
+        "replayed": false,
+        "latencyMs": 0.687261999999464,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.652687000001606,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "7606": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6031419999999343,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 2.8199279999971623,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ],
+    "7747": [
+      {
+        "replayed": false,
+        "latencyMs": 0.6174109999992652,
+        "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cachedInput": 0
+        }
+      },
+      {
+        "replayed": false,
+        "latencyMs": 3.2272589999993215,
+        "requestModel": "mongodb/rerank-3-lite"
+      }
+    ]
+  }
+}

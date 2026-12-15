@@ -4,10 +4,12 @@ import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 import { dataset, scale } from './agent-backlog.ts';
 
 // Each query is an item's title, and the item is in the corpus, so score drops
-// it.
+// it. There is no dev split (#8233): test is where the systems are compared,
+// and fresh, the duplicates filed after the snapshot that every system was
+// tuned on (#8214), is held out by decisions/duplicate-confirm.ts.
 export default new CollectionLoader(
   dataset,
-  new HfDatasetLayout({ subset: 'duplicate', split: 'test' }),
+  (split) => new HfDatasetLayout({ subset: 'duplicate', split }),
   scale,
-  { ignoreIdenticalIds: true },
+  { ignoreIdenticalIds: true, splits: ['test', 'fresh'] },
 );

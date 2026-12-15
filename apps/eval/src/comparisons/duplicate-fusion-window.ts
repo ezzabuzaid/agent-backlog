@@ -6,6 +6,7 @@ import evaluation from '../evaluations/duplicate.ts';
 // window of 10?
 export default {
   evaluation,
+  split: 'test',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',

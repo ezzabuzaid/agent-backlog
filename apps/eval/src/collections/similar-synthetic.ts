@@ -4,10 +4,10 @@ import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 import { dataset, scale } from './agent-backlog.ts';
 
 // #8214's synthetic similar lookups: each written by a model from the item it
-// should find. Used only when build/gate-8214.ts passes it.
+// should find.
 export default new CollectionLoader(
   dataset,
-  new HfDatasetLayout({ subset: 'similar-synthetic', split: 'test' }),
+  (split) => new HfDatasetLayout({ subset: 'similar-synthetic', split }),
   scale,
-  { ignoreIdenticalIds: false },
+  { ignoreIdenticalIds: false, splits: ['test'] },
 );

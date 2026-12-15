@@ -1,11 +1,12 @@
 import type { Comparison } from '@capricious/cli';
 
-import evaluation from '../evaluations/lookup-similar-dev.ts';
+import evaluation from '../evaluations/lookup-similar.ts';
 
 // Does BM25 over any word of the query alone, the words half of
 // list --similar, find the opened item in the top 5 more often than similar does today?
 export default {
   evaluation,
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',

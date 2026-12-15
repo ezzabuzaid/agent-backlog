@@ -1,0 +1,27 @@
+import type { Decision } from '@capricious/cli';
+
+import evaluation from '../evaluations/lookup-similar.ts';
+
+// Holds test and fresh out (capricious ADR 0007): no evaluation runs or scores them, and
+// no comparison compares them, while systems are picked on dev. No change is
+// set, so no system runs on a held-out split. The rule is a placeholder, ADR
+// 0020's standard form of #8214's non-inferiority margin; #8281 family 4 sets
+// the real rule and change before any confirm. No capricious confirm runs
+// and no output/decisions record is committed until the capricious release
+// that renames measures (zukhruf #8366) ships.
+// test was compared by the 2026-12-12 lookup-*-test-confirm comparisons
+// (a8088d8) and fresh by #8214's confirm-8214-* (README, Decisions).
+export default {
+  evaluation,
+  selection: 'dev',
+  confirm: {
+    splits: ['test', 'fresh'],
+    baseline: 'similar',
+    rule: {
+      success: [],
+      guardrails: [{ measure: 'S@5', margin: { absolute: 0.05 } }],
+      secondaries: ['MRR@10', 'S@10', 'nDCG@10'],
+    },
+  },
+  test: { resamples: 10_000, seed: 42 },
+} satisfies Decision<typeof evaluation>;

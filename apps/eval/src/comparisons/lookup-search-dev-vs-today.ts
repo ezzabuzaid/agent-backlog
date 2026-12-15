@@ -1,12 +1,13 @@
 import type { Comparison } from '@capricious/cli';
 
-import evaluation from '../evaluations/lookup-search-dev.ts';
+import evaluation from '../evaluations/lookup-search.ts';
 
 // #7515's rule for the lookups that ran list --search, on the dev half: the
 // item the agent opened ranks in the top 5 at least as often as under the
 // command the agent used. Exploratory here; the test half confirms once.
 export default {
   evaluation,
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'search',

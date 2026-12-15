@@ -35,8 +35,8 @@ import similarWindowsTrigram from '../systems/similar-windows-trigram.ts';
 import similarWindows from '../systems/similar-windows.ts';
 import similar from '../systems/similar.ts';
 
-// #8214's synthetic similar lookups, kept only when build/gate-8214.ts finds
-// that they rank these 25 systems as the real lookups do. The two rerank
+// #8214's synthetic similar lookups; its gate found that they do not rank
+// these 25 systems as the real lookups do (tau-b 0.526 < 0.569). The two rerank
 // systems are left out: they call a host that is not ZDR (#8231).
 //
 // Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and

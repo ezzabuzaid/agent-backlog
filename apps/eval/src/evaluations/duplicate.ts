@@ -26,8 +26,6 @@ import searchWindowsTrigram from '../systems/search-windows-trigram.ts';
 import searchWindows from '../systems/search-windows.ts';
 import search from '../systems/search.ts';
 import similarPorter from '../systems/similar-porter.ts';
-import similarRerankedBacklog from '../systems/similar-reranked-backlog.ts';
-import similarReranked from '../systems/similar-reranked.ts';
 import similarTrigram from '../systems/similar-trigram.ts';
 import similarWindow100Porter from '../systems/similar-window-100-porter.ts';
 import similarWindow100Trigram from '../systems/similar-window-100-trigram.ts';
@@ -47,7 +45,9 @@ import titleWeight10 from '../systems/title-weight-10.ts';
 
 // Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and
 // score at k: R@100 shows what a reranker could still find. similar ranks 10
-// deep, as the CLI does, so its R@100 is its R@10.
+// deep, as the CLI does, so its R@100 is its R@10. The hosted rerankers are in
+// duplicate-hosted-rerank.ts, apart, so decisions/duplicate-confirm.ts cannot
+// pick one as its change.
 export default {
   collection: duplicate,
   systems: {
@@ -57,8 +57,6 @@ export default {
     'similar-window-100': similarWindow100,
     'any-word': anyWord,
     'similar-porter': similarPorter,
-    'similar-reranked': similarReranked,
-    'similar-reranked-backlog': similarRerankedBacklog,
     'similar-trigram': similarTrigram,
     'search-porter': searchPorter,
     'search-trigram': searchTrigram,
