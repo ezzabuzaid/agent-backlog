@@ -46,6 +46,16 @@ npx capricious compare duplicate-rerank --root apps/eval --env-file .env
 
 The service's scores drift between identical calls (#8124), so the first score of each query and item is kept in `output/cache/model-cache.sqlite` beside the vectors, and a re-run reads it: it calls OpenRouter for no pair it has scored and writes the same run files.
 
+## Systems
+
+Each file of `src/systems/` is one system, and its comment says what it ranks. #8281's screen 1 adds three families that re-order like `any-word-windows` (BM25 over FTS5 `unicode61`, any word, windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window), free, local and of no model:
+
+- `title-weight-1`, `-2`, `-3`, `-5` and `-10`: FTS5's column weights, `bm25(t, w, 1.0)`, over a table of two columns, the item's title and the window's text, with `TitleWeightMatch` of `src/search/title-weight-match.ts`, OrMatch's query with the weight bound (a copy, `docs/copied-code.md` C10). Each window's body drops the title that elt's first window of an item starts with, so title and body are two clean fields (BM25F, as Elasticsearch's `combined_fields` sees them) and `title-weight-1` is the neutral control for the move from one column to two. `src/indexing/fielded-index.ts` builds that table in a file of the eval's own beside the windowed index, named after it with `.fielded`: elt owns the windowed index and may build it again, so the file is a `VACUUM INTO` copy of it plus the table, whose rowid is the passage's, and it is built again when the sha256 of the windowed index's passages (their ordered id and text) or the build rule changes.
+- `phrase-boost`: `PhraseBoostMatch` of `src/search/phrase-boost-match.ts`, OrMatch's query plus, for two or more words, the words as one phrase and as `NEAR(…, 10)`; FTS5's bm25 sums over each phrase of the query, so a window that holds the words in order or close together gains score, and a one-word query runs as OrMatch.
+- `common-terms-0.01` and `-0.05`: `CommonTermsMatch` of `@zukhruf/retrieval/sqlite`, whose words in more than that share of the items only add to the score of the items that rarer words find; a query of only common words runs as their AND.
+
+The rule, written before the run: a family passes the screen when its best variant on `lookup-search-dev` has an S@5 above `any-word-windows`' and a 95% interval of the difference whose lower end is above -0.03 (`lookup-search-dev-fields`, `lookup-search-dev-phrase`). A family that passes goes to the combined screen, then to one confirmation on test and fresh. The labels are items that `--search` printed, one column and every word, so their bias works against these systems.
+
 ## Why duplicate queries are titles
 
 An item's description holds its close notes, written after it was filed, that name or describe the item it duplicates ("merged into #4515", "folded into", "subsumed by", "replaced by", "covered by"). The title is what a person filing the duplicate would search with, as BEIR's CQADupStack asks with a duplicate's title.

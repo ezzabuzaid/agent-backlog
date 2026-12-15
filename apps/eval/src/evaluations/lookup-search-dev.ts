@@ -15,7 +15,10 @@ import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
 import anyWordWindowsTrigram from '../systems/any-word-windows-trigram.ts';
 import anyWordWindows from '../systems/any-word-windows.ts';
 import anyWord from '../systems/any-word.ts';
+import commonTerms001 from '../systems/common-terms-0.01.ts';
+import commonTerms005 from '../systems/common-terms-0.05.ts';
 import merged from '../systems/merged.ts';
+import phraseBoost from '../systems/phrase-boost.ts';
 import searchPorter from '../systems/search-porter.ts';
 import searchTrigram from '../systems/search-trigram.ts';
 import searchWindowsPorter from '../systems/search-windows-porter.ts';
@@ -34,6 +37,11 @@ import similarWindowsPorter from '../systems/similar-windows-porter.ts';
 import similarWindowsTrigram from '../systems/similar-windows-trigram.ts';
 import similarWindows from '../systems/similar-windows.ts';
 import similar from '../systems/similar.ts';
+import titleWeight1 from '../systems/title-weight-1.ts';
+import titleWeight2 from '../systems/title-weight-2.ts';
+import titleWeight3 from '../systems/title-weight-3.ts';
+import titleWeight5 from '../systems/title-weight-5.ts';
+import titleWeight10 from '../systems/title-weight-10.ts';
 
 // The dev half of the lookups that ran list --search: the
 // systems are compared and the winner is picked on these queries only, and
@@ -70,6 +78,14 @@ export default {
     'similar-window-100-windows': similarWindow100Windows,
     'similar-window-100-windows-porter': similarWindow100WindowsPorter,
     'similar-window-100-windows-trigram': similarWindow100WindowsTrigram,
+    'common-terms-0.01': commonTerms001,
+    'common-terms-0.05': commonTerms005,
+    'phrase-boost': phraseBoost,
+    'title-weight-1': titleWeight1,
+    'title-weight-2': titleWeight2,
+    'title-weight-3': titleWeight3,
+    'title-weight-5': titleWeight5,
+    'title-weight-10': titleWeight10,
   },
   depth: 100,
   pool: { depth: 10 },

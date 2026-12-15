@@ -44,6 +44,12 @@ The same parts: split a Bash tool call into its simple commands with `shell-quot
 
 The same parts: the two windows. The copy picks only items whose checks are current at the capture's frozen clock, so the capture runs no `npm view` or `git status`. It goes when the evaluator takes its checkers from its caller (#8102).
 
+## C10: the FTS5 query of an any-word match
+
+Source: `@zukhruf/retrieval` `src/sqlite/sqlite-match.ts` (`OrMatch`, `ftsPhrases`, `termsOf` and `bm25`), zukhruf. Copy: `apps/eval/src/search/title-weight-match.ts` (`TitleWeightMatch`, `ftsPhrases`, `queryTerms`, `identifier`), 2026-12-15, #8281 screen 1; `apps/eval/src/search/phrase-boost-match.ts` imports the copy's three helpers and holds no copy of its own.
+
+The same parts: each white-space word of a text, or each keyword whole, is one FTS5 phrase with a `"` in it doubled, the phrases are joined by `OR`, an empty query gives no hits, and the hits are `rowid` and `-bm25()` of the FTS5 table, quoted as one identifier. The different parts: `TitleWeightMatch` scores `-bm25(<table>, ?, 1.0)` with the title's weight bound, over a table of the columns title and body; both eval matches take the store and the table, not a `SqliteKeywordIndex`, since the package keeps the table of an index to itself; `queryTerms` is `termsOf` renamed for the lint rule `zukhruf/no-of-suffix`; and `PhraseBoostMatch` adds the phrase and `NEAR(…, 10)` of the terms for two or more. The copy exists because the package has no column weights and no way for a match of another package to quote the terms. Interim rule: mirror every fix of the quoting or the term split in both, and name both files in the commit. The copy is deleted when zukhruf #8401 ships column weights; `PhraseBoostMatch` then needs the package's quoting, or the eval drops it when the screen fails it.
+
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
 Both copies are in this package: `apps/cli/src/cli/add.test.ts` (`agentBacklog` and `gitRepository`, with `spawnSync`) and `apps/cli/src/cli/readiness.test.ts` (the same two helpers with `execFile`, `--json` on each command, and a fake npm registry as `npm_config_registry`). Backlog #4210 tracks the move to `apps/cli/src/testing/` when a third test file needs them.
