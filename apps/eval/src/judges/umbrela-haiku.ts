@@ -2,9 +2,10 @@ import { anthropic } from '@ai-sdk/anthropic';
 import { UmbrelaJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
 
-// Declared because an evaluation needs a judge. Until a judge stage runs, an
-// unjudged document counts as not relevant. A judge run is a paid batch and
-// needs Ezz's go each time (AGENTS.md).
+// The judge of every evaluation. It graded lookup-search@dev's pool once
+// (#8281 step B, bb25bc9); where no judge stage has run, an unjudged document
+// counts as not relevant. A judge run is a paid batch and needs Ezz's go each
+// time (AGENTS.md).
 export default {
   prompt: new UmbrelaJudge(),
   provider: anthropic.experimental_batch(),
