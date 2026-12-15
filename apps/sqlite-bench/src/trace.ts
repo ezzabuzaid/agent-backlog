@@ -22,10 +22,15 @@ export type Outcome =
 /** How the statement reached SQLite. A prepare is recorded only when it fails. */
 export type Method = 'exec' | 'prepare' | 'run' | 'all' | 'get' | 'iterate';
 
-/** One statement that reached SQLite while a call ran. */
-export interface TracedStatement<Call> {
-  readonly call: Call;
+/** A connection: the file it reads, and its number in the order of first use, from 1. */
+export interface Connection {
   readonly database: DatabaseName;
+  readonly connection: number;
+}
+
+/** One statement that reached SQLite while a call ran. */
+export interface TracedStatement<Call> extends Connection {
+  readonly call: Call;
   readonly method: Method;
   readonly sql: string;
   readonly params: readonly unknown[];
@@ -42,51 +47,53 @@ export class SqliteTrace<Call> implements Disposable {
   readonly statements: TracedStatement<Call>[] = [];
   readonly #calls = new AsyncLocalStorage<Call>();
   readonly #restore: (() => void)[] = [];
-  readonly #databases = new WeakMap<DatabaseSync, DatabaseName>();
-  readonly #statements = new WeakMap<StatementSync, DatabaseName>();
+  readonly #databases = new WeakMap<DatabaseSync, Connection>();
+  readonly #statements = new WeakMap<StatementSync, Connection>();
+  #connections = 0;
 
   constructor(options: {
     /** The file a connection reads, by its path. */
     readonly nameOf: (database: DatabaseSync) => DatabaseName;
     readonly connected: (database: DatabaseSync, name: DatabaseName) => void;
   }) {
-    const nameOf = (database: DatabaseSync): DatabaseName => {
+    const connectionOf = (database: DatabaseSync): Connection => {
       const known = this.#databases.get(database);
       if (known !== undefined) return known;
       const name = options.nameOf(database);
-      this.#databases.set(database, name);
+      const connection = { database: name, connection: ++this.#connections };
+      this.#databases.set(database, connection);
       options.connected(database, name);
-      return name;
+      return connection;
     };
     const record = (
-      database: DatabaseName,
+      connection: Connection,
       method: Method,
       sql: string,
       params: readonly unknown[],
-    ) => this.#record(database, method, sql, params);
+    ) => this.#record(connection, method, sql, params);
     const entryOf = (
       statement: StatementSync,
       method: Method,
       params: readonly unknown[],
     ) => this.#entryOf(statement, method, params);
-    const remember = (statement: StatementSync, database: DatabaseName) =>
-      this.#statements.set(statement, database);
+    const remember = (statement: StatementSync, connection: Connection) =>
+      this.#statements.set(statement, connection);
 
     const { prepare, exec } = DatabaseSync.prototype;
     this.#replace(DatabaseSync.prototype, {
       prepare(this: DatabaseSync, ...args: Parameters<typeof prepare>) {
-        const database = nameOf(this);
+        const connection = connectionOf(this);
         try {
           const statement = prepare.apply(this, args);
-          remember(statement, database);
+          remember(statement, connection);
           return statement;
         } catch (error) {
-          record(database, 'prepare', args[0], []).outcome = failure(error);
+          record(connection, 'prepare', args[0], []).outcome = failure(error);
           throw error;
         }
       },
       exec(this: DatabaseSync, sql: string) {
-        const entry = record(nameOf(this), 'exec', sql, []);
+        const entry = record(connectionOf(this), 'exec', sql, []);
         try {
           exec.call(this, sql);
           entry.outcome = { executed: true };
@@ -165,17 +172,17 @@ export class SqliteTrace<Call> implements Disposable {
     method: Method,
     params: readonly unknown[],
   ): TracedStatement<Call> {
-    const database = this.#statements.get(statement);
-    if (database === undefined) {
+    const connection = this.#statements.get(statement);
+    if (connection === undefined) {
       throw new Error(
         `A statement prepared before the trace ran: ${statement.sourceSQL}`,
       );
     }
-    return this.#record(database, method, statement.sourceSQL, params);
+    return this.#record(connection, method, statement.sourceSQL, params);
   }
 
   #record(
-    database: DatabaseName,
+    connection: Connection,
     method: Method,
     sql: string,
     params: readonly unknown[],
@@ -186,7 +193,7 @@ export class SqliteTrace<Call> implements Disposable {
     }
     const entry: TracedStatement<Call> = {
       call,
-      database,
+      ...connection,
       method,
       sql,
       params: structuredClone(params),
@@ -197,7 +204,8 @@ export class SqliteTrace<Call> implements Disposable {
   }
 }
 
-function failure(error: unknown): Outcome {
+/** The outcome of a statement that threw. */
+export function failure(error: unknown): Outcome {
   return {
     error: {
       message: Error.isError(error) ? error.message : String(error),

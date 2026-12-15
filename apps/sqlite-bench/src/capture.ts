@@ -6,6 +6,8 @@ import { parseArgs } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { freezeClock } from './clock.ts';
+import { encode } from './codec.ts';
 import { COMMANDS, type Command, runCall } from './commands.ts';
 import { planCapture } from './sample.ts';
 import { type DatabaseName, SqliteTrace } from './trace.ts';
@@ -79,8 +81,8 @@ await using work = await new TemporaryFiles().directory('sqlite-bench-');
   const out = resolve(values.out);
   await mkdir(out, { recursive: true });
   const lines = trace.statements.map(
-    ({ call, database, method, sql, params, outcome }) =>
-      `${encode({ op: call.op, command: call.command, database, method, sql, params, result: outcome })}\n`,
+    ({ call, database, connection, method, sql, params, outcome }) =>
+      `${encode({ op: call.op, command: call.command, database, connection, method, sql, params, result: outcome })}\n`,
   );
   await writeFile(join(out, 'workload.jsonl'), lines.join(''));
   const ops = plan.calls.map((call, index) => ({
@@ -117,39 +119,4 @@ function nameOf(
   if (location === files.searchFile) return 'search';
   if (location === null) return 'memory';
   throw new Error(`The capture opened an unknown database: ${location}`);
-}
-
-/**
- * Freezes the database clock, the clock of every stored timestamp
- * (ConditionRepository.nowMs): agent-backlog reads it only as
- * `unixepoch('subsec')`, which this connection's own function replaces.
- */
-function freezeClock(database: DatabaseSync, nowMs: number): void {
-  const seconds = nowMs / 1000;
-  if (Math.trunc(seconds * 1000) !== nowMs) {
-    throw new Error(`${nowMs} ms has no exact unixepoch('subsec') value.`);
-  }
-  database.function('unixepoch', { varargs: true }, (...args) => {
-    if (args.length !== 1 || args[0] !== 'subsec') {
-      throw new Error(
-        `The frozen clock answers only unixepoch('subsec'); got ${JSON.stringify(args)}`,
-      );
-    }
-    return seconds;
-  });
-}
-
-/** JSON with each BigInt as { $bigint } and each BLOB as { $blob } in base64. */
-function encode(value: unknown, indent?: number): string {
-  return JSON.stringify(
-    value,
-    (_key, item: unknown) => {
-      if (typeof item === 'bigint') return { $bigint: item.toString() };
-      if (item instanceof Uint8Array) {
-        return { $blob: Buffer.from(item).toString('base64') };
-      }
-      return item;
-    },
-    indent,
-  );
 }

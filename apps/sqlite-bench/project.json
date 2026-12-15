@@ -21,13 +21,33 @@
         "command": "node --conditions=@agent-backlog/source src/weights.ts"
       }
     },
+    "bench": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/bench.ts"
+      }
+    },
+    "explain": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/explain.ts"
+      }
+    },
     "test": {
       "inputs": [
         "default",
         "!{projectRoot}/README.md",
         "^production",
-        { "runtime": "node -p process.version+process.platform+process.arch" },
-        { "env": "SQLITE_BENCH_SNAPSHOTS" }
+        {
+          "runtime": "node -p process.version+process.platform+process.arch"
+        },
+        {
+          "env": "SQLITE_BENCH_SNAPSHOTS"
+        }
       ]
     }
   }
