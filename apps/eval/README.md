@@ -117,6 +117,25 @@ The result, 96 dev lookups: the screen passes. `mix-phrase-touched` and `mix-all
 
 The best single winner by Success@5, `touched-0.5`, is matched by `mix-title-phrase` and `mix-title-touched` and passed by one lookup (+0.0104) by `mix-phrase-touched` and `mix-all`; by RR@10, `mix-phrase-touched` is above every single winner (+0.0180 over `phrase-boost`), and adding the title weight to it (`mix-all`) lowers RR@10.
 
+### Graded pools (#8281 step B)
+
+The shown-pick labels count only the item the agent picked, from the output of the command it ran, so a system that puts a different but useful item first gets no credit. The judge `umbrela-haiku` (the UMBRELA prompt, `claude-haiku-5-5` through Anthropic's batch API) graded the 2,859 pairs of the `lookup-search@dev` pool that had no label (each system's top 10) from 0 to 3, for $0.38: 1,037 at 0, 1,402 at 1, 415 at 2 and 5 at 3. capricious makes a pair relevant at grade 2 or more, UMBRELA's cut, and keeps each shown pick relevant: 516 of the 2,955 pairs, a median of 4 per lookup, where the shown picks give 1. The judge's agreement with people is not measured on this collection (`capricious judge-check`, a paid batch, has not run).
+
+| system               | Success@5 | RR@10  | nDCG@10 |
+| -------------------- | --------- | ------ | ------- |
+| `any-word-windows`   | 0.9271    | 0.7418 | 0.6036  |
+| `title-weight-2`     | 0.9479    | 0.7691 | 0.6093  |
+| `phrase-boost`       | 0.9271    | 0.7360 | 0.6072  |
+| `touched-0.5`        | 0.9375    | 0.7260 | 0.6025  |
+| `mix-title-phrase`   | 0.9375    | 0.7688 | 0.6154  |
+| `mix-title-touched`  | 0.9375    | 0.7373 | 0.6043  |
+| `mix-phrase-touched` | 0.9375    | 0.7249 | 0.6071  |
+| `mix-all`            | 0.9271    | 0.7301 | 0.6054  |
+
+The screens' rule on the graded pools: fields passes (`title-weight-2`, Success@5 +0.0208 [-0.0208, 0.0625]), touched passes (`touched-0.5`, +0.0104 [-0.0208, 0.0521]), phrase fails (`phrase-boost`, +0.0000), recency fails (`recency-7d`, -0.1458), and the combined screen fails: the three best mixes gain +0.0104 each, and the lower end of each interval is -0.0313. `any-word-windows` already has a relevant item in its top 5 for 92.7% of the lookups, so the differences are one or two lookups. By RR@10, `title-weight-2` and `mix-title-phrase` gain +0.027, and `mix-phrase-touched` loses 0.017.
+
+A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias. Their gains shrink here, and do not grow. The confirmation's candidate is picked again on both views when the confirmation starts.
+
 ## Why duplicate queries are titles
 
 An item's description holds its close notes, written after it was filed, that name or describe the item it duplicates ("merged into #4515", "folded into", "subsumed by", "replaced by", "covered by"). The title is what a person filing the duplicate would search with, as BEIR's CQADupStack asks with a duplicate's title.
