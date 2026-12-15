@@ -69,7 +69,9 @@ console.table({
   duplicate: duplicates.length,
   'lookup (search)': flags.search?.length ?? 0,
   'lookup (similar)': flags.similar?.length ?? 0,
-  'lookup dropped': searches.dropped,
+  'lookup dropped': searches.dropped.size,
+  'lookup unshown': searches.unshown.size,
+  'lookup same line': searches.sameLine.size,
 });
 
 if (!(await repoExists({ repo: DATASET, accessToken: settings.HF_TOKEN })))

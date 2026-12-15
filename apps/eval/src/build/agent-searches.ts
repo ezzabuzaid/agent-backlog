@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 
 import {
   ClaudeCodeStore,
+  type ObservationResult,
   SessionReadError,
   type Trajectory,
 } from '@deepagents/trajectory';
@@ -22,7 +23,9 @@ export type SearchPair = Pair & { readonly flag: Flag };
 /**
  * The searches agents ran in the Claude Code transcripts of the last days:
  * `agent-backlog list --search|--similar <query>`, each paired with the item
- * the agent then picked.
+ * the agent then picked from its printed list. A pick of an item the search
+ * did not print tells nothing of the query: the agent found it some other
+ * way, as a click log counts only a click on a shown result.
  */
 export class AgentSearches {
   readonly #days: number;
@@ -32,18 +35,31 @@ export class AgentSearches {
   }
 
   /**
-   * One pair for each distinct search and picked item, by query id. A pair
-   * whose item the items do not hold, such as a removed one, is dropped.
+   * One pair for each distinct search and picked item, by query id, when one
+   * of its searches showed the item. A pair whose item the items do not hold,
+   * such as a removed one, is dropped. The query ids that give no pair stay
+   * known by why, so a split built before can tell them from the ones no
+   * transcript rebuilds any more: `dropped`, shown but of a lacking item;
+   * `unshown`, whose search's output lacked the item; `sameLine`, picked in
+   * the search's own command line and never shown. The three are disjoint.
    */
-  async pairs(
-    items: readonly Item[],
-  ): Promise<{ readonly pairs: SearchPair[]; readonly dropped: number }> {
+  async pairs(items: readonly Item[]): Promise<{
+    readonly pairs: SearchPair[];
+    readonly dropped: ReadonlySet<string>;
+    readonly unshown: ReadonlySet<string>;
+    readonly sameLine: ReadonlySet<string>;
+  }> {
     const ids = new Set(items.map(({ id }) => id));
     const distinct = new Map<string, SearchPair>();
-    for (const { query, flag, id } of await this.#lookups()) {
+    const unseen = { unshown: new Set<string>(), sameLine: new Set<string>() };
+    for (const { query, flag, id, seen } of await this.#lookups()) {
       // The query id stays the same from build to build, so a judgment of a
       // pair keeps its query.
       const queryId = `lookup-${hash('sha256', JSON.stringify([query, id])).slice(0, 12)}`;
+      if (seen !== 'shown') {
+        unseen[seen].add(queryId);
+        continue;
+      }
       // A search run with both flags counts as 'search'.
       if (distinct.get(queryId)?.flag === 'search') continue;
       distinct.set(queryId, { queryId, query, answer: id, flag });
@@ -53,7 +69,11 @@ export class AgentSearches {
       // The transcripts come in no fixed order. Sorted, the same searches
       // write the same bytes.
       pairs: kept.toSorted((a, b) => byteOrder(a.queryId, b.queryId)),
-      dropped: distinct.size - kept.length,
+      dropped: new Set(distinct.keys()).difference(
+        new Set(kept.map(({ queryId }) => queryId)),
+      ),
+      unshown: unseen.unshown.difference(distinct),
+      sameLine: unseen.sameLine.difference(distinct).difference(unseen.unshown),
     };
   }
 
@@ -67,8 +87,8 @@ export class AgentSearches {
         const { trajectory } = await store.adapter.read(session, {
           subagents: true,
         });
-        for (const commands of bashTranscripts(trajectory))
-          found.push(...lookups(commands));
+        for (const calls of bashTranscripts(trajectory))
+          found.push(...lookups(calls));
       } catch (error) {
         if (!(error instanceof SessionReadError)) throw error;
         unreadable += 1;
@@ -83,14 +103,30 @@ export class AgentSearches {
 /** A search of the backlog. */
 type Search = { readonly query: string; readonly flag: Flag };
 
-/** A search, and the item the agent then opened, changed or closed. */
-type Lookup = Search & { readonly id: number };
+/**
+ * A search, the item the agent then opened, changed or closed, and whether
+ * the agent saw the item in the search's printed list.
+ */
+type Lookup = Search & {
+  readonly id: number;
+  readonly seen: 'shown' | 'unshown' | 'sameLine';
+};
 
-/** What one `agent-backlog` call in a command line does, for the pairing. */
+/** A Bash command line and the text its call gave back. */
+type BashCall = { readonly command: string; readonly output: string };
+
+/**
+ * What one `agent-backlog` call in a command line does, for the pairing, with
+ * the Bash call of its command line: the calls of one line share its output.
+ */
 type BacklogCall =
-  | { readonly kind: 'search'; readonly search: Search }
+  | {
+      readonly kind: 'search';
+      readonly search: Search;
+      readonly line: BashCall;
+    }
   | { readonly kind: 'list' }
-  | { readonly kind: 'pick'; readonly id: number };
+  | { readonly kind: 'pick'; readonly id: number; readonly line: BashCall };
 
 // Every command that takes the id of the item it acts on; met takes a
 // condition id, so it is no pick.
@@ -109,57 +145,102 @@ const PICKS = new Set([
 const UNKNOWN = '\u0000';
 
 /**
- * The Bash command lines of each transcript, main and subagent, in order:
- * every call that has its result, as the housekeeping skill's
- * lib/session.mjs toolCalls walks them.
+ * The Bash calls of each transcript, main and subagent, in order: every call
+ * that has its result, as the housekeeping skill's lib/session.mjs toolCalls
+ * walks them.
  */
-function bashTranscripts(trajectory: Trajectory): string[][] {
+function bashTranscripts(trajectory: Trajectory): BashCall[][] {
   return [trajectory, ...(trajectory.subagent_trajectories ?? [])].map(
     ({ steps }) => steps.flatMap(answeredBashCommands),
   );
 }
 
 /** The Bash commands of an agent step whose call has its result. */
-function answeredBashCommands(step: Trajectory['steps'][number]): string[] {
+function answeredBashCommands(step: Trajectory['steps'][number]): BashCall[] {
   if (step.source !== 'agent') return [];
   return (step.tool_calls ?? []).flatMap((call) => {
     const { command } = call.arguments;
-    const answered = step.observation?.results.some(
-      (result) => result.source_call_id === call.tool_call_id,
+    const result = step.observation?.results.find(
+      ({ source_call_id }) => source_call_id === call.tool_call_id,
     );
     if (call.function_name !== 'Bash' || typeof command !== 'string') return [];
-    return answered ? [command] : [];
+    return result ? [{ command, output: text(result.content) }] : [];
   });
 }
 
+/** The text of a tool result: a string, or the text of its text parts. */
+function text(content: ObservationResult['content']): string {
+  if (typeof content === 'string') return content;
+  return (content ?? [])
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+    .join('\n');
+}
+
 /**
- * The lookups among the Bash command lines of one transcript, in order: a
- * search is paired with the first pick of an item id (`show`, `update`,
- * `done`, `reopen`, `remove`, `wait`, `ask` or `decide <id>`) that runs after
- * it and before the next `agent-backlog list`. A search no such call
- * follows gives none.
+ * The lookups among the Bash calls of one transcript, in order: a search is
+ * paired with the first pick of an item id (`show`, `update`, `done`,
+ * `reopen`, `remove`, `wait`, `ask` or `decide <id>`) that runs after it and
+ * before the next `agent-backlog list`, and the pair is shown when the
+ * search's output printed that id. A pick in the search's own command line
+ * was chosen before the agent saw the list, and its own output can print the
+ * id, so it is no shown pick. A search no such call follows gives none.
  */
-function lookups(commands: readonly string[]): Lookup[] {
+function lookups(calls: readonly BashCall[]): Lookup[] {
   const found: Lookup[] = [];
-  let open: Search | undefined;
-  for (const call of backlogCalls(commands)) {
-    if (call.kind === 'search') open = call.search;
+  let open: { readonly search: Search; readonly line: BashCall } | undefined;
+  for (const call of backlogCalls(calls)) {
+    if (call.kind === 'search') open = call;
     else if (call.kind === 'list') open = undefined;
     else if (open) {
-      found.push({ ...open, id: call.id });
+      const seen =
+        open.line === call.line
+          ? 'sameLine'
+          : shows(open.line.output, call.id)
+            ? 'shown'
+            : 'unshown';
+      found.push({ ...open.search, id: call.id, seen });
       open = undefined;
     }
   }
   return found;
 }
 
+/**
+ * Whether a list's output printed the item where a list prints a result, in
+ * one of the forms an agent saw it in. Matched anywhere, an id that a title,
+ * a commit message or another command of the call names would count too.
+ * - `#<id>` at a line start after `│`, spaces or tabs: the CLI's text output
+ *   prints `│  #8394  title`, and an add or show card starts with `◇`;
+ * - `"id":` and `<id>` with any whitespace between, anywhere: `--json` as the
+ *   CLI indents it and as `jq -c` compacts it; an escaped `\"id\":` inside a
+ *   JSON string does not match;
+ * - `id=<id>` or `id: <id>` at a line start after spaces or tabs: the agent's
+ *   own reformat of the JSON, and not prose such as `condition id: 77`;
+ * - the id alone at a line start after spaces or tabs, then a space, tab,
+ *   `,`, `:` or the line's end: jq's `.[].id`, `[.[].id]`, `@csv` or
+ *   `"\(.id) \(.title)"`; a `-` after it does not match, so a line that starts
+ *   with a date such as 2026-12-14 does not show #2026.
+ * Each needs no digit after the id, so #83 is not #8394. A `cat -n` or
+ * `wc -l` line in the same Bash call can still read as a line-start id.
+ * Claude Code keeps only a preview of a long output in the transcript, and
+ * the agent saw only that preview, so an id past it is not shown.
+ */
+function shows(output: string, id: number): boolean {
+  return [
+    new RegExp(`^[│ \\t]*#${id}(?!\\d)`, 'm'),
+    new RegExp(`"id":\\s*${id}(?!\\d)`),
+    new RegExp(`^[ \\t]*id(?:=|: )${id}(?!\\d)`, 'm'),
+    new RegExp(`^[ \\t]*${id}(?=[ \\t,:]|$)`, 'm'),
+  ].some((form) => form.test(output));
+}
+
 /** Every backlog call of the command lines, in the order they ran. */
-function backlogCalls(commands: readonly string[]): BacklogCall[] {
-  return commands
-    .filter((line) => line.includes('agent-backlog'))
+function backlogCalls(calls: readonly BashCall[]): BacklogCall[] {
+  return calls
+    .filter(({ command }) => command.includes('agent-backlog'))
     .flatMap((line) =>
-      parsed(line).flatMap((words) => {
-        const call = backlogCall(words);
+      parsed(line.command).flatMap((words) => {
+        const call = backlogCall(words, line);
         return call ? [call] : [];
       }),
     );
@@ -195,8 +276,14 @@ function simpleCommands(line: string): string[][] {
   return commands.filter((words) => words.length > 0);
 }
 
-/** The backlog call of one simple command, if it runs agent-backlog. */
-function backlogCall(words: readonly string[]): BacklogCall | undefined {
+/**
+ * The backlog call of one simple command, if it runs agent-backlog, in the
+ * Bash call of its command line.
+ */
+function backlogCall(
+  words: readonly string[],
+  line: BashCall,
+): BacklogCall | undefined {
   const at = words.findIndex((word) => basename(word) === 'agent-backlog');
   if (at === -1) return undefined;
   const [command, target] = words.slice(at + 1);
@@ -205,7 +292,7 @@ function backlogCall(words: readonly string[]): BacklogCall | undefined {
     for (const flag of ['search', 'similar'] as const) {
       const query = flagValue(args, `--${flag}`)?.trim();
       if (query && !query.includes(UNKNOWN))
-        return { kind: 'search', search: { query, flag } };
+        return { kind: 'search', search: { query, flag }, line };
     }
     // A search whose query holds a variable is a list call of unknown text.
     return { kind: 'list' };
@@ -213,7 +300,7 @@ function backlogCall(words: readonly string[]): BacklogCall | undefined {
   if (command !== undefined && PICKS.has(command)) {
     const id = target?.replace(/^#/, '');
     if (id !== undefined && /^\d+$/.test(id))
-      return { kind: 'pick', id: Number(id) };
+      return { kind: 'pick', id: Number(id), line };
   }
   return undefined;
 }

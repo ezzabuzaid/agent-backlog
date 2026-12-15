@@ -73,7 +73,9 @@ console.table(
     ]),
   ),
 );
-console.log(`${searches.dropped} lookups name an item the backlog lacks.`);
+console.log(
+  `${searches.dropped.size} lookups name an item the backlog lacks; ${searches.unshown.size} picked an item their search did not show, ${searches.sameLine.size} picked it in the search's own command line.`,
+);
 
 // The card of the snapshot, with a split of each subset's queries config for
 // each split: a config of several splits is read by the split's name, so dev
