@@ -389,7 +389,7 @@ const NEVER_CONNECTED = new Set([
 function neverConnected(error: TypeError): boolean {
   const { cause } = error;
   return (
-    cause instanceof Error &&
+    Error.isError(cause) &&
     'code' in cause &&
     typeof cause.code === 'string' &&
     NEVER_CONNECTED.has(cause.code)
