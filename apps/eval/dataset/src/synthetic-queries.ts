@@ -15,8 +15,8 @@ import { z } from 'zod';
 
 /**
  * The two jobs a synthetic query stands in for: the text an agent gives
- * `list --similar` to find an item, and the title an agent files for the same
- * work again, not knowing the item exists.
+ * `items list --similar` to find an item, and the title an agent files for
+ * the same work again, not knowing the item exists.
  */
 export type Job = 'similar' | 'duplicate';
 

@@ -24,8 +24,8 @@ import { fusedOrder } from '../search/fused-order.ts';
 const QUERY_INSTRUCTION =
   'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
 
-// The merge candidate: the items of `list --search`, ranked by
-// `list --similar`.
+// The merge candidate: the items of `items list --query`, ranked by
+// `items list --similar`.
 export default async function merged(
   collection: Topics,
   scope: AsyncDisposableStack,

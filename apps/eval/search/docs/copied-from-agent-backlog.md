@@ -31,7 +31,7 @@ The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capr
 
 - `searchIndex` takes the path of the index file, not the folder of `search.sqlite`.
 - The Vectorizer loads the columns `title` and `text`, not `title`, `description` and `source`: the collection's text holds the description and the source, so a passage's text is the same lines.
-- It declares no `metadata` (repository, kind, work type, status), and the systems filter nothing, as `list --all-repos` does with no other filter.
+- It declares no `metadata` (repository, kind, work type, status), and the systems filter nothing, as `items list --all` does with no other filter.
 - The name, the key, `chunking: 'none'`, the `Intl.Segmenter` cut to `EMBEDDED_CHARACTERS` (3,500) graphemes, the dimensions and the clock are the same. `EMBEDDED_CHARACTERS` is imported from `@agent-backlog/search`, not copied.
 - `searchIndex` takes the `chunking` of elt's Vectorizer, the eval's own addition: windows are counted by Qwen3-Embedding's own tokenizer (`@huggingface/tokenizers`, its `tokenizer.json` at a pinned commit through `HfFileSystem`), and only a whole item is cut to `EMBEDDED_CHARACTERS`.
 - `searchIndex` takes a `tokenize` option that the CLI's config does not have, the eval's own addition: with it, the Vectorizer's keyword index gets `keywords: { tokenize }`, FTS5's tokenize argument; with none, it gets no `keywords` and keeps SQLite's `unicode61`, as the CLI's index does.
