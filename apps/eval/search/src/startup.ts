@@ -8,8 +8,7 @@ const env = z.object({
   // The key of the systems that rerank on OpenRouter (similar-reranked and
   // similar-reranked-backlog); the other systems run without it.
   OPENROUTER_API_KEY: z.string().min(1).optional(),
-  // A read token of the private dataset that every collection reads, and a
-  // write token for build/build-collections.ts.
+  // A read token of the private dataset that every collection reads.
   HF_TOKEN: z.string().min(1),
 });
 

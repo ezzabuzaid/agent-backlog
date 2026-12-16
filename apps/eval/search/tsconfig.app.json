@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": ".",
     "outDir": "out-tsc/app",
@@ -11,7 +11,7 @@
   "exclude": ["src/**/*.test.ts"],
   "references": [
     {
-      "path": "../../packages/search/tsconfig.lib.json"
+      "path": "../../../packages/search/tsconfig.lib.json"
     }
   ]
 }

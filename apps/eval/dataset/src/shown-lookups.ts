@@ -1,18 +1,20 @@
+import { settings } from './startup.ts';
+
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { uploadFiles } from '@huggingface/hub';
+import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
 import { TemporaryFiles } from '@zukhruf/fs';
+import { HfFileSystem } from '@zukhruf/fs/hugging-face';
+import { z } from 'zod';
 
-import { dataset } from '../collections/agent-backlog.ts';
-import { settings } from '../startup.ts';
 import { AgentSearches } from './agent-searches.ts';
 import { Backlog } from './backlog.ts';
 
-// node --env-file=.env apps/eval/src/build/shown-lookups.ts [upload]
+// node --env-file=.env apps/eval/dataset/src/shown-lookups.ts [upload]
 // With no step it writes the filtered qrels to a fresh folder in the system's
 // temporary folder and prints the counts; upload also uploads them.
 
@@ -20,6 +22,23 @@ const { positionals } = parseArgs({ allowPositionals: true });
 const step = positionals[0] ?? 'write';
 if (step !== 'write' && step !== 'upload')
   throw new Error(`The step is write or upload, not "${step}".`);
+
+// The field of a qrels row that this script reads.
+const QrelsRow = z.object({ 'query-id': z.string() });
+
+const DATASET = {
+  type: 'dataset',
+  name: 'ezzabuzaid/agent-backlog-search',
+} as const;
+
+// The revision whose lookup qrels this script filters. The search root,
+// apps/eval/search/src/collections/agent-backlog.ts, pins its own revision.
+const LOOKUP_QRELS = new HfFileSystem({
+  repo: DATASET,
+  revision: 'fa8776b566c35e8dd624d96b5cab0aa60e77d358',
+  cacheDir: getHFHubCachePath(),
+  accessToken: settings.HF_TOKEN,
+});
 
 // Each split is filtered in place, not built again: the dev/test boundary is a
 // position in a sorted list, so a new build would move test queries to dev.
@@ -56,9 +75,7 @@ for (const path of FILES) {
   const trailing = lines.at(-1) === '';
   const rows = trailing ? lines.slice(0, -1) : lines;
   const grouped = Object.groupBy(rows, (line) => {
-    const { 'query-id': queryId } = JSON.parse(line) as {
-      readonly 'query-id': string;
-    };
+    const { 'query-id': queryId } = QrelsRow.parse(JSON.parse(line));
     return why(queryId);
   });
   const kept = grouped.kept ?? [];
@@ -84,7 +101,7 @@ console.log(`Wrote ${repo}.`);
 if (step === 'write') process.exit(0);
 
 const upload = await uploadFiles({
-  repo: { type: 'dataset', name: 'ezzabuzaid/agent-backlog-search' },
+  repo: DATASET,
   accessToken: settings.HF_TOKEN,
   files: FILES.map((path) => ({
     path,
@@ -94,10 +111,10 @@ const upload = await uploadFiles({
 });
 if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
 console.log(
-  `Uploaded ${repo} at ${upload.commit.oid}. Pin that commit as the revision of src/collections/agent-backlog.ts.`,
+  `Uploaded ${repo} at ${upload.commit.oid}. Pin that commit as the revision of apps/eval/search/src/collections/agent-backlog.ts.`,
 );
 
 async function readText(name: string): Promise<string> {
-  await using file = await dataset.open(name);
+  await using file = await LOOKUP_QRELS.open(name);
   return await file.readFile('utf8');
 }

@@ -1,3 +1,5 @@
+import { settings } from './startup.ts';
+
 import { hash } from 'node:crypto';
 import { glob, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -8,7 +10,6 @@ import { createRepo, repoExists, uploadFiles } from '@huggingface/hub';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { settings } from '../startup.ts';
 import { AgentSearches } from './agent-searches.ts';
 import { Backlog, type Pair } from './backlog.ts';
 import { DuplicateNotes } from './duplicate-notes.ts';
@@ -83,7 +84,7 @@ if (!(await repoExists({ repo: DATASET, accessToken: settings.HF_TOKEN })))
   await createRepo({
     repo: DATASET,
     accessToken: settings.HF_TOKEN,
-    private: true,
+    visibility: 'private',
   });
 const files = await Array.fromAsync(
   glob('**/*', { cwd: repo, withFileTypes: true }),
@@ -105,7 +106,7 @@ const upload = await uploadFiles({
 if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
 console.log(`Uploaded ${repo} to ${DATASET.name} at ${upload.commit.oid}.`);
 console.log(
-  'Pin that commit as the revision of src/collections/agent-backlog.ts.',
+  'Pin that commit as the revision of apps/eval/search/src/collections/agent-backlog.ts.',
 );
 
 // The pairs sorted by the sha256 of each query id, the first half (rounded

@@ -77,10 +77,13 @@ export class Backlog {
           },
         ]),
     );
-    const { first } = database
+    const first = database
       .prepare('SELECT min(at_ms) AS first FROM item_events')
-      .get() as { readonly first: number | null };
-    return { items, firstEvent: first };
+      .get()?.['first'];
+    return {
+      items,
+      firstEvent: first === null || first === undefined ? null : Number(first),
+    };
   }
 }
 

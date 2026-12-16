@@ -33,7 +33,7 @@ type Uncaptured = 'list --similar';
 /**
  * The commands of a Bash line that run agent-backlog, behind any wrapper such
  * as npx, as the shell runs them; the ones before a script the shell cannot
- * parse when one is met. Copied from apps/eval/src/build/agent-searches.ts
+ * parse when one is met. Copied from apps/eval/dataset/src/agent-searches.ts
  * (docs/copied-code.md C12); mirror a fix of either copy in the other.
  */
 function backlogCommands(line: string): ProgramCommand[] {

@@ -1,3 +1,5 @@
+import { settings } from './startup.ts';
+
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -7,12 +9,12 @@ import { parseArgs } from 'node:util';
 import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
+import { z } from 'zod';
 
-import { settings } from '../startup.ts';
 import { AgentSearches, type SearchContext } from './agent-searches.ts';
 import { Backlog } from './backlog.ts';
 
-// node --env-file=.env apps/eval/src/build/lookup-context.ts [upload]
+// node --env-file=.env apps/eval/dataset/src/lookup-context.ts [upload]
 // With no step it writes the lookup queries with the context of their search
 // and each corpus item's history to a fresh folder in the system's temporary
 // folder and prints the counts; upload also uploads them (#8281 screen 2).
@@ -22,13 +24,18 @@ const step = positionals[0] ?? 'write';
 if (step !== 'write' && step !== 'upload')
   throw new Error(`The step is write or upload, not "${step}".`);
 
+// The fields of a corpus, queries or qrels row that this script reads.
+const IdRow = z.object({ _id: z.string() });
+const QrelsRow = z.object({ 'query-id': z.string() });
+
 const DATASET = {
   type: 'dataset',
   name: 'ezzabuzaid/agent-backlog-search',
 } as const;
 
-// The revision that src/collections/agent-backlog.ts pins: its lookup qrels
-// hold only the pairs whose search showed the item.
+// The revision whose lookup qrels hold only the pairs whose search showed the
+// item. The search root, apps/eval/search/src/collections/agent-backlog.ts,
+// pins its own revision.
 const PINNED = new HfFileSystem({
   repo: DATASET,
   revision: '2af7205b0a44aa9f0f623ea859b647e454e1df11',
@@ -50,7 +57,7 @@ const backlog = new Backlog(BACKLOG);
 const { items: histories, firstEvent } = backlog.itemHistory();
 if (firstEvent === null) throw new Error('The backlog has no item event.');
 const corpus = (await readRows('corpus.jsonl')).map((row) => {
-  const { _id: id } = JSON.parse(row) as { readonly _id: string };
+  const { _id: id } = IdRow.parse(JSON.parse(row));
   const item = histories.get(Number(id));
   if (item === undefined)
     throw new Error(`The corpus item ${id} is not in the backlog.`);
@@ -60,9 +67,7 @@ const corpus = (await readRows('corpus.jsonl')).map((row) => {
 const judged = new Set(
   (await Promise.all(QRELS.map(readRows))).flatMap((rows) =>
     rows.map((row) => {
-      const { 'query-id': queryId } = JSON.parse(row) as {
-        readonly 'query-id': string;
-      };
+      const { 'query-id': queryId } = QrelsRow.parse(JSON.parse(row));
       return queryId;
     }),
   ),
@@ -75,7 +80,7 @@ const contexts = new Map<string, SearchContext>(
 );
 
 // Each corpus item's history, in the corpus order, so a system can take its
-// signals as of a query's time T (src/search/item-history.ts).
+// signals as of a query's time T (apps/eval/search/src/search/item-history.ts).
 const history = corpus.map(({ id, createdAtMs, events }) => ({
   _id: id,
   created_at_ms: createdAtMs,
@@ -102,7 +107,7 @@ for (const path of QUERIES) {
   // lookup's QueryFormat, and an unjudged row is a pick the shown filter
   // dropped, whose search no context is written for.
   const rows = (trailing ? lines.slice(0, -1) : lines).flatMap((row) => {
-    const { _id: queryId } = JSON.parse(row) as { readonly _id: string };
+    const { _id: queryId } = IdRow.parse(JSON.parse(row));
     if (!judged.has(queryId)) return [];
     const context = contexts.get(queryId);
     if (context === undefined) {
@@ -151,7 +156,7 @@ const upload = await uploadFiles({
 });
 if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
 console.log(
-  `Uploaded ${repo} at ${upload.commit.oid}. Pin that commit as the revision of src/collections/agent-backlog.ts.`,
+  `Uploaded ${repo} at ${upload.commit.oid}. Pin that commit as the revision of apps/eval/search/src/collections/agent-backlog.ts.`,
 );
 
 async function readText(name: string): Promise<string> {

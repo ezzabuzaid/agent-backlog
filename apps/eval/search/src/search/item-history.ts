@@ -19,9 +19,9 @@ const row = z.object({
 export type ItemHistoryRow = z.infer<typeof row>;
 
 /**
- * Each corpus item's history, as src/build/lookup-context.ts writes it to
- * `item-history.jsonl`, asked as of a time T in epoch milliseconds. An event
- * at or after T is after T, and no answer reads it.
+ * Each corpus item's history, as apps/eval/dataset/src/lookup-context.ts
+ * writes it to `item-history.jsonl`, asked as of a time T in epoch
+ * milliseconds. An event at or after T is after T, and no answer reads it.
  */
 export class ItemHistory {
   readonly #items: ReadonlyMap<string, ItemHistoryRow>;

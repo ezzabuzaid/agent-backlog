@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto';
+import { settings } from './startup.ts';
+
+import { hash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
@@ -9,8 +11,7 @@ import {
 import { SqliteModelCacheStore } from '@zukhruf/model-middleware/sqlite';
 import { open } from '@zukhruf/sqlite-open';
 import { generateText, wrapLanguageModel } from 'ai';
-
-import { settings } from '../startup.ts';
+import { z } from 'zod';
 
 /**
  * The two jobs a synthetic query stands in for: the text an agent gives
@@ -29,11 +30,12 @@ export type Item = {
 /** A real query of a job and the item that answers it. */
 export type Example = { readonly query: string; readonly item: Item };
 
-// The cache of every model answer that src/indexing/collection-index.ts keeps
-// its vectors and reranker scores in, so a re-run of a generation pays
-// nothing. Its path is written twice (strike 2): mirror a move in both files.
+// The cache of every generation, so a re-run pays nothing: this project's own
+// file, begun on 2026-12-16 (#8778) as a copy of the search root's cache
+// (apps/eval/search/src/indexing/collection-index.ts). Its table and store are
+// written twice (strike 2): mirror a change in both files.
 const CACHE = fileURLToPath(
-  new URL('../../output/cache/model-cache.sqlite', import.meta.url),
+  new URL('../output/cache/model-cache.sqlite', import.meta.url),
 );
 const CACHE_TABLE = 'model_cache';
 
@@ -81,10 +83,7 @@ export function seeded<T>(
   id: (value: T) => string,
   seed: string,
 ): T[] {
-  const key = (value: T) =>
-    createHash('sha256')
-      .update(`${seed}:${id(value)}`)
-      .digest('hex');
+  const key = (value: T) => hash('sha256', `${seed}:${id(value)}`, 'hex');
   return values
     .map((value) => ({ value, key: key(value) }))
     .toSorted((a, b) => {
@@ -204,6 +203,12 @@ export type Synthesized = {
   readonly outputTokens: number | undefined;
 };
 
+// The fields of OpenRouter's provider metadata that a generation reads.
+const OpenRouterMetadata = z.object({
+  provider: z.string().optional(),
+  usage: z.object({ cost: z.number().optional() }).optional(),
+});
+
 /** The query that the model writes for the target, on its first line. */
 export async function synthesize(
   model: ReturnType<typeof zdrModel>,
@@ -222,19 +227,16 @@ export async function synthesize(
       .split('\n')
       .map((text) => text.trim())
       .find((text) => text.length > 0) ?? '';
-  const metadata = result.providerMetadata?.['openrouter'] as
-    | {
-        readonly provider?: string;
-        readonly usage?: { readonly cost?: number };
-      }
-    | undefined;
+  const metadata = OpenRouterMetadata.optional().parse(
+    result.finalStep.providerMetadata?.['openrouter'],
+  );
   return {
     query: line
       .replace(new RegExp(`^${JOBS[job].label}:\\s*`, 'i'), '')
       .replace(/^["'`]+|["'`]+$/g, '')
       .trim(),
     finishReason: result.finishReason,
-    responseId: result.response.id,
+    responseId: result.finalStep.response.id,
     endpoint: metadata?.provider,
     cost: metadata?.usage?.cost,
     inputTokens: result.usage.inputTokens,

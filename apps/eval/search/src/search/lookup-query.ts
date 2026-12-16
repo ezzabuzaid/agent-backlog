@@ -22,7 +22,8 @@ const row = z.object({
 
 /**
  * A row of the lookups' `queries.jsonl`: its `text` and the context that
- * src/build/lookup-context.ts adds to it. A row with no context is refused.
+ * apps/eval/dataset/src/lookup-context.ts adds to it. A row with no context is
+ * refused.
  */
 export const lookupQuery: QueryFormat<LookupQuery> = {
   features: new Map([

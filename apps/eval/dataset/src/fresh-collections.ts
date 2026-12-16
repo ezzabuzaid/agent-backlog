@@ -1,3 +1,5 @@
+import { settings } from './startup.ts';
+
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +10,6 @@ import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
-import { settings } from '../startup.ts';
 import { AgentSearches } from './agent-searches.ts';
 import { Backlog, type Pair } from './backlog.ts';
 import { DuplicateNotes } from './duplicate-notes.ts';
@@ -86,15 +87,15 @@ console.log(
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-fresh-',
 );
-let card = await readText('README.md');
-card = withSplits(card, 'queries.jsonl', ['dev', 'test'], {
-  path: FRESH_QUERIES.lookups,
-  configs: 2,
-});
-card = withSplits(card, 'duplicate/queries.jsonl', ['test'], {
-  path: FRESH_QUERIES.duplicate,
-  configs: 1,
-});
+const card = withSplits(
+  withSplits(await readText('README.md'), 'queries.jsonl', ['dev', 'test'], {
+    path: FRESH_QUERIES.lookups,
+    configs: 2,
+  }),
+  'duplicate/queries.jsonl',
+  ['test'],
+  { path: FRESH_QUERIES.duplicate, configs: 1 },
+);
 await writeFile(join(repo, 'README.md'), card);
 
 for (const subset of ['search', 'similar'] as const)

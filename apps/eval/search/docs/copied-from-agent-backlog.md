@@ -6,7 +6,7 @@ The reason is the Rule of Three. The CLI's `packages/search` is the first place;
 
 The live index differs from this copy for about 790 long items, whose vectors are still of their whole text (#7855); this copy embeds today's cut, as the CLI's code asks.
 
-The code moved here from retrieval-eval's `apps/agent-backlog` (#8172), where it was a copy of this repo at `1403a16`. Paths on the left are in this repo; `apps/eval/src/…` on the left is the promptfoo eval that this app replaced, in git history before #8172. Paths on the right are in `apps/eval/src`.
+The code moved here from retrieval-eval's `apps/agent-backlog` (#8172), where it was a copy of this repo at `1403a16`. Paths on the left are in this repo; `apps/eval/src/…` on the left is the promptfoo eval that this app replaced, in git history before #8172. Paths on the right are in `apps/eval/search/src`, except the test builder's, which are in `apps/eval/dataset/src` (#8778).
 
 ## Copied with changes
 
@@ -57,6 +57,6 @@ Why: the evaluation sets how deep a run reads, except where the depth changes wh
 
 ## Moved, not copied: the test builder
 
-`apps/eval/src/build-tests.ts` and `apps/eval/src/lookups.ts` → `build/build-collections.ts`, `build/backlog.ts`, `build/duplicate-notes.ts` and `build/agent-searches.ts`.
+`apps/eval/src/build-tests.ts` and `apps/eval/src/lookups.ts` → `build-collections.ts`, `backlog.ts`, `duplicate-notes.ts` and `agent-searches.ts`.
 
 Ezz chose to move the builder (2026-12-10), without its listing job (#7837). The promptfoo eval is deleted (#8172), so the move is done and the builder has one home. `TestCollection` of `@zukhruf/evals` writes the files, and `build-collections.ts` uploads them to the private dataset.

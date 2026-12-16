@@ -1,3 +1,5 @@
+import { settings } from './startup.ts';
+
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +12,8 @@ import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { open } from '@zukhruf/sqlite-open';
+import { z } from 'zod';
 
-import { settings } from '../startup.ts';
 import {
   type Example,
   type Item,
@@ -27,7 +29,7 @@ import {
   zdrModel,
 } from './synthetic-queries.ts';
 
-// node --env-file=.env apps/eval/src/build/synthetic-collections.ts
+// node --env-file=.env apps/eval/dataset/src/synthetic-collections.ts
 //   [estimate | write | upload]
 // estimate prints the bound of the cost and sends nothing; write also
 // generates the queries and writes the subsets to a fresh folder in the
@@ -157,19 +159,17 @@ const jobs = JOBS.map((job) => {
 
 // The costliest ZDR endpoint of the model, so the estimate is a bound
 // whichever of them OpenRouter routes to.
-const endpoints = (
-  (await (
-    await fetch('https://openrouter.ai/api/v1/endpoints/zdr')
-  ).json()) as {
-    readonly data: readonly {
-      readonly model_id: string;
-      readonly provider_name: string;
-      readonly pricing: {
-        readonly prompt: string;
-        readonly completion: string;
-      };
-    }[];
-  }
+const ZdrEndpoints = z.object({
+  data: z.array(
+    z.object({
+      model_id: z.string(),
+      provider_name: z.string(),
+      pricing: z.object({ prompt: z.string(), completion: z.string() }),
+    }),
+  ),
+});
+const endpoints = ZdrEndpoints.parse(
+  await (await fetch('https://openrouter.ai/api/v1/endpoints/zdr')).json(),
 ).data.filter(({ model_id }) => model_id === MODEL);
 if (endpoints.length === 0)
   throw new Error(`${MODEL} has no endpoint on OpenRouter's ZDR list.`);
@@ -188,8 +188,7 @@ const promptTokens = (job: Job, examples: readonly Example[], target: Item) => {
   const { system, prompt: text } = prompt(job, examples, target);
   return Math.ceil(((system.length + text.length) / 3) * 1.25);
 };
-let estimate = 0;
-for (const { job, examples, strata, limit } of jobs) {
+const estimate = jobs.reduce((total, { job, examples, strata, limit }) => {
   const targets = strata.flatMap(({ order, quota }) =>
     order.slice(0, Math.ceil((MAX_CALLS * quota) / KEPT)),
   );
@@ -200,11 +199,11 @@ for (const { job, examples, strata, limit } of jobs) {
   const cost =
     input * price.prompt +
     targets.length * MAX_OUTPUT_TOKENS * price.completion;
-  estimate += cost;
   console.log(
     `${job}: at most ${targets.length} calls, ${Math.round(input / targets.length)} prompt tokens a call, $${cost.toFixed(4)}; overlap limit ${limit.toFixed(3)}`,
   );
-}
+  return total + cost;
+}, 0);
 console.log(
   `${MODEL} on ${endpoints.length} ZDR endpoints, at most $${(price.prompt * 1e6).toFixed(3)} in and $${(price.completion * 1e6).toFixed(3)} out per million tokens: at most $${estimate.toFixed(4)} of the $${BUDGET} budget.`,
 );
@@ -224,7 +223,6 @@ const model = zdrModel(MODEL, store, {
   },
 });
 const semaphore = new SemaphoreSlim(8);
-let spent = 0;
 const served = new Map<string, number>();
 
 // Not disposed: the folder outlives the script, so its files can be read at the
@@ -245,79 +243,87 @@ await writeFile(
   ),
 );
 
-for (const { job, examples, strata, limit } of jobs) {
-  const queries = new Map<string, string>();
-  let calls = 0;
-  for (const { order, quota } of strata) {
-    let kept = 0;
-    let next = 0;
-    // Each wave asks for what is still missing, so no target past the one
-    // that fills the quota is sent.
-    while (kept < quota) {
-      const wave = order.slice(next, next + quota - kept);
-      if (wave.length === 0)
-        throw new Error(
-          `${job}: the seeded order ran out before ${quota} were kept.`,
-        );
-      if (calls + wave.length > MAX_CALLS)
-        throw new Error(
-          `${job}: ${MAX_CALLS} calls kept fewer than ${KEPT} queries.`,
-        );
-      if (spent > BUDGET) throw new Error(`$${spent} spent; the run stops.`);
-      next += wave.length;
-      calls += wave.length;
-      const results = await Promise.all(
-        wave.map(async (target) => {
-          using _ = await semaphore.acquire({ signal: undefined });
-          return {
-            target,
-            ...(await synthesize(model, job, examples, target, {
-              maxOutputTokens: MAX_OUTPUT_TOKENS,
-            })),
-          };
-        }),
-      );
-      for (const { target, query, endpoint, cost, responseId } of results) {
-        if (endpoint === undefined || !zdrEndpoints.has(endpoint))
-          throw new Error(
-            `${endpoint} served ${MODEL}, and it is not on the ZDR list.`,
-          );
-        served.set(endpoint, (served.get(endpoint) ?? 0) + 1);
-        if (responseId === undefined || !hits.has(responseId))
-          spent += cost ?? 0;
-        if (tokens(query).length === 0 || overlap(query, target) > limit)
-          continue;
-        queries.set(`synthetic-${job}-${target.id}`, query);
-        kept++;
-      }
-    }
-  }
-  console.log(`${job}: ${calls} calls, ${queries.size} queries kept.`);
-  // A synthetic query is no document of the corpus, and its id is no item's,
-  // so the scorer keeps every ranked item, its answer too.
-  await new HfDatasetLayout({
-    subset: `${job}-synthetic`,
-    split: 'test',
-  }).write(
-    new TestCollection({
-      ignoreIdenticalIds: false,
-      corpus,
-      queries,
-      qrels: new Qrels(
-        new Map(
-          [...queries.keys()].map((id) => [
-            id,
-            new Map([[id.slice(`synthetic-${job}-`.length), 1]]),
-          ]),
-        ),
-      ),
-    }),
-    repo,
-  );
-}
+const spent = await writeSubsets();
 console.log(
   `Spent $${spent.toFixed(4)}; ${hits.size} answers came from the cache. Served by ${[...served].map(([endpoint, count]) => `${endpoint} ${count}`).join(', ')}, all on the ZDR list.`,
 );
+
+// Each job's synthetic subset, written to the folder; it returns what the
+// calls that the cache did not answer cost.
+async function writeSubsets(): Promise<number> {
+  let spent = 0;
+  for (const { job, examples, strata, limit } of jobs) {
+    const queries = new Map<string, string>();
+    let calls = 0;
+    for (const { order, quota } of strata) {
+      let kept = 0;
+      let next = 0;
+      // Each wave asks for what is still missing, so no target past the one
+      // that fills the quota is sent.
+      while (kept < quota) {
+        const wave = order.slice(next, next + quota - kept);
+        if (wave.length === 0)
+          throw new Error(
+            `${job}: the seeded order ran out before ${quota} were kept.`,
+          );
+        if (calls + wave.length > MAX_CALLS)
+          throw new Error(
+            `${job}: ${MAX_CALLS} calls kept fewer than ${KEPT} queries.`,
+          );
+        if (spent > BUDGET) throw new Error(`$${spent} spent; the run stops.`);
+        next += wave.length;
+        calls += wave.length;
+        const results = await Promise.all(
+          wave.map(async (target) => {
+            using _ = await semaphore.acquire({ signal: undefined });
+            return {
+              target,
+              ...(await synthesize(model, job, examples, target, {
+                maxOutputTokens: MAX_OUTPUT_TOKENS,
+              })),
+            };
+          }),
+        );
+        for (const { target, query, endpoint, cost, responseId } of results) {
+          if (endpoint === undefined || !zdrEndpoints.has(endpoint))
+            throw new Error(
+              `${endpoint} served ${MODEL}, and it is not on the ZDR list.`,
+            );
+          served.set(endpoint, (served.get(endpoint) ?? 0) + 1);
+          if (responseId === undefined || !hits.has(responseId))
+            spent += cost ?? 0;
+          if (tokens(query).length === 0 || overlap(query, target) > limit)
+            continue;
+          queries.set(`synthetic-${job}-${target.id}`, query);
+          kept++;
+        }
+      }
+    }
+    console.log(`${job}: ${calls} calls, ${queries.size} queries kept.`);
+    // A synthetic query is no document of the corpus, and its id is no item's,
+    // so the scorer keeps every ranked item, its answer too.
+    await new HfDatasetLayout({
+      subset: `${job}-synthetic`,
+      split: 'test',
+    }).write(
+      new TestCollection({
+        ignoreIdenticalIds: false,
+        corpus,
+        queries,
+        qrels: new Qrels(
+          new Map(
+            [...queries.keys()].map((id) => [
+              id,
+              new Map([[id.slice(`synthetic-${job}-`.length), 1]]),
+            ]),
+          ),
+        ),
+      }),
+      repo,
+    );
+  }
+  return spent;
+}
 
 if (!(await readFile(join(repo, 'corpus.jsonl'))).equals(corpusBytes))
   throw new Error(`${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.`);
