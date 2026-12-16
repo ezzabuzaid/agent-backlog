@@ -11,11 +11,9 @@ import evaluation from '../evaluations/lookup-similar.ts';
 // measures by the names they give themselves (zukhruf #8366).
 // test was compared by the 2026-12-12 lookup-*-test-confirm comparisons
 // (a8088d8) and fresh by #8214's confirm-8214-* (README, Decisions).
-// This one confirmation also holds #8567's choice of BM25's k1 and b for
-// any-word, the words half of similar, so each held-out split is spent once
-// (Ezz, 2026-12-16): on dev the any-word-k1-*-b-* system of the best nDCG@10
-// is picked, and any-word's own 1.2/0.75 is kept unless that system beats
-// it. The change is the one system that carries every pick.
+// #8567 measured BM25's k1 and b on dev (2026-12-16) and kept 1.2 and 0.75,
+// so this confirmation holds no k1/b pick and no held-out split was spent on
+// it.
 export default {
   evaluation,
   selection: 'dev',
