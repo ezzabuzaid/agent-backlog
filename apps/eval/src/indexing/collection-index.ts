@@ -171,7 +171,12 @@ export async function indexCollection(
     admission: new SemaphoreSlim(1),
   }).run();
 
-  const database = open(destination.path, { readOnly: true });
+  // SqliteKeywordIndex loads @zukhruf/retrieval's native scoring into this
+  // connection, so it must allow extensions.
+  const database = open(destination.path, {
+    readOnly: true,
+    allowExtension: true,
+  });
   scope.defer(() => database.close());
   // A row that the model failed leaves the run resolved, and its passage
   // out of every search by meaning (the vectorizer's README, docs_status).

@@ -210,7 +210,7 @@ export class BacklogSearch {
     // With no item there is nothing to find, and no index to read yet.
     if (version === 0) return [];
     await this.#keywordPass(version);
-    using database = open(this.#path, { readOnly: true });
+    using database = this.#reader();
     const { everyWord } = searchRetrievers({
       database,
       contract: this.#contract,
@@ -242,7 +242,7 @@ export class BacklogSearch {
     limit: number,
   ): Promise<SimilarItems> {
     await this.#fullPass();
-    using database = open(this.#path, { readOnly: true });
+    using database = this.#reader();
     const { anyWord, meaningAndWords } = searchRetrievers({
       database,
       contract: this.#contract,
@@ -338,6 +338,12 @@ export class BacklogSearch {
       }
       throw error;
     }
+  }
+
+  // The reader that the retrievers search: SqliteKeywordIndex loads
+  // @zukhruf/retrieval's native scoring into it, so it must allow extensions.
+  #reader(): DatabaseSync {
+    return open(this.#path, { readOnly: true, allowExtension: true });
   }
 
   /**

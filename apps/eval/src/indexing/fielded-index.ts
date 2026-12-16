@@ -76,7 +76,9 @@ function passageDigest(windowed: DatabaseSync, passages: string) {
 function current(path: string, digest: string) {
   let database;
   try {
-    database = open(path, { readOnly: true });
+    // The fielded systems build a SqliteKeywordIndex on this connection, which
+    // loads @zukhruf/retrieval's native scoring, so it must allow extensions.
+    database = open(path, { readOnly: true, allowExtension: true });
   } catch (error) {
     if (error instanceof MissingError) return undefined;
     throw error;
