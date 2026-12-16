@@ -32,12 +32,6 @@ The same parts: count the rows of the vectorizer's passages table and pass that 
 
 The same parts: the `BacklogFilters` of a search become the `Filter` on the metadata that each passage carries. The different part: none. The copy exists because `filterOf` is private and the search has no keyword read without its pass (#8103); when #8103 ships, the copy goes.
 
-## C8: the agent-backlog subcommands of a Bash line
-
-`apps/eval/src/build/agent-searches.ts` `simpleCommands` and `parsed` (the source) and `apps/sqlite-bench/src/weights.ts` (the copy, 2026-12-13).
-
-The same parts: split a Bash tool call into its simple commands with `shell-quote` and keep the ones that run `agent-backlog`. The different part: the eval keeps the `list --search` and `list --similar` queries; the bench counts each subcommand. A third consumer extracts them (#8104); until then a fix goes into both, and the commit names both files.
-
 ## C9: when a published or clean check is stale
 
 `packages/readiness/src/condition-evaluator.ts` `isStale` (the source: 10 minutes for npm, 1 minute for git) and `apps/sqlite-bench/src/sample.ts` (the copy, in SQL, 2026-12-13).
@@ -57,6 +51,12 @@ agent-plugin `skills/memory-curator/eval/run.ts` (the source, strike 1) and `app
 The same parts: take the configurations of a `@zukhruf/search-space` space that `--ids` names (comma-separated), build each one's setup from its `values`, time it with `performance.now`, record the 1-minute `os.loadavg()` beside each time, record a configuration that fails with its values and go on with the next one, take medians with `@zukhruf/statistics` `Linear` at 0.5 (numpy's median), and write one record per configuration keyed by `configuration.id`. The different parts: memory-curator runs each configuration once in grid order, also selects by `--slice`, `--smoke` and `--sample`, records the load average once per configuration, catches any error, and writes a TREC run file and a cost file per id. sqlite-bench runs one warm-up pass and then R repeats of each configuration in one order that `defaultRng(seed).shuffle` draws over (configuration × repeat), records the load average per pass, takes an id or its first characters, always adds the baseline, rejects a configuration only on an oracle mismatch (any other error stops the run), and merges one `out/results.jsonl` line per id beside a markdown table. Interim rule: mirror every fix of the same parts in both copies and name both files in the commit. A third consumer extracts them (#8114).
 
 Third copy (2026-12-16): agent-plugin `skills/optimize/scripts/sweep.ts` with `sweep-store.ts` (written as littlebit `skills/improve-by-experiment` in littlebit 9a30fbf; moved in agent-plugin 008ef46). It runs a design's configurations in a seeded order, times each with `measure`, records the 1-minute load average beside each response, and stores one row per run. Strike 3: the extraction is due (#8114).
+
+## C12: the agent-backlog commands of a Bash line
+
+`apps/eval/src/build/agent-searches.ts` `backlogCommands` (the source) and `apps/sqlite-bench/src/weights.ts` `backlogCommands` (the copy), both written by #8104 on 2026-12-16, when the two copies of C8 (`simpleCommands` and `parsed` on shell-quote) moved onto `@zukhruf/shell`.
+
+The same parts: `ShellLine.parse(line, 'bash').walk({ cwd: null, home: null, environment: new Map() })`, keep the `ProgramCommand` items whose name is `agent-backlog` (also behind a wrapper such as npx), and keep the ones yielded before a `ShellSyntaxError`. The different part: what each reads from a command (the eval its search flags, the bench its subcommand). Interim rule: mirror every fix in both copies and name both files in the commit. Extract at a third consumer (#8735).
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 

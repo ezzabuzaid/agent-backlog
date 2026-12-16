@@ -1,6 +1,6 @@
 import { hash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 
 import {
   ClaudeCodeStore,
@@ -8,9 +8,13 @@ import {
   SessionReadError,
   type Trajectory,
 } from '@deepagents/trajectory';
+import {
+  type ProgramCommand,
+  ShellLine,
+  ShellSyntaxError,
+  type Word,
+} from '@zukhruf/shell';
 import { subDays } from 'date-fns';
-// The deep import skips index.d.ts, which retypes Array#join for the program.
-import parse from 'shell-quote/parse.js';
 
 import type { Item, Pair } from './backlog.ts';
 
@@ -183,9 +187,6 @@ const PICKS = new Set([
   'decide',
 ]);
 
-/** What a shell expansion turns into: its value is unknown in a transcript. */
-const UNKNOWN = '\u0000';
-
 /**
  * The Bash calls of each transcript, main and subagent, in order: every call
  * that has its result, as the housekeeping skill's lib/session.mjs toolCalls
@@ -291,77 +292,78 @@ function backlogCalls(calls: readonly BashCall[]): BacklogCall[] {
   return calls
     .filter(({ command }) => command.includes('agent-backlog'))
     .flatMap((line) =>
-      parsed(line.command).flatMap((words) => {
-        const call = backlogCall(words, line);
+      backlogCommands(line.command).flatMap((command) => {
+        const call = backlogCall(command, line);
         return call ? [call] : [];
       }),
     );
 }
 
 /**
- * The simple commands of a line, or none when shell-quote rejects one of
- * its `${…}` expansions (it throws a plain Error, known by its message).
+ * The commands of a Bash line that run agent-backlog, behind any wrapper such
+ * as npx, as the shell runs them; the ones before a script the shell cannot
+ * parse when one is met.
  */
-function parsed(line: string): string[][] {
+function backlogCommands(line: string): ProgramCommand[] {
+  const commands: ProgramCommand[] = [];
   try {
-    return simpleCommands(line);
+    // A transcript was recorded on a machine whose home and environment the eval does not know.
+    for (const item of ShellLine.parse(line, 'bash').walk({
+      cwd: null,
+      home: null,
+      environment: new Map(),
+    })) {
+      if (item.kind === 'program' && item.name === 'agent-backlog')
+        commands.push(item);
+    }
   } catch (error) {
-    if (Error.isError(error) && error.message.startsWith('Bad substitution'))
-      return [];
-    throw error;
+    if (!(error instanceof ShellSyntaxError)) throw error;
   }
+  return commands;
 }
 
 /**
- * The simple commands of a command line, each as its words: control
- * operators (`&&`, `;`, `|`, redirections) split them and a comment ends the
- * line. Each variable becomes UNKNOWN.
- */
-function simpleCommands(line: string): string[][] {
-  const commands: string[][] = [[]];
-  for (const entry of parse(line, () => UNKNOWN)) {
-    if (typeof entry === 'string') commands.at(-1)?.push(entry);
-    else if ('comment' in entry) break;
-    else if (entry.op === 'glob') commands.at(-1)?.push(entry.pattern);
-    else commands.push([]);
-  }
-  return commands.filter((words) => words.length > 0);
-}
-
-/**
- * The backlog call of one simple command, if it runs agent-backlog, in the
- * Bash call of its command line.
+ * The backlog call of one agent-backlog command, in the Bash call of its
+ * command line.
  */
 function backlogCall(
-  words: readonly string[],
+  { args }: ProgramCommand,
   line: BashCall,
 ): BacklogCall | undefined {
-  const at = words.findIndex((word) => basename(word) === 'agent-backlog');
-  if (at === -1) return undefined;
-  const [command, target] = words.slice(at + 1);
-  if (command === 'list') {
-    const args = words.slice(at + 2);
+  const [command, target] = args;
+  if (command?.kind !== 'known') return undefined;
+  if (command.value === 'list') {
     for (const flag of ['search', 'similar'] as const) {
-      const query = flagValue(args, `--${flag}`)?.trim();
-      if (query && !query.includes(UNKNOWN))
-        return { kind: 'search', search: { query, flag }, line };
+      const query = flagValue(args.slice(1), `--${flag}`)?.trim();
+      if (query) return { kind: 'search', search: { query, flag }, line };
     }
     // A search whose query holds a variable is a list call of unknown text.
     return { kind: 'list' };
   }
-  if (command !== undefined && PICKS.has(command)) {
-    const id = target?.replace(/^#/, '');
-    if (id !== undefined && /^\d+$/.test(id))
-      return { kind: 'pick', id: Number(id), line };
+  if (PICKS.has(command.value) && target?.kind === 'known') {
+    const id = target.value.replace(/^#/, '');
+    if (/^\d+$/.test(id)) return { kind: 'pick', id: Number(id), line };
   }
   return undefined;
 }
 
-/** The value of `--flag <value>` or `--flag=<value>` among the words. */
-function flagValue(words: readonly string[], flag: string): string | undefined {
+/**
+ * The value of `--flag <value>` or `--flag=<value>` among the words; none when
+ * the flag is missing or its value holds an expansion the transcript does not
+ * know.
+ */
+function flagValue(words: readonly Word[], flag: string): string | undefined {
   for (const [index, word] of words.entries()) {
-    if (word === flag) return words[index + 1];
-    if (word.startsWith(`${flag}=`)) return word.slice(flag.length + 1);
+    if (word.kind === 'unknown') {
+      if (word.text.startsWith(`${flag}=`)) return undefined;
+      continue;
+    }
+    if (word.value === flag) {
+      const value = words[index + 1];
+      return value?.kind === 'known' ? value.value : undefined;
+    }
+    if (word.value.startsWith(`${flag}=`))
+      return word.value.slice(flag.length + 1);
   }
   return undefined;
 }

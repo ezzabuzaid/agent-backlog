@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import {
@@ -8,9 +8,12 @@ import {
   SessionReadError,
   type Trajectory,
 } from '@deepagents/trajectory';
+import {
+  type ProgramCommand,
+  ShellLine,
+  ShellSyntaxError,
+} from '@zukhruf/shell';
 import { formatISO, subDays } from 'date-fns';
-// The deep import skips index.d.ts, which retypes Array#join for the program.
-import parse from 'shell-quote/parse.js';
 
 import { COMMANDS, type Command } from './commands.ts';
 
@@ -19,54 +22,47 @@ const DAYS = 14;
 /** A list call the capture leaves out: --similar asks the embedding model. */
 type Uncaptured = 'list --similar';
 
-/** What a shell expansion turns into: its value is unknown in a transcript. */
-const UNKNOWN = '\u0000';
-
 /**
- * Copied from apps/eval/src/build/agent-searches.ts simpleCommands: the simple commands of
- * a command line, each as its words; control operators split them and a
- * comment ends the line. Mirror a fix of either copy in the other.
+ * The commands of a Bash line that run agent-backlog, behind any wrapper such
+ * as npx, as the shell runs them; the ones before a script the shell cannot
+ * parse when one is met. Copied from apps/eval/src/build/agent-searches.ts
+ * (docs/copied-code.md C12); mirror a fix of either copy in the other.
  */
-function simpleCommands(line: string): string[][] {
-  const commands: string[][] = [[]];
-  for (const entry of parse(line, () => UNKNOWN)) {
-    if (typeof entry === 'string') commands.at(-1)?.push(entry);
-    else if ('comment' in entry) break;
-    else if (entry.op === 'glob') commands.at(-1)?.push(entry.pattern);
-    else commands.push([]);
-  }
-  return commands.filter((words) => words.length > 0);
-}
-
-/**
- * Copied from apps/eval/src/build/agent-searches.ts parsed: the simple commands of a line,
- * or none when shell-quote rejects one of its `${…}` expansions.
- */
-function parsed(line: string): string[][] {
+function backlogCommands(line: string): ProgramCommand[] {
+  const commands: ProgramCommand[] = [];
   try {
-    return simpleCommands(line);
+    // A transcript was recorded on a machine whose home and environment the bench does not know.
+    for (const item of ShellLine.parse(line, 'bash').walk({
+      cwd: null,
+      home: null,
+      environment: new Map(),
+    })) {
+      if (item.kind === 'program' && item.name === 'agent-backlog')
+        commands.push(item);
+    }
   } catch (error) {
-    if (Error.isError(error) && error.message.startsWith('Bad substitution'))
-      return [];
-    throw error;
+    if (!(error instanceof ShellSyntaxError)) throw error;
   }
+  return commands;
 }
 
-/** The subcommand of one simple command that runs agent-backlog, if any. */
-function subcommandOf(
-  words: readonly string[],
-): Command | Uncaptured | undefined {
-  const at = words.findIndex((word) => basename(word) === 'agent-backlog');
-  if (at === -1) return undefined;
-  const [command, ...rest] = words.slice(at + 1);
-  if (command === 'list') {
+/** The subcommand of one agent-backlog command, if the bench counts it. */
+function subcommandOf({
+  args,
+}: ProgramCommand): Command | Uncaptured | undefined {
+  const [command, ...rest] = args;
+  if (command?.kind !== 'known') return undefined;
+  if (command.value === 'list') {
     const has = (flag: string) =>
-      rest.some((word) => word === flag || word.startsWith(`${flag}=`));
+      rest.some((word) => {
+        const written = word.kind === 'known' ? word.value : word.text;
+        return written === flag || written.startsWith(`${flag}=`);
+      });
     if (has('--search')) return 'list --search';
     if (has('--similar')) return 'list --similar';
     return 'list';
   }
-  return COMMANDS.find((known) => known === command);
+  return COMMANDS.find((known) => known === command.value);
 }
 
 /** The Bash command lines of an agent's steps since the day. */
@@ -108,8 +104,8 @@ for await (const { session } of store.sessions({ since })) {
     });
     for (const line of bashCommands(trajectory, since)) {
       if (!line.includes('agent-backlog')) continue;
-      for (const words of parsed(line)) {
-        const command = subcommandOf(words);
+      for (const backlog of backlogCommands(line)) {
+        const command = subcommandOf(backlog);
         if (command !== undefined) {
           counts.set(command, (counts.get(command) ?? 0) + 1);
         }
