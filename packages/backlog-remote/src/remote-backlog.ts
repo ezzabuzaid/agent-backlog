@@ -11,22 +11,30 @@ import type {
   BacklogItem,
   BacklogStats,
   BacklogStatus,
+  BacklogViews,
   CheckedCondition,
   ConditionCheck,
   ConditionInput,
   ConditionState,
   CreateBacklogItem,
   DatabaseDiagnostics,
+  EvaluatedItem,
   GitRepository,
   ItemEvent,
+  ItemQuery,
   ItemSearch,
+  ItemSnapshot,
+  ItemsSnapshot,
   OpenDecision,
+  RanCheck,
+  ReadyAnswer,
   RemovedCondition,
   RepositorySummary,
   SessionWrite,
   SimilarItems,
   StoredCondition,
   UpdateBacklogItem,
+  ViewScope,
 } from '@agent-backlog/backlog';
 
 import {
@@ -63,12 +71,14 @@ const answerBody = z.object({
 export class RemoteBacklog implements Backlog {
   readonly conditions: RemoteConditions;
   readonly search: RemoteSearch;
+  readonly views: RemoteViews;
   readonly #url: URL;
 
   constructor(url: string | URL) {
     this.#url = new URL('backlog/', url);
     this.conditions = new RemoteConditions(this.#call);
     this.search = new RemoteSearch(this.#call);
+    this.views = new RemoteViews(this.#call);
   }
 
   registerRepository(repository: GitRepository): Promise<RepositorySummary> {
@@ -277,6 +287,39 @@ class RemoteSearch implements ItemSearch {
       text,
       filters,
       limit,
+    ]);
+  }
+}
+
+class RemoteViews implements BacklogViews {
+  readonly #call: Call;
+
+  constructor(call: Call) {
+    this.#call = call;
+  }
+
+  item(id: number): Promise<ItemSnapshot> {
+    return this.#call('views/item', OPERATIONS['views/item'].answer, [id]);
+  }
+
+  snapshot(query: ItemQuery): Promise<ItemsSnapshot> {
+    return this.#call('views/snapshot', OPERATIONS['views/snapshot'].answer, [
+      query,
+    ]);
+  }
+
+  saveChecks(checks: readonly RanCheck[]): Promise<EvaluatedItem[]> {
+    return this.#call(
+      'views/saveChecks',
+      OPERATIONS['views/saveChecks'].answer,
+      [checks],
+    );
+  }
+
+  ready(scope: ViewScope, checks?: readonly RanCheck[]): Promise<ReadyAnswer> {
+    return this.#call('views/ready', OPERATIONS['views/ready'].answer, [
+      scope,
+      checks,
     ]);
   }
 }

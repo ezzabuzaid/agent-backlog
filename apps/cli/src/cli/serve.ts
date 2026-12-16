@@ -9,6 +9,7 @@ import {
   BacklogRepository,
   getBacklogDirectory,
 } from '@agent-backlog/backlog-store';
+import { StoredViews } from '@agent-backlog/readiness';
 
 import { LocalSearch } from './local-search.ts';
 
@@ -32,8 +33,9 @@ export async function serve(port: number): Promise<void> {
   const store = stack.adopt(new BacklogRepository(directory), (opened) => {
     opened.close();
   });
+  const search = new LocalSearch(directory, store);
   await using serving = await new HttpServer(
-    serveBacklog(store, new LocalSearch(directory, store)),
+    serveBacklog(store, search, new StoredViews(store, search)),
   ).serve(new TcpEndpoint({ port }));
   // stdout gets the URL as a plain value for a program that starts the
   // server; stderr tells a person (vercel.com/design/cli, "Child processes &

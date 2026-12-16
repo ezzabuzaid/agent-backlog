@@ -54,31 +54,21 @@ export class ConditionEvaluator {
     nowMs: number,
     runs: Map<string, Promise<CheckResult>>,
   ): Promise<Condition> {
-    switch (condition.kind) {
-      case 'blocked-by':
-        return {
-          ...condition,
-          state: condition.blockingItemDone ? 'met' : 'not-met',
-        };
-      case 'until':
-        return { ...condition, state: condition.met ? 'met' : 'not-met' };
-      case 'decision':
-        return { ...condition, state: condition.answer ? 'met' : 'not-met' };
-      case 'published':
-      case 'clean': {
-        const check = await this.#currentCheck(condition, nowMs, runs);
-        return { ...condition, check, state: check?.state ?? 'unknown' };
-      }
+    if (
+      !this.#refresh ||
+      (condition.kind !== 'published' && condition.kind !== 'clean') ||
+      !isStale(condition, nowMs)
+    ) {
+      return storedState(condition);
     }
+    const check = await this.#check(condition, runs);
+    return { ...condition, check, state: check.state };
   }
 
-  async #currentCheck(
+  async #check(
     condition: CheckedCondition,
-    nowMs: number,
     runs: Map<string, Promise<CheckResult>>,
-  ): Promise<ConditionCheck | null> {
-    if (!this.#refresh || !isStale(condition, nowMs)) return condition.check;
-
+  ): Promise<ConditionCheck> {
     const key =
       condition.kind === 'published'
         ? `published ${condition.packageName}@${condition.range}`
@@ -93,7 +83,33 @@ export class ConditionEvaluator {
   }
 }
 
-function isStale(condition: CheckedCondition, nowMs: number): boolean {
+/**
+ * The state of a condition as the backlog stores it: a published or clean
+ * condition has the state of its last check, and is unknown when never
+ * checked.
+ */
+export function storedState(condition: StoredCondition): Condition {
+  switch (condition.kind) {
+    case 'blocked-by':
+      return {
+        ...condition,
+        state: condition.blockingItemDone ? 'met' : 'not-met',
+      };
+    case 'until':
+      return { ...condition, state: condition.met ? 'met' : 'not-met' };
+    case 'decision':
+      return { ...condition, state: condition.answer ? 'met' : 'not-met' };
+    case 'published':
+    case 'clean':
+      return { ...condition, state: condition.check?.state ?? 'unknown' };
+  }
+}
+
+/**
+ * Whether the stored check of a condition is older than its window, at
+ * `nowMs` of the database clock, or was never run.
+ */
+export function isStale(condition: CheckedCondition, nowMs: number): boolean {
   if (condition.check === null) return true;
   if (condition.kind === 'published' && condition.check.state === 'met') {
     return false;

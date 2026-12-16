@@ -39,6 +39,17 @@ export {
   readinessOf,
 } from './domain/condition.ts';
 export type {
+  BacklogViews,
+  EvaluatedItem,
+  ItemQuery,
+  ItemSelection,
+  ItemSnapshot,
+  ItemsSnapshot,
+  RanCheck,
+  ReadyAnswer,
+  ViewScope,
+} from './domain/backlog-views.ts';
+export type {
   DatabaseDiagnostics,
   DoctorCheck,
   DoctorReport,

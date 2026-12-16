@@ -94,6 +94,22 @@ export class BacklogRepository implements Backlog {
     this.#database.close();
   }
 
+  /**
+   * Runs `work`, which reads with this store's operations, in one read
+   * transaction: each read sees the database as of the first one.
+   */
+  read<T>(work: () => T extends PromiseLike<unknown> ? never : T): T {
+    return transaction(this.#database, work, { mode: 'deferred' });
+  }
+
+  /**
+   * Runs `work`, which reads and writes with this store's operations, in one
+   * write transaction: it rolls back when `work` throws.
+   */
+  write<T>(work: () => T extends PromiseLike<unknown> ? never : T): T {
+    return transaction(this.#database, work, { mode: 'immediate' });
+  }
+
   registerRepository(repository: GitRepository): RepositorySummary {
     const row = this.#database
       .prepare(

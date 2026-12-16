@@ -9,15 +9,22 @@ import { HttpServer } from '@zukhruf/net/http';
 
 import {
   BacklogItemNotFoundError,
+  type BacklogViews,
   BlockedByCycleError,
   type ConditionInput,
   ConditionNotFoundError,
+  type ItemQuery,
   type ItemSearch,
+  type RanCheck,
+  type ReadyAnswer,
   type RemovedCondition,
   RepositoryNotFoundError,
+  type SessionWrite,
+  type ViewScope,
   readinessOf,
 } from '@agent-backlog/backlog';
 import { BacklogRepository } from '@agent-backlog/backlog-store';
+import { StoredViews } from '@agent-backlog/readiness';
 
 import {
   RemoteBacklog,
@@ -54,7 +61,11 @@ function titleSearch(store: BacklogRepository): ItemSearch {
   };
 }
 
-/** A store over a temporary database, served on a free port of 127.0.0.1, and a client of that server. */
+/**
+ * A store over a temporary database with its views, served on a free port
+ * of 127.0.0.1, and a client of that server; `posts` lists the path of each
+ * request the server took.
+ */
 async function servedBacklog() {
   const stack = new AsyncDisposableStack();
   try {
@@ -63,16 +74,23 @@ async function servedBacklog() {
     );
     const store = new BacklogRepository(folder.path);
     stack.defer(() => store.close());
+    const search = titleSearch(store);
+    const views = new StoredViews(store, search);
+    const listener = serveBacklog(store, search, views);
+    const posts: string[] = [];
     const serving = stack.use(
-      await new HttpServer(serveBacklog(store, titleSearch(store))).serve(
-        new TcpEndpoint(),
-      ),
+      await new HttpServer((request, response) => {
+        posts.push(request.url ?? '');
+        return listener(request, response);
+      }).serve(new TcpEndpoint()),
     );
     const remote = new RemoteBacklog(serving.origin);
     const moved = stack.move();
     return {
       store,
+      views,
       remote,
+      posts,
       origin: serving.origin,
       [Symbol.asyncDispose]: () => moved.disposeAsync(),
     };
@@ -418,7 +436,7 @@ test('a search by meaning answers its warning, and none when every item has a ve
       }),
     };
     await using serving = await new HttpServer(
-      serveBacklog(store, search),
+      serveBacklog(store, search, new StoredViews(store, search)),
     ).serve(new TcpEndpoint());
     const remote = new RemoteBacklog(serving.origin);
 
@@ -505,8 +523,9 @@ test('a write whose connection was refused is sent again when the server listens
     });
     // The first send is refused at once; the second goes 300 ms after it.
     await setTimeout(100);
+    const search = titleSearch(store);
     await using _serving = await new HttpServer(
-      serveBacklog(store, titleSearch(store)),
+      serveBacklog(store, search, new StoredViews(store, search)),
     ).serve(new TcpEndpoint({ host: '127.0.0.1', port }));
     const created = await creating;
 
@@ -730,5 +749,339 @@ test('removing a blocked-by condition lets the reverse condition in, which was a
     );
   } finally {
     store.close();
+  }
+});
+
+const parser = {
+  name: 'parser',
+  gitCommonDirectory: '/tmp/parser/.git',
+};
+
+test('an item view answers the item with its conditions evaluated from the stored checks in one POST, as the local views answer it', async () => {
+  await using backlog = await servedBacklog();
+  const { store, views, remote, posts } = backlog;
+  const blocking = store.create(text2sql, {
+    title: 'Publish the parser',
+    kind: 'feature',
+    workType: 'internal',
+  });
+  const item = store.create(
+    text2sql,
+    { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+    [
+      { kind: 'blocked-by', blockingItemId: blocking.id },
+      { kind: 'until', text: 'a third consumer' },
+      { kind: 'published', packageName: '@zukhruf/rpc', range: '^0.8.0' },
+    ],
+  );
+  const sent = posts.length;
+
+  const answer = await remote.views.item(item.id);
+
+  assert.deepEqual(posts.slice(sent), ['/backlog/views/item']);
+  assert.deepEqual(answer, views.item(item.id));
+  assert.equal(answer.item.readiness, 'waiting');
+  assert.deepEqual(
+    answer.item.conditions.map((condition) => [
+      condition.kind,
+      condition.state,
+    ]),
+    [
+      ['blocked-by', 'not-met'],
+      ['published', 'unknown'],
+      ['until', 'not-met'],
+    ],
+  );
+  assert.deepEqual(
+    answer.staleChecks,
+    store.conditions
+      .list([item.id])
+      .filter((condition) => condition.kind === 'published'),
+  );
+  await assert.rejects(
+    async () => await remote.views.item(item.id + 100),
+    BacklogItemNotFoundError,
+  );
+});
+
+test('a snapshot answers the items of filters, IDs, words, meaning or a session in one POST each, as the local views answer it', async () => {
+  await using backlog = await servedBacklog();
+  const { store, views, remote, posts } = backlog;
+  const by: SessionWrite = { session: 'session-a', action: 'add' };
+  const cache = store.create(
+    text2sql,
+    { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+    [{ kind: 'decision', question: 'Per connection or per pool?' }],
+    by,
+  );
+  const plain = store.create(text2sql, {
+    title: 'Cache the prompts',
+    kind: 'debt',
+    workType: 'internal',
+  });
+  const other = store.create(
+    parser,
+    { title: 'Cache the grammar', kind: 'feature', workType: 'internal' },
+    [],
+    by,
+  );
+  const queries: ItemQuery[] = [
+    {
+      scope: { kind: 'checkout', checkout: text2sql },
+      select: { kind: 'filters' },
+      filters: {},
+    },
+    {
+      scope: { kind: 'repository', selector: 'parser' },
+      select: { kind: 'filters' },
+      filters: { kind: 'feature' },
+    },
+    {
+      scope: { kind: 'all' },
+      select: { kind: 'ids', ids: [other.id, cache.id] },
+      filters: {},
+    },
+    {
+      scope: { kind: 'all' },
+      select: { kind: 'keywords', words: 'Cache the' },
+      filters: {},
+    },
+    {
+      scope: { kind: 'all' },
+      select: { kind: 'similar', text: 'Cache the', limit: 2 },
+      filters: {},
+    },
+    {
+      scope: { kind: 'all' },
+      select: { kind: 'session', session: 'session-a' },
+      filters: {},
+    },
+  ];
+
+  const answers = [];
+  for (const query of queries) {
+    const sent = posts.length;
+    const answer = await remote.views.snapshot(query);
+    assert.deepEqual(posts.slice(sent), ['/backlog/views/snapshot']);
+    assert.deepEqual(answer, await views.snapshot(query));
+    answers.push(answer);
+  }
+
+  const [checkout, repository, ids, keywords, similar, session] = answers;
+  assert.ok(checkout?.scope === 'resolved');
+  assert.deepEqual(
+    checkout.items.map((item) => [item.id, item.readiness]),
+    [
+      [plain.id, 'ready'],
+      [cache.id, 'waiting'],
+    ],
+  );
+  assert.deepEqual(
+    checkout.items[1]?.conditions.map((condition) => condition.kind),
+    ['decision'],
+  );
+  assert.ok(repository?.scope === 'resolved');
+  assert.deepEqual(
+    repository.items.map((item) => item.id),
+    [other.id],
+  );
+  assert.ok(ids?.scope === 'resolved');
+  assert.deepEqual(
+    ids.items.map((item) => item.id).toSorted((a, b) => a - b),
+    [cache.id, other.id],
+  );
+  assert.ok(keywords?.scope === 'resolved');
+  assert.deepEqual(
+    keywords.items.map((item) => item.id),
+    [other.id, plain.id, cache.id],
+  );
+  assert.ok(similar?.scope === 'resolved' && similar.select === 'similar');
+  assert.equal(similar.items.length, 2);
+  assert.equal(similar.warning?.code, 'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY');
+  assert.ok(session?.scope === 'resolved' && session.select === 'session');
+  assert.deepEqual(
+    session.items.map((item) => [
+      item.id,
+      item.sessionEvents.map((event) => event.action),
+    ]),
+    [
+      [other.id, ['add']],
+      [cache.id, ['add']],
+    ],
+  );
+});
+
+test('a snapshot or a ready of a checkout that is not registered answers the checkout, and registers nothing', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote, posts } = backlog;
+  const scope: ViewScope = { kind: 'checkout', checkout: parser };
+  const sent = posts.length;
+
+  const snapshot = await remote.views.snapshot({
+    scope,
+    select: { kind: 'filters' },
+    filters: {},
+  });
+  const ready = await remote.views.ready(scope);
+
+  assert.deepEqual(snapshot, { scope: 'unregistered', checkout: parser });
+  assert.deepEqual(ready, { kind: 'unregistered', checkout: parser });
+  assert.equal(posts.length - sent, 2);
+  assert.deepEqual(store.listRepositories(), []);
+});
+
+test('a stale check is answered for the caller to run, and once saved the next snapshot shows it fresh', async () => {
+  await using backlog = await servedBacklog();
+  const { store, views, remote, posts } = backlog;
+  const item = store.create(
+    text2sql,
+    { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+    [{ kind: 'published', packageName: '@zukhruf/rpc', range: '^0.8.0' }],
+  );
+  const query: ItemQuery = {
+    scope: { kind: 'all' },
+    select: { kind: 'ids', ids: [item.id] },
+    filters: {},
+  };
+  const stale = await remote.views.snapshot(query);
+  assert.ok(stale.scope === 'resolved');
+  const [published] = stale.staleChecks;
+  assert.ok(published);
+  assert.equal(stale.items[0]?.readiness, 'unknown');
+  const sent = posts.length;
+
+  const saved = await remote.views.saveChecks([
+    { condition: published, result: { state: 'met', detail: '0.8.603' } },
+  ]);
+  const fresh = await remote.views.snapshot(query);
+
+  assert.deepEqual(posts.slice(sent), [
+    '/backlog/views/saveChecks',
+    '/backlog/views/snapshot',
+  ]);
+  assert.ok(fresh.scope === 'resolved');
+  assert.deepEqual(saved, fresh.items);
+  assert.deepEqual(fresh, await views.snapshot(query));
+  assert.deepEqual(fresh.staleChecks, []);
+  assert.equal(fresh.items[0]?.readiness, 'ready');
+  assert.deepEqual(
+    fresh.items[0]?.conditions.map((condition) =>
+      condition.kind === 'published'
+        ? [condition.state, condition.check?.detail]
+        : [],
+    ),
+    [['met', '0.8.603']],
+  );
+});
+
+/**
+ * Runs `ready` three times on a repository with a plain item and an item of
+ * a never-checked published condition: without checks, with the checks it
+ * asked for, and again. Answers what each call answered, by item title.
+ */
+async function readyRun(views: BacklogViews, store: BacklogRepository) {
+  const plain = store.create(text2sql, {
+    title: 'Plain',
+    kind: 'feature',
+    workType: 'internal',
+  });
+  store.create(
+    text2sql,
+    { title: 'Published', kind: 'feature', workType: 'internal' },
+    [{ kind: 'published', packageName: '@zukhruf/rpc', range: '^0.8.0' }],
+  );
+  store.create(
+    text2sql,
+    { title: 'Unknown', kind: 'feature', workType: 'internal' },
+    [{ kind: 'published', packageName: '@zukhruf/fs', range: '^9.0.0' }],
+  );
+  store.create(parser, {
+    title: 'Other repository',
+    kind: 'feature',
+    workType: 'internal',
+  });
+  const scope: ViewScope = { kind: 'checkout', checkout: text2sql };
+  const summary = (answer: ReadyAnswer) => {
+    switch (answer.kind) {
+      case 'unregistered':
+        return answer;
+      case 'checks-needed':
+        return {
+          kind: answer.kind,
+          staleChecks: answer.staleChecks.map((condition) =>
+            condition.kind === 'published' ? condition.packageName : '',
+          ),
+        };
+      case 'marked':
+        return {
+          kind: answer.kind,
+          items: answer.items.map((entry) =>
+            entry.readiness === 'ready'
+              ? [entry.title, entry.readiness, entry.newlyReady]
+              : [entry.title, entry.readiness, entry.unknownConditions.length],
+          ),
+        };
+    }
+  };
+
+  const asked = await views.ready(scope);
+  assert.ok(asked.kind === 'checks-needed');
+  const checks: RanCheck[] = asked.staleChecks.map((condition) => ({
+    condition,
+    result:
+      condition.kind === 'published' && condition.packageName === '@zukhruf/fs'
+        ? { state: 'unknown', detail: 'npm view failed' }
+        : { state: 'met', detail: '0.8.603' },
+  }));
+  const marked = await views.ready(scope, checks);
+  const again = await views.ready(scope);
+  return {
+    answers: [asked, marked, again].map(summary),
+    plainMarked: store.conditions.markReady([plain.id], [plain.id]),
+  };
+}
+
+test('ready answers the stale checks without marking, then with their results marks each newly ready item once, locally and over HTTP alike', async () => {
+  await using backlog = await servedBacklog();
+  await using folder = await new TemporaryFiles().directory('backlog-remote-');
+  const localStore = new BacklogRepository(folder.path);
+  try {
+    const { store, remote, posts } = backlog;
+    const sent = posts.length;
+
+    const overHttp = await readyRun(remote.views, store);
+    const local = await readyRun(
+      new StoredViews(localStore, titleSearch(localStore)),
+      localStore,
+    );
+
+    assert.deepEqual(posts.slice(sent), [
+      '/backlog/views/ready',
+      '/backlog/views/ready',
+      '/backlog/views/ready',
+    ]);
+    assert.deepEqual(overHttp, local);
+    assert.deepEqual(overHttp.answers, [
+      { kind: 'checks-needed', staleChecks: ['@zukhruf/rpc', '@zukhruf/fs'] },
+      {
+        kind: 'marked',
+        items: [
+          ['Unknown', 'unknown', 1],
+          ['Published', 'ready', true],
+          ['Plain', 'ready', true],
+        ],
+      },
+      {
+        kind: 'marked',
+        items: [
+          ['Unknown', 'unknown', 1],
+          ['Published', 'ready', false],
+          ['Plain', 'ready', false],
+        ],
+      },
+    ]);
+    assert.deepEqual(overHttp.plainMarked, []);
+  } finally {
+    localStore.close();
   }
 });

@@ -8,6 +8,7 @@ import {
   type Backlog,
   type BacklogConditions,
   BacklogItemNotFoundError,
+  type BacklogViews,
   BlockedByCycleError,
   BlockingItemRemovalError,
   ConditionAlreadyMetError,
@@ -24,15 +25,18 @@ import {
 type ItemOperation = Exclude<keyof Backlog, 'conditions'>;
 type ConditionOperation = keyof BacklogConditions;
 type SearchOperation = keyof ItemSearch;
+type ViewOperation = keyof BacklogViews;
 
 /**
  * The path of each operation under /backlog/: an item operation by its name,
- * a condition operation under conditions/ and a search under search/.
+ * a condition operation under conditions/, a search under search/ and a
+ * view under views/.
  */
 export type OperationPath =
   | ItemOperation
   | `conditions/${ConditionOperation}`
-  | `search/${SearchOperation}`;
+  | `search/${SearchOperation}`
+  | `views/${ViewOperation}`;
 
 const id = z.number().int();
 const ids = z.array(id);
@@ -145,6 +149,31 @@ const searchWarning = z.object({
   code: z.string(),
   message: z.string(),
 });
+const itemEvent = z.object({ action: z.enum(ITEM_ACTIONS), atMs: z.number() });
+const condition = z.intersection(
+  storedCondition,
+  z.object({ state: conditionState }),
+);
+const evaluatedItem = backlogItem.extend({
+  readiness: z.enum(['ready', 'waiting', 'unknown', 'done']),
+  conditions: z.array(condition),
+});
+const viewScope = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('checkout'), checkout: gitRepository }),
+  z.object({ kind: z.literal('repository'), selector: z.string() }),
+  z.object({ kind: z.literal('all') }),
+]);
+const staleChecks = z.array(checkedCondition);
+const ranChecks = z.array(
+  z.object({
+    condition: checkedCondition,
+    result: z.object({ state: conditionState, detail: z.string() }),
+  }),
+);
+const unregistered = z.object({
+  scope: z.literal('unregistered'),
+  checkout: gitRepository,
+});
 const countsByKind = z.record(kind, z.number());
 const countsByWorkType = z.record(workType, z.number());
 
@@ -250,10 +279,7 @@ export const OPERATIONS = {
   eventsOf: {
     effect: 'read',
     params: z.tuple([z.string(), ids]),
-    answer: z.partialRecord(
-      z.coerce.number().pipe(id),
-      z.array(z.object({ action: z.enum(ITEM_ACTIONS), atMs: z.number() })),
-    ),
+    answer: z.partialRecord(z.coerce.number().pipe(id), z.array(itemEvent)),
   },
   stats: {
     effect: 'read',
@@ -368,6 +394,86 @@ export const OPERATIONS = {
         // the answer names it again, as SimilarItems has it.
         .transform(({ warning, ...answer }) => ({ ...answer, warning })),
       z.object({ found: z.literal('by words'), ids, warning: searchWarning }),
+    ]),
+  },
+  'views/item': {
+    effect: 'read',
+    params: z.tuple([id]),
+    answer: z.object({ item: evaluatedItem, staleChecks }),
+  },
+  'views/snapshot': {
+    effect: 'read',
+    params: z.tuple([
+      z.object({
+        scope: viewScope,
+        select: z.discriminatedUnion('kind', [
+          z.object({ kind: z.literal('filters') }),
+          z.object({ kind: z.literal('ids'), ids }),
+          z.object({ kind: z.literal('keywords'), words: z.string() }),
+          z.object({
+            kind: z.literal('similar'),
+            text: z.string(),
+            limit: z.number().int(),
+          }),
+          z.object({ kind: z.literal('session'), session: z.string() }),
+        ]),
+        filters: backlogFilters.omit({ repositoryId: true }),
+      }),
+    ]),
+    answer: z.union([
+      unregistered,
+      z.object({
+        scope: z.literal('resolved'),
+        select: z.enum(['filters', 'ids', 'keywords']),
+        items: z.array(evaluatedItem),
+        staleChecks,
+      }),
+      z
+        .object({
+          scope: z.literal('resolved'),
+          select: z.literal('similar'),
+          items: z.array(evaluatedItem),
+          staleChecks,
+          warning: searchWarning.optional(),
+        })
+        // As search/similar: the answer names an undefined warning again.
+        .transform(({ warning, ...answer }) => ({ ...answer, warning })),
+      z.object({
+        scope: z.literal('resolved'),
+        select: z.literal('session'),
+        items: z.array(
+          evaluatedItem.extend({ sessionEvents: z.array(itemEvent) }),
+        ),
+        staleChecks,
+      }),
+    ]),
+  },
+  'views/saveChecks': {
+    effect: 'write',
+    params: z.tuple([ranChecks]),
+    answer: z.array(evaluatedItem),
+  },
+  'views/ready': {
+    effect: 'write',
+    params: z.tuple([viewScope, ranChecks.optional()]),
+    answer: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('unregistered'), checkout: gitRepository }),
+      z.object({ kind: z.literal('checks-needed'), staleChecks }),
+      z.object({
+        kind: z.literal('marked'),
+        items: z.array(
+          z.discriminatedUnion('readiness', [
+            backlogItem.extend({
+              readiness: z.literal('ready'),
+              newlyReady: z.boolean(),
+            }),
+            backlogItem.extend({
+              readiness: z.literal('unknown'),
+              unknownConditions: z.array(condition),
+            }),
+          ]),
+        ),
+      }),
     ]),
   },
 } as const satisfies Record<
