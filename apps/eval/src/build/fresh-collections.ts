@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
 import { settings } from '../startup.ts';
@@ -80,7 +81,11 @@ console.log(
 // The card of the snapshot, with a split of each subset's queries config for
 // each split: a config of several splits is read by the split's name, so dev
 // and test name the shared files that the only split named before.
-const repo = await mkdtemp(join(tmpdir(), 'agent-backlog-search-fresh-'));
+// Not disposed: the folder outlives the script, so its files can be read at the
+// path that the script prints last.
+const { path: repo } = await new TemporaryFiles().directory(
+  'agent-backlog-search-fresh-',
+);
 let card = await readText('README.md');
 card = withSplits(card, 'queries.jsonl', ['dev', 'test'], {
   path: FRESH_QUERIES.lookups,

@@ -1,11 +1,12 @@
 import { hash } from 'node:crypto';
-import { glob, mkdtemp, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { glob, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { createRepo, repoExists, uploadFiles } from '@huggingface/hub';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import { TemporaryFiles } from '@zukhruf/fs';
 
 import { settings } from '../startup.ts';
 import { AgentSearches } from './agent-searches.ts';
@@ -34,7 +35,11 @@ const searches = await new AgentSearches(14).pairs(items);
 // A write adds the rows that the shared files lack and changes none, so each
 // build writes a fresh folder, outside the repository: its files hold the
 // private text of every backlog.
-const repo = await mkdtemp(join(tmpdir(), 'agent-backlog-search-'));
+// Not disposed: the folder outlives the script, so its files can be read at the
+// path that the script prints last.
+const { path: repo } = await new TemporaryFiles().directory(
+  'agent-backlog-search-',
+);
 // The card names duplicate's queries file first, so the duplicate subset's
 // queries, items' titles, go apart from the lookups' shared queries.jsonl.
 await writeFile(

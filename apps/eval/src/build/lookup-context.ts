@@ -1,10 +1,11 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
+import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
 import { settings } from '../startup.ts';
@@ -81,7 +82,11 @@ const history = corpus.map(({ id, createdAtMs, events }) => ({
   events,
 }));
 
-const repo = await mkdtemp(join(tmpdir(), 'agent-backlog-search-context-'));
+// Not disposed: the folder outlives the script, so its files can be read at the
+// path that the script prints last.
+const { path: repo } = await new TemporaryFiles().directory(
+  'agent-backlog-search-context-',
+);
 await writeFile(
   join(repo, HISTORY),
   history.map((row) => JSON.stringify(row)).join('\n') + '\n',

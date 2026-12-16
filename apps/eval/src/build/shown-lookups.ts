@@ -1,10 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { uploadFiles } from '@huggingface/hub';
+import { TemporaryFiles } from '@zukhruf/fs';
 
 import { dataset } from '../collections/agent-backlog.ts';
 import { settings } from '../startup.ts';
@@ -42,7 +43,11 @@ function why(queryId: string) {
   return 'unverified';
 }
 
-const repo = await mkdtemp(join(tmpdir(), 'agent-backlog-search-shown-'));
+// Not disposed: the folder outlives the script, so its files can be read at the
+// path that the script prints last.
+const { path: repo } = await new TemporaryFiles().directory(
+  'agent-backlog-search-shown-',
+);
 const counts: Record<string, Record<string, number>> = {};
 for (const path of FILES) {
   const text = await readText(path);

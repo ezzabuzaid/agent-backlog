@@ -1,5 +1,5 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { open } from '@zukhruf/sqlite-open';
 
@@ -226,7 +227,11 @@ const semaphore = new SemaphoreSlim(8);
 let spent = 0;
 const served = new Map<string, number>();
 
-const repo = await mkdtemp(join(tmpdir(), 'agent-backlog-search-synthetic-'));
+// Not disposed: the folder outlives the script, so its files can be read at the
+// path that the script prints last.
+const { path: repo } = await new TemporaryFiles().directory(
+  'agent-backlog-search-synthetic-',
+);
 // The snapshot's corpus, so every write keeps its bytes, and a card whose
 // configs send each subset's queries to a file of its own, so queries.jsonl
 // keeps its bytes too.
