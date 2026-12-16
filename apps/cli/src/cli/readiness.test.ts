@@ -647,9 +647,9 @@ test('doctor reports a missing package, an unreadable checkout, a condition not 
       using database = open(join(root, '.agent-backlog', 'backlog.sqlite'));
       database
         .prepare(
-          `UPDATE until_conditions
+          `UPDATE conditions
            SET created_at_ms = created_at_ms - 31 * 24 * 60 * 60 * 1000
-           WHERE item_id = ?`,
+           WHERE item_id = ? AND kind = 'until'`,
         )
         .run(old.id);
     }

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const REPOSITORIES_SQL = `
   CREATE TABLE repositories (
@@ -18,9 +18,15 @@ export const REPOSITORIES_SQL = `
   ON repositories (last_seen_at_ms DESC);
 `;
 
+/**
+ * AUTOINCREMENT never gives an id again, also after its item is deleted
+ * (sqlite.org/autoinc.html), so an id names one item for ever: a tombstone, a
+ * session event or an id that an agent wrote down never names a later item
+ * (#322).
+ */
 export const BACKLOG_ITEMS_SQL = `
   CREATE TABLE backlog_items (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     repository_id INTEGER NOT NULL
       REFERENCES repositories(id)
       ON DELETE RESTRICT,
@@ -58,6 +64,8 @@ export const BACKLOG_ITEMS_SQL = `
 
   CREATE INDEX backlog_items_global_status_idx
   ON backlog_items (status, updated_at_ms DESC);
+
+  CREATE INDEX backlog_items_version_idx ON backlog_items (version);
 `;
 
 export const BACKLOG_VIEWS_SQL = `
@@ -117,8 +125,6 @@ export const BACKLOG_VIEWS_SQL = `
  * each of its items its id as its version.
  */
 export const BACKLOG_VERSION_SQL = `
-  CREATE INDEX backlog_items_version_idx ON backlog_items (version);
-
   CREATE TABLE backlog_version (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     value INTEGER NOT NULL
@@ -134,9 +140,9 @@ export const BACKLOG_VERSION_SQL = `
 
   CREATE INDEX backlog_item_tombstones_version_idx
   ON backlog_item_tombstones (version);
+`;
 
-  -- An id that SQLite gives again (INTEGER PRIMARY KEY re-uses the greatest
-  -- deleted id) belongs to a new item, so the insert drops its tombstone.
+const BACKLOG_VERSION_TRIGGERS_SQL = `
   CREATE TRIGGER backlog_items_version_insert
   AFTER INSERT ON backlog_items
   BEGIN
@@ -144,7 +150,6 @@ export const BACKLOG_VERSION_SQL = `
     UPDATE backlog_items
     SET version = (SELECT value FROM backlog_version WHERE id = 1)
     WHERE id = NEW.id;
-    DELETE FROM backlog_item_tombstones WHERE item_id = NEW.id;
   END;
 
   CREATE TRIGGER backlog_items_version_delete
@@ -152,8 +157,7 @@ export const BACKLOG_VERSION_SQL = `
   BEGIN
     UPDATE backlog_version SET value = value + 1 WHERE id = 1;
     INSERT INTO backlog_item_tombstones (item_id, version)
-    VALUES (OLD.id, (SELECT value FROM backlog_version WHERE id = 1))
-    ON CONFLICT (item_id) DO UPDATE SET version = excluded.version;
+    VALUES (OLD.id, (SELECT value FROM backlog_version WHERE id = 1));
   END;
 `;
 
@@ -184,33 +188,60 @@ export const BACKLOG_TOUCH_TRIGGER_SQL = `
 const NOW_MS = `CAST(unixepoch('subsec') * 1000 AS INTEGER)`;
 const CHECK_STATE = `state TEXT NOT NULL CHECK (state IN ('met', 'not-met', 'unknown'))`;
 
-const READINESS_SQL = `
-  CREATE TABLE blocked_by_conditions (
+/**
+ * A table of one condition kind (ADR 0001) whose row shares its id with its
+ * row in `conditions` (ADR 0002). The foreign key takes the item and the kind
+ * too, so the row cannot name another item than its condition, and a kind
+ * table cannot hold a condition of another kind.
+ */
+function kindTable(table: string, kind: string, columns: string): string {
+  return `
+  CREATE TABLE ${table} (
     id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT GENERATED ALWAYS AS ('${kind}') VIRTUAL,
+    ${columns},
+    FOREIGN KEY (id, item_id, kind)
+      REFERENCES conditions (id, item_id, kind)
+      ON DELETE CASCADE
+  ) STRICT;`;
+}
+
+const READINESS_SQL = `
+  CREATE TABLE conditions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     item_id INTEGER NOT NULL
       REFERENCES backlog_items(id)
       ON DELETE CASCADE,
-    blocking_item_id INTEGER NOT NULL
+    kind TEXT NOT NULL CHECK (
+      kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')
+    ),
+    created_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS}),
+    UNIQUE (id, item_id, kind)
+  ) STRICT;
+
+  CREATE INDEX conditions_item_idx ON conditions (item_id);
+
+  ${kindTable(
+    'blocked_by_conditions',
+    'blocked-by',
+    `blocking_item_id INTEGER NOT NULL
       REFERENCES backlog_items(id)
       ON DELETE RESTRICT,
-    created_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS}),
     UNIQUE (item_id, blocking_item_id),
-    CHECK (item_id <> blocking_item_id)
-  ) STRICT;
+    CHECK (item_id <> blocking_item_id)`,
+  )}
 
   CREATE INDEX blocked_by_conditions_blocking_idx
   ON blocked_by_conditions (blocking_item_id);
 
-  CREATE TABLE published_conditions (
-    id INTEGER PRIMARY KEY,
-    item_id INTEGER NOT NULL
-      REFERENCES backlog_items(id)
-      ON DELETE CASCADE,
-    package_name TEXT NOT NULL CHECK (length(trim(package_name)) > 0),
+  ${kindTable(
+    'published_conditions',
+    'published',
+    `package_name TEXT NOT NULL CHECK (length(trim(package_name)) > 0),
     version_range TEXT NOT NULL CHECK (length(trim(version_range)) > 0),
-    created_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS}),
-    UNIQUE (item_id, package_name, version_range)
-  ) STRICT;
+    UNIQUE (item_id, package_name, version_range)`,
+  )}
 
   CREATE TABLE published_checks (
     condition_id INTEGER PRIMARY KEY
@@ -221,18 +252,15 @@ const READINESS_SQL = `
     checked_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
   ) STRICT;
 
-  CREATE TABLE clean_conditions (
-    id INTEGER PRIMARY KEY,
-    item_id INTEGER NOT NULL
-      REFERENCES backlog_items(id)
-      ON DELETE CASCADE,
-    repository_id INTEGER NOT NULL
+  ${kindTable(
+    'clean_conditions',
+    'clean',
+    `repository_id INTEGER NOT NULL
       REFERENCES repositories(id)
       ON DELETE RESTRICT,
     glob TEXT NOT NULL CHECK (length(trim(glob)) > 0),
-    created_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS}),
-    UNIQUE (item_id, repository_id, glob)
-  ) STRICT;
+    UNIQUE (item_id, repository_id, glob)`,
+  )}
 
   CREATE TABLE clean_checks (
     condition_id INTEGER PRIMARY KEY
@@ -243,14 +271,11 @@ const READINESS_SQL = `
     checked_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
   ) STRICT;
 
-  CREATE TABLE until_conditions (
-    id INTEGER PRIMARY KEY,
-    item_id INTEGER NOT NULL
-      REFERENCES backlog_items(id)
-      ON DELETE CASCADE,
-    text TEXT NOT NULL CHECK (length(trim(text)) > 0),
-    created_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
-  ) STRICT;
+  ${kindTable(
+    'until_conditions',
+    'until',
+    `text TEXT NOT NULL CHECK (length(trim(text)) > 0)`,
+  )}
 
   CREATE TABLE until_met (
     condition_id INTEGER PRIMARY KEY
@@ -260,14 +285,11 @@ const READINESS_SQL = `
     met_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
   ) STRICT;
 
-  CREATE TABLE decision_conditions (
-    id INTEGER PRIMARY KEY,
-    item_id INTEGER NOT NULL
-      REFERENCES backlog_items(id)
-      ON DELETE CASCADE,
-    question TEXT NOT NULL CHECK (length(trim(question)) > 0),
-    created_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
-  ) STRICT;
+  ${kindTable(
+    'decision_conditions',
+    'decision',
+    `question TEXT NOT NULL CHECK (length(trim(question)) > 0)`,
+  )}
 
   CREATE TABLE decision_answers (
     condition_id INTEGER PRIMARY KEY
@@ -293,8 +315,8 @@ const READINESS_SQL = `
  * Each write of an item by a Claude Code session (CLAUDE_CODE_SESSION_ID)
  * leaves one event, so a session can list the items it touched. An event
  * outlives its item: `remove` records one, so item_id has no foreign key, as
- * backlog_item_tombstones has none. An id that SQLite gives again belongs to a
- * new item, so the insert drops the events of the old one.
+ * backlog_item_tombstones has none. No later item takes the id of a removed
+ * one (BACKLOG_ITEMS_SQL), so the events of an id are the events of one item.
  */
 const ITEM_EVENTS_SQL = `
   CREATE TABLE item_events (
@@ -307,23 +329,186 @@ const ITEM_EVENTS_SQL = `
   ) STRICT;
 
   CREATE INDEX item_events_session_idx ON item_events (session);
-
-  CREATE TRIGGER item_events_reused_id
-  AFTER INSERT ON backlog_items
-  BEGIN
-    DELETE FROM item_events WHERE item_id = NEW.id;
-  END;
 `;
 
 export const SCHEMA_SQL = [
   REPOSITORIES_SQL,
   BACKLOG_ITEMS_SQL,
   BACKLOG_VERSION_SQL,
+  BACKLOG_VERSION_TRIGGERS_SQL,
   BACKLOG_VIEWS_SQL,
   BACKLOG_TOUCH_TRIGGER_SQL,
   READINESS_SQL,
   ITEM_EVENTS_SQL,
 ].join('\n');
+
+const ITEM_COLUMNS = `id, repository_id, title, description, kind, work_type,
+  source, created_at_ms, updated_at_ms, completed_at_ms, version`;
+
+/**
+ * Schema 7 to 8: every condition takes one id across the kinds, in the order
+ * of its creation, and backlog_items takes AUTOINCREMENT (ADR 0002).
+ *
+ * SQLite cannot add AUTOINCREMENT to a table, so the step makes backlog_items
+ * again (sqlite.org/lang_altertable.html#otheralter). With foreign keys on, a
+ * DROP TABLE first deletes every row (sqlite.org/foreignkeys.html#fk_schemacommands):
+ * that would cascade to the rows that reference the table, or fail on a
+ * RESTRICT. The step cannot turn foreign keys off inside its transaction, so it
+ * copies every table that references backlog_items to temp, drops them from the
+ * children up, makes them again from the parents down, and copies the rows
+ * back. The drop of backlog_items drops its triggers with it, and the step
+ * makes them again after the rows are back, so the copy writes no version and
+ * no tombstone.
+ *
+ * The conditions take ids in the order of created_at_ms; a tie goes by the
+ * order of the kind tables, then by the old id. The new ids start above the
+ * greatest old id of any kind, so an old id that an agent wrote down names no
+ * condition after the step. The sequence of item ids starts
+ * above every id that the file ever gave: a removed item can be the greatest
+ * one, and only its tombstone or its events keep its id.
+ */
+const SCHEMA_7_TO_8_SQL = `
+  CREATE TEMP TABLE condition_ids_7 AS
+  SELECT
+    row_number() OVER (ORDER BY created_at_ms, kind_order, old_id)
+      + (SELECT max(id) FROM (
+          SELECT coalesce(max(id), 0) AS id FROM blocked_by_conditions
+          UNION ALL SELECT coalesce(max(id), 0) FROM published_conditions
+          UNION ALL SELECT coalesce(max(id), 0) FROM clean_conditions
+          UNION ALL SELECT coalesce(max(id), 0) FROM until_conditions
+          UNION ALL SELECT coalesce(max(id), 0) FROM decision_conditions
+        )) AS id,
+    kind, old_id, item_id, created_at_ms
+  FROM (
+    SELECT 'blocked-by' AS kind, 1 AS kind_order, id AS old_id, item_id,
+      created_at_ms
+    FROM blocked_by_conditions
+    UNION ALL
+    SELECT 'published', 2, id, item_id, created_at_ms FROM published_conditions
+    UNION ALL
+    SELECT 'clean', 3, id, item_id, created_at_ms FROM clean_conditions
+    UNION ALL
+    SELECT 'until', 4, id, item_id, created_at_ms FROM until_conditions
+    UNION ALL
+    SELECT 'decision', 5, id, item_id, created_at_ms FROM decision_conditions
+  );
+
+  CREATE TEMP TABLE backlog_items_7 AS SELECT ${ITEM_COLUMNS} FROM backlog_items;
+  CREATE TEMP TABLE blocked_by_conditions_7 AS SELECT * FROM blocked_by_conditions;
+  CREATE TEMP TABLE published_conditions_7 AS SELECT * FROM published_conditions;
+  CREATE TEMP TABLE published_checks_7 AS SELECT * FROM published_checks;
+  CREATE TEMP TABLE clean_conditions_7 AS SELECT * FROM clean_conditions;
+  CREATE TEMP TABLE clean_checks_7 AS SELECT * FROM clean_checks;
+  CREATE TEMP TABLE until_conditions_7 AS SELECT * FROM until_conditions;
+  CREATE TEMP TABLE until_met_7 AS SELECT * FROM until_met;
+  CREATE TEMP TABLE decision_conditions_7 AS SELECT * FROM decision_conditions;
+  CREATE TEMP TABLE decision_answers_7 AS SELECT * FROM decision_answers;
+  CREATE TEMP TABLE ready_marks_7 AS SELECT * FROM ready_marks;
+
+  DROP VIEW backlog;
+  DROP VIEW repository_backlog_summary;
+  DROP TABLE published_checks;
+  DROP TABLE clean_checks;
+  DROP TABLE until_met;
+  DROP TABLE decision_answers;
+  DROP TABLE blocked_by_conditions;
+  DROP TABLE published_conditions;
+  DROP TABLE clean_conditions;
+  DROP TABLE until_conditions;
+  DROP TABLE decision_conditions;
+  DROP TABLE ready_marks;
+  DROP TABLE backlog_items;
+
+  ${BACKLOG_ITEMS_SQL}
+  INSERT INTO backlog_items (${ITEM_COLUMNS})
+  SELECT ${ITEM_COLUMNS} FROM temp.backlog_items_7;
+
+  DELETE FROM sqlite_sequence WHERE name = 'backlog_items';
+  INSERT INTO sqlite_sequence (name, seq)
+  SELECT 'backlog_items', max(
+    (SELECT coalesce(max(id), 0) FROM backlog_items),
+    (SELECT coalesce(max(item_id), 0) FROM backlog_item_tombstones),
+    (SELECT coalesce(max(item_id), 0) FROM item_events)
+  );
+
+  ${BACKLOG_VERSION_TRIGGERS_SQL}
+  ${BACKLOG_VIEWS_SQL}
+  ${BACKLOG_TOUCH_TRIGGER_SQL}
+  ${READINESS_SQL}
+
+  INSERT INTO conditions (id, item_id, kind, created_at_ms)
+  SELECT id, item_id, kind, created_at_ms FROM temp.condition_ids_7;
+
+  INSERT INTO blocked_by_conditions (id, item_id, blocking_item_id)
+  SELECT ids.id, old.item_id, old.blocking_item_id
+  FROM temp.blocked_by_conditions_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'blocked-by' AND ids.old_id = old.id;
+
+  INSERT INTO published_conditions (id, item_id, package_name, version_range)
+  SELECT ids.id, old.item_id, old.package_name, old.version_range
+  FROM temp.published_conditions_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'published' AND ids.old_id = old.id;
+
+  INSERT INTO published_checks (condition_id, state, detail, checked_at_ms)
+  SELECT ids.id, old.state, old.detail, old.checked_at_ms
+  FROM temp.published_checks_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'published' AND ids.old_id = old.condition_id;
+
+  INSERT INTO clean_conditions (id, item_id, repository_id, glob)
+  SELECT ids.id, old.item_id, old.repository_id, old.glob
+  FROM temp.clean_conditions_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'clean' AND ids.old_id = old.id;
+
+  INSERT INTO clean_checks (condition_id, state, detail, checked_at_ms)
+  SELECT ids.id, old.state, old.detail, old.checked_at_ms
+  FROM temp.clean_checks_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'clean' AND ids.old_id = old.condition_id;
+
+  INSERT INTO until_conditions (id, item_id, text)
+  SELECT ids.id, old.item_id, old.text
+  FROM temp.until_conditions_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'until' AND ids.old_id = old.id;
+
+  INSERT INTO until_met (condition_id, note, met_at_ms)
+  SELECT ids.id, old.note, old.met_at_ms
+  FROM temp.until_met_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'until' AND ids.old_id = old.condition_id;
+
+  INSERT INTO decision_conditions (id, item_id, question)
+  SELECT ids.id, old.item_id, old.question
+  FROM temp.decision_conditions_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'decision' AND ids.old_id = old.id;
+
+  INSERT INTO decision_answers (condition_id, answer, answered_at_ms)
+  SELECT ids.id, old.answer, old.answered_at_ms
+  FROM temp.decision_answers_7 AS old
+  JOIN temp.condition_ids_7 AS ids
+    ON ids.kind = 'decision' AND ids.old_id = old.condition_id;
+
+  INSERT INTO ready_marks (item_id, marked_at_ms)
+  SELECT item_id, marked_at_ms FROM temp.ready_marks_7;
+
+  DROP TABLE temp.condition_ids_7;
+  DROP TABLE temp.backlog_items_7;
+  DROP TABLE temp.blocked_by_conditions_7;
+  DROP TABLE temp.published_conditions_7;
+  DROP TABLE temp.published_checks_7;
+  DROP TABLE temp.clean_conditions_7;
+  DROP TABLE temp.clean_checks_7;
+  DROP TABLE temp.until_conditions_7;
+  DROP TABLE temp.until_met_7;
+  DROP TABLE temp.decision_conditions_7;
+  DROP TABLE temp.decision_answers_7;
+  DROP TABLE temp.ready_marks_7;
+`;
 
 /**
  * The SQL that takes a file from the schema of its key to the next schema.
@@ -336,8 +521,10 @@ export const SCHEMA_UPGRADES: ReadonlyMap<number, string> = new Map([
       `ALTER TABLE backlog_items
        ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
        UPDATE backlog_items SET version = id;
+       CREATE INDEX backlog_items_version_idx ON backlog_items (version);
        DROP TRIGGER backlog_items_touch;`,
       BACKLOG_VERSION_SQL,
+      BACKLOG_VERSION_TRIGGERS_SQL,
       BACKLOG_TOUCH_TRIGGER_SQL,
     ].join('\n'),
   ],
@@ -351,4 +538,5 @@ export const SCHEMA_UPGRADES: ReadonlyMap<number, string> = new Map([
      DROP TABLE backlog_items_fts;`,
   ],
   [6, ITEM_EVENTS_SQL],
+  [7, SCHEMA_7_TO_8_SQL],
 ]);

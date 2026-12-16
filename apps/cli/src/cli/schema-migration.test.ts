@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
+import type { Condition } from '@agent-backlog/backlog';
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
 import { cliUnderTest } from '../testing/cli-under-test.ts';
@@ -294,6 +295,29 @@ const SCHEMA_6_SQL = `
   PRAGMA user_version = 6;
 `;
 
+// The schema-7 SQL: schema 6 and the session events, as schema.ts held them
+// before schema 8 (git history of src/database/schema.ts), written directly
+// for the same reason as schema 4.
+const SCHEMA_7_SQL = `
+  ${SCHEMA_6_SQL}
+
+  CREATE TABLE item_events (
+    item_id INTEGER NOT NULL,
+    session TEXT NOT NULL CHECK (length(trim(session)) > 0),
+    action TEXT NOT NULL CHECK (
+      action IN ('add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen', 'remove')
+    ),
+    at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE INDEX item_events_session_idx ON item_events (session);
+  CREATE TRIGGER item_events_reused_id AFTER INSERT ON backlog_items
+  BEGIN
+    DELETE FROM item_events WHERE item_id = NEW.id;
+  END;
+
+  PRAGMA user_version = 7;
+`;
+
 // A schema-4 backlog in WAL mode, as the live file is, with two items whose
 // ids have gaps, as deletes leave them: #3 and #7, #7 done.
 async function schema4Backlog(home: string) {
@@ -358,7 +382,7 @@ const ids = (stdout: string) =>
     .map((item: { id: number }) => item.id)
     .sort((a: number, b: number) => a - b);
 
-test('a schema-4 backlog opens as schema 7 with its items, their ids and their search', async () => {
+test('a schema-4 backlog opens as schema 8 with its items, their ids and their search', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -388,7 +412,7 @@ test('a schema-4 backlog opens as schema 7 with its items, their ids and their s
         ['Schema', 'Integrity'].includes(check.label),
       )
       .map((check: { detail: string }) => check.detail),
-    ['Version 7', 'PRAGMA integrity_check passed'],
+    ['Version 8', 'PRAGMA integrity_check passed'],
   );
 });
 
@@ -409,7 +433,7 @@ async function schema6Backlog(home: string) {
   `);
 }
 
-test('a schema-6 backlog opens as schema 7 with its items and no session events, and records the writes of a session after', async () => {
+test('a schema-6 backlog opens as schema 8 with its items and no session events, and records the writes of a session after', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -449,7 +473,7 @@ test('a schema-6 backlog opens as schema 7 with its items and no session events,
         ['Schema', 'Integrity'].includes(check.label),
       )
       .map((check: { detail: string }) => check.detail),
-    ['Version 7', 'PRAGMA integrity_check passed'],
+    ['Version 8', 'PRAGMA integrity_check passed'],
   );
   const done = agentBacklog(home, alpha, ['done', '3', '--json'], 'session-a');
   assert.equal(done.status, 0, done.stderr || done.stdout);
@@ -557,4 +581,298 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
     ),
     Array.from({ length: 4 }, () => [3, 7]),
   );
+});
+
+// A schema-7 backlog whose conditions of each kind start their ids at 1, as
+// each kind table gave them, with times that set their order:
+// - #1 is open and has no condition, and was ready at the last `ready`.
+// - #2 is blocked by #1 (1000), waits on @fake/pkg@^1, met (1000), and on a
+//   clean src/** in its repository, met (900).
+// - #3 waits until "a third copy appears", met with a note (1100), and on a
+//   decision, answered (1050).
+// - #4 waits on a decision with no answer (1300).
+// - #5 waits until "the release ships" (1200).
+// - #9, the greatest id, was removed by session-a.
+async function schema7Backlog(home: string, gitCommonDirectory: string) {
+  const directory = join(home, '.agent-backlog');
+  await mkdir(directory);
+  // An owner's open sets the write-ahead log.
+  using database = open(join(directory, 'backlog.sqlite'));
+  database.exec(SCHEMA_7_SQL);
+  database
+    .prepare(
+      `INSERT INTO repositories (id, name, git_common_directory)
+       VALUES (1, 'alpha', ?)`,
+    )
+    .run(gitCommonDirectory);
+  database.exec(`
+    INSERT INTO backlog_items (id, repository_id, title, kind, work_type)
+    VALUES (1, 1, 'publish the parser', 'feature', 'internal'),
+           (2, 1, 'adopt the parser', 'feature', 'internal'),
+           (3, 1, 'extract the helper', 'debt', 'internal'),
+           (4, 1, 'pick a clock', 'feature', 'internal'),
+           (5, 1, 'announce the release', 'feature', 'business'),
+           (9, 1, 'removed last', 'debt', 'internal');
+    DELETE FROM backlog_items WHERE id = 9;
+    INSERT INTO item_events (item_id, session, action)
+    VALUES (9, 'session-a', 'remove');
+
+    INSERT INTO blocked_by_conditions (id, item_id, blocking_item_id, created_at_ms)
+    VALUES (1, 2, 1, 1000);
+    INSERT INTO published_conditions (id, item_id, package_name, version_range, created_at_ms)
+    VALUES (1, 2, '@fake/pkg', '^1', 1000);
+    INSERT INTO published_checks (condition_id, state, detail)
+    VALUES (1, 'met', '@fake/pkg 1.2.0 satisfies ^1');
+    INSERT INTO clean_conditions (id, item_id, repository_id, glob, created_at_ms)
+    VALUES (1, 2, 1, 'src/**', 900);
+    INSERT INTO clean_checks (condition_id, state, detail)
+    VALUES (1, 'met', 'No uncommitted files match src/**');
+    INSERT INTO until_conditions (id, item_id, text, created_at_ms)
+    VALUES (1, 3, 'a third copy appears', 1100),
+           (40, 5, 'the release ships', 1200);
+    INSERT INTO until_met (condition_id, note) VALUES (1, 'packages/x copies it');
+    INSERT INTO decision_conditions (id, item_id, question, created_at_ms)
+    VALUES (1, 3, 'Which name?', 1050),
+           (2, 4, 'Which clock?', 1300);
+    INSERT INTO decision_answers (condition_id, answer) VALUES (1, 'helpers');
+    INSERT INTO ready_marks (item_id) VALUES (1);
+  `);
+}
+
+test('a schema-7 backlog opens as schema 8 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-migration-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  await schema7Backlog(home, join(alpha, '.git'));
+
+  const listed = agentBacklog(home, alpha, ['list', '--all-repos', '--json']);
+
+  assert.equal(listed.status, 0, listed.stderr || listed.stdout);
+  const doctor = JSON.parse(
+    agentBacklog(home, alpha, ['doctor', '--json']).stdout,
+  );
+  assert.equal(doctor.ok, true, JSON.stringify(doctor));
+  assert.deepEqual(
+    doctor.checks
+      .filter((check: { label: string }) =>
+        ['Schema', 'Integrity'].includes(check.label),
+      )
+      .map((check: { detail: string }) => check.detail),
+    ['Version 8', 'PRAGMA integrity_check passed'],
+  );
+  assert.deepEqual(
+    JSON.parse(listed.stdout)
+      .map((item: { id: number; readiness: string }) => [
+        item.id,
+        item.readiness,
+      ])
+      .sort(([a]: [number], [b]: [number]) => a - b),
+    [
+      [1, 'ready'],
+      [2, 'waiting'],
+      [3, 'ready'],
+      [4, 'waiting'],
+      [5, 'waiting'],
+    ],
+  );
+  const conditions: Condition[] = [2, 3, 4, 5].flatMap(
+    (id) =>
+      JSON.parse(
+        agentBacklog(home, alpha, ['show', String(id), '--json']).stdout,
+      ).conditions,
+  );
+  const shape = (condition: Condition) => {
+    const { id, kind, itemId, createdAtMs } = condition;
+    switch (condition.kind) {
+      case 'blocked-by':
+        return [id, kind, itemId, createdAtMs, condition.blockingItemId];
+      case 'published':
+        return [
+          id,
+          kind,
+          itemId,
+          createdAtMs,
+          condition.packageName,
+          condition.range,
+          condition.check?.detail,
+        ];
+      case 'clean':
+        return [
+          id,
+          kind,
+          itemId,
+          createdAtMs,
+          condition.glob,
+          condition.check?.state,
+        ];
+      case 'until':
+        return [
+          id,
+          kind,
+          itemId,
+          createdAtMs,
+          condition.text,
+          condition.met?.note ?? null,
+        ];
+      case 'decision':
+        return [
+          id,
+          kind,
+          itemId,
+          createdAtMs,
+          condition.question,
+          condition.answer?.text ?? null,
+        ];
+    }
+  };
+  // One sequence in the order of creation, above the greatest old id (40); a
+  // tie goes by the order of the kind tables.
+  assert.deepEqual(
+    conditions.map(shape).sort(([a], [b]) => Number(a) - Number(b)),
+    [
+      [41, 'clean', 2, 900, 'src/**', 'met'],
+      [42, 'blocked-by', 2, 1000, 1],
+      [
+        43,
+        'published',
+        2,
+        1000,
+        '@fake/pkg',
+        '^1',
+        '@fake/pkg 1.2.0 satisfies ^1',
+      ],
+      [44, 'decision', 3, 1050, 'Which name?', 'helpers'],
+      [45, 'until', 3, 1100, 'a third copy appears', 'packages/x copies it'],
+      [46, 'until', 5, 1200, 'the release ships', null],
+      [47, 'decision', 4, 1300, 'Which clock?', null],
+    ],
+  );
+  const decisions = JSON.parse(
+    agentBacklog(home, alpha, ['decisions', '--all-repos', '--json']).stdout,
+  );
+  assert.deepEqual(
+    decisions.map((decision: { conditionId: number; itemId: number }) => [
+      decision.conditionId,
+      decision.itemId,
+    ]),
+    [[47, 4]],
+  );
+  const ready = JSON.parse(
+    agentBacklog(home, alpha, ['ready', '--all-repos', '--json']).stdout,
+  );
+  assert.deepEqual(
+    ready.map((entry: { id: number; newlyReady: boolean }) => [
+      entry.id,
+      entry.newlyReady,
+    ]),
+    [
+      [3, true],
+      [1, false],
+    ],
+  );
+});
+
+test('after a schema-7 backlog opens, an until condition is met by its new id, its old id names no condition, and a new item does not take the id of the removed last item', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-migration-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  await schema7Backlog(home, join(alpha, '.git'));
+
+  const metByOldId = agentBacklog(home, alpha, [
+    'met',
+    '40',
+    '--note',
+    'v2 is out',
+    '--json',
+  ]);
+  const met = agentBacklog(home, alpha, [
+    'met',
+    '46',
+    '--note',
+    'v2 is out',
+    '--json',
+  ]);
+  const added = agentBacklog(home, alpha, [
+    'add',
+    'filed after the migration',
+    '--kind',
+    'debt',
+    '--work-type',
+    'internal',
+    '--json',
+  ]);
+
+  assert.notEqual(metByOldId.status, 0, metByOldId.stdout);
+  assert.match(metByOldId.stderr, /40/);
+  assert.equal(met.status, 0, met.stderr || met.stdout);
+  const shown = JSON.parse(met.stdout);
+  assert.deepEqual(
+    [shown.id, shown.readiness, shown.conditions[0].met.note],
+    [5, 'ready', 'v2 is out'],
+  );
+  assert.equal(added.status, 0, added.stderr || added.stdout);
+  assert.equal(JSON.parse(added.stdout).id, 10);
+});
+
+test('an item added after the greatest item is removed does not take its id', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-migration-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const add = (title: string): number => {
+    const item: { id: number } = JSON.parse(
+      agentBacklog(home, alpha, [
+        'add',
+        title,
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ]).stdout,
+    );
+    return item.id;
+  };
+  add('first');
+  const removed = add('removed');
+  agentBacklog(home, alpha, ['remove', String(removed), '--yes', '--json']);
+
+  const next = add('next');
+
+  assert.equal(next, removed + 1);
+});
+
+test('a condition added after the greatest condition is removed with its item does not take its id', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-migration-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const addWaiting = (title: string) => {
+    const item: { id: number; conditions: { id: number }[] } = JSON.parse(
+      agentBacklog(home, alpha, [
+        'add',
+        title,
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--until',
+        'a third copy appears',
+        '--json',
+      ]).stdout,
+    );
+    return item;
+  };
+  const removed = addWaiting('removed');
+  agentBacklog(home, alpha, ['remove', String(removed.id), '--yes', '--json']);
+
+  const next = addWaiting('next');
+
+  assert.equal(next.conditions[0]?.id, (removed.conditions[0]?.id ?? 0) + 1);
 });

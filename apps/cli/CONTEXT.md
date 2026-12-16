@@ -7,6 +7,9 @@ these words with these meanings. Use no other word for the same thing.
 
 **Item**: one unit of work in the backlog. An item belongs to one repository.
 
+**Item ID**: the number of an item. The tool never gives the ID of a removed
+item to a new item.
+
 **Repository**: a Git repository that the tool knows. The tool identifies it by
 its Git common directory. A checkout that moves or is cloned again has a new
 one; `repos move` points the repository at it and keeps its id and items.
@@ -25,6 +28,9 @@ These terms describe the design of #4203.
 
 **Condition**: a fact that must be true before work on an item can start. An
 item has zero or more conditions.
+
+**Condition ID**: the number of a condition. Two conditions never have the same
+ID, also when they are of different kinds.
 
 **Met**: a condition is met when its fact is true.
 

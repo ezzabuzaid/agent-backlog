@@ -60,52 +60,61 @@ export class ConditionRepository implements BacklogConditions {
   list(itemIds?: readonly number[]): StoredCondition[] {
     const scope =
       itemIds === undefined
-        ? `item_id IN (SELECT id FROM backlog_items WHERE status = 'open')`
-        : `item_id IN (SELECT value FROM json_each(?))`;
+        ? `kinds.item_id IN (SELECT id FROM backlog_items WHERE status = 'open')`
+        : `kinds.item_id IN (SELECT value FROM json_each(?))`;
     const parameters: SQLInputValue[] =
       itemIds === undefined ? [] : [JSON.stringify(itemIds)];
 
     return [
       ...this.#all(
-        `SELECT conditions.*, blocking.status AS blocking_status
-         FROM blocked_by_conditions AS conditions
+        `SELECT kinds.*, conditions.created_at_ms,
+           blocking.status AS blocking_status
+         FROM blocked_by_conditions AS kinds
+         JOIN conditions ON conditions.id = kinds.id
          JOIN backlog_items AS blocking
-           ON blocking.id = conditions.blocking_item_id
+           ON blocking.id = kinds.blocking_item_id
          WHERE ${scope}`,
         parameters,
       ).map(toBlockedBy),
       ...this.#all(
-        `SELECT conditions.*, checks.state, checks.detail, checks.checked_at_ms
-         FROM published_conditions AS conditions
+        `SELECT kinds.*, conditions.created_at_ms,
+           checks.state, checks.detail, checks.checked_at_ms
+         FROM published_conditions AS kinds
+         JOIN conditions ON conditions.id = kinds.id
          LEFT JOIN published_checks AS checks
-           ON checks.condition_id = conditions.id
+           ON checks.condition_id = kinds.id
          WHERE ${scope}`,
         parameters,
       ).map(toPublished),
       ...this.#all(
-        `SELECT conditions.*, checks.state, checks.detail, checks.checked_at_ms,
+        `SELECT kinds.*, conditions.created_at_ms,
+           checks.state, checks.detail, checks.checked_at_ms,
            repositories.name AS repository_name,
            repositories.git_common_directory
-         FROM clean_conditions AS conditions
-         JOIN repositories ON repositories.id = conditions.repository_id
+         FROM clean_conditions AS kinds
+         JOIN conditions ON conditions.id = kinds.id
+         JOIN repositories ON repositories.id = kinds.repository_id
          LEFT JOIN clean_checks AS checks
-           ON checks.condition_id = conditions.id
+           ON checks.condition_id = kinds.id
          WHERE ${scope}`,
         parameters,
       ).map(toClean),
       ...this.#all(
-        `SELECT conditions.*, until_met.note, until_met.met_at_ms
-         FROM until_conditions AS conditions
-         LEFT JOIN until_met ON until_met.condition_id = conditions.id
+        `SELECT kinds.*, conditions.created_at_ms,
+           until_met.note, until_met.met_at_ms
+         FROM until_conditions AS kinds
+         JOIN conditions ON conditions.id = kinds.id
+         LEFT JOIN until_met ON until_met.condition_id = kinds.id
          WHERE ${scope}`,
         parameters,
       ).map(toUntil),
       ...this.#all(
-        `SELECT conditions.*, decision_answers.answer,
-           decision_answers.answered_at_ms
-         FROM decision_conditions AS conditions
+        `SELECT kinds.*, conditions.created_at_ms,
+           decision_answers.answer, decision_answers.answered_at_ms
+         FROM decision_conditions AS kinds
+         JOIN conditions ON conditions.id = kinds.id
          LEFT JOIN decision_answers
-           ON decision_answers.condition_id = conditions.id
+           ON decision_answers.condition_id = kinds.id
          WHERE ${scope}`,
         parameters,
       ).map(toDecision),
@@ -181,9 +190,10 @@ export class ConditionRepository implements BacklogConditions {
   #openDecisions(clause: string, parameters: SQLInputValue[]): OpenDecision[] {
     return this.#all(
       `SELECT decisions.id AS condition_id, decisions.item_id,
-         decisions.question, decisions.created_at_ms,
+         decisions.question, conditions.created_at_ms,
          backlog.title AS item_title, backlog.repository_name
        FROM decision_conditions AS decisions
+       JOIN conditions ON conditions.id = decisions.id
        JOIN backlog ON backlog.id = decisions.item_id
        WHERE backlog.status = 'open'
          AND NOT EXISTS (
@@ -191,7 +201,7 @@ export class ConditionRepository implements BacklogConditions {
            WHERE decision_answers.condition_id = decisions.id
          )
          AND ${clause}
-       ORDER BY decisions.created_at_ms, decisions.id`,
+       ORDER BY conditions.created_at_ms, decisions.id`,
       parameters,
     ).map((row) => ({
       conditionId: readNumber(row, 'condition_id'),
@@ -263,11 +273,7 @@ export class ConditionRepository implements BacklogConditions {
       `SELECT id FROM backlog_items AS items
        WHERE status = 'open'
          AND instr(description, 'Trigger:') > 0
-         AND NOT EXISTS (SELECT 1 FROM blocked_by_conditions WHERE item_id = items.id)
-         AND NOT EXISTS (SELECT 1 FROM published_conditions WHERE item_id = items.id)
-         AND NOT EXISTS (SELECT 1 FROM clean_conditions WHERE item_id = items.id)
-         AND NOT EXISTS (SELECT 1 FROM until_conditions WHERE item_id = items.id)
-         AND NOT EXISTS (SELECT 1 FROM decision_conditions WHERE item_id = items.id)
+         AND NOT EXISTS (SELECT 1 FROM conditions WHERE item_id = items.id)
        ORDER BY id`,
       [],
     ).map((row) => readNumber(row, 'id'));
@@ -282,36 +288,54 @@ export class ConditionRepository implements BacklogConditions {
     return readNumber(row, 'now_ms');
   }
 
+  /**
+   * Writes the condition row and the row of its kind with the same id. A
+   * condition of the same item and fields is there already when the kind row
+   * stores nothing, so the condition row goes again.
+   */
   #insert(itemId: number, input: ConditionInput): void {
+    if (input.kind === 'decision') this.#refuseSecondOpenDecision(itemId);
+    if (input.kind === 'blocked-by') {
+      this.#refuseCycle(itemId, input.blockingItemId);
+    }
+    const row = this.#database
+      .prepare(
+        'INSERT INTO conditions (item_id, kind) VALUES (?, ?) RETURNING id',
+      )
+      .get(itemId, input.kind);
+    if (!row) throw new Error('Adding the condition returned no row.');
+    const id = readNumber(row, 'id');
+    if (this.#insertKind(id, itemId, input) === 0) {
+      this.#run('DELETE FROM conditions WHERE id = ?', [id]);
+    }
+  }
+
+  /** Writes the row of the condition's kind; the count of rows it wrote. */
+  #insertKind(id: number, itemId: number, input: ConditionInput): number {
     switch (input.kind) {
       case 'blocked-by':
-        this.#insertBlockedBy(itemId, input.blockingItemId);
-        return;
+        return this.#insertBlockedBy(id, itemId, input.blockingItemId);
       case 'published':
-        this.#run(
-          `INSERT INTO published_conditions (item_id, package_name, version_range)
-           VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
-          [itemId, input.packageName, input.range],
+        return this.#run(
+          `INSERT INTO published_conditions (id, item_id, package_name, version_range)
+           VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          [id, itemId, input.packageName, input.range],
         );
-        return;
       case 'clean':
-        this.#run(
-          `INSERT INTO clean_conditions (item_id, repository_id, glob)
-           VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
-          [itemId, input.repositoryId, input.glob],
+        return this.#run(
+          `INSERT INTO clean_conditions (id, item_id, repository_id, glob)
+           VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+          [id, itemId, input.repositoryId, input.glob],
         );
-        return;
       case 'until':
-        this.#run(
-          'INSERT INTO until_conditions (item_id, text) VALUES (?, ?)',
-          [itemId, input.text],
+        return this.#run(
+          'INSERT INTO until_conditions (id, item_id, text) VALUES (?, ?, ?)',
+          [id, itemId, input.text],
         );
-        return;
       case 'decision':
-        this.#refuseSecondOpenDecision(itemId);
-        this.#run(
-          'INSERT INTO decision_conditions (item_id, question) VALUES (?, ?)',
-          [itemId, input.question],
+        return this.#run(
+          'INSERT INTO decision_conditions (id, item_id, question) VALUES (?, ?, ?)',
+          [id, itemId, input.question],
         );
     }
   }
@@ -322,26 +346,28 @@ export class ConditionRepository implements BacklogConditions {
     if (open) throw new OpenDecisionExistsError(itemId, open.question);
   }
 
-  #insertBlockedBy(itemId: number, blockingItemId: number): void {
+  #refuseCycle(itemId: number, blockingItemId: number): void {
     const cycle = this.#database
       .prepare(
         `WITH RECURSIVE reached (id) AS (
            SELECT ?
            UNION
-           SELECT conditions.blocking_item_id
-           FROM blocked_by_conditions AS conditions
-           JOIN reached ON conditions.item_id = reached.id
+           SELECT edges.blocking_item_id
+           FROM blocked_by_conditions AS edges
+           JOIN reached ON edges.item_id = reached.id
          )
          SELECT 1 FROM reached WHERE id = ?`,
       )
       .get(blockingItemId, itemId);
     if (cycle) throw new BlockedByCycleError(itemId, blockingItemId);
+  }
 
+  #insertBlockedBy(id: number, itemId: number, blockingItemId: number): number {
     try {
-      this.#run(
-        `INSERT INTO blocked_by_conditions (item_id, blocking_item_id)
-         VALUES (?, ?) ON CONFLICT DO NOTHING`,
-        [itemId, blockingItemId],
+      return this.#run(
+        `INSERT INTO blocked_by_conditions (id, item_id, blocking_item_id)
+         VALUES (?, ?, ?) ON CONFLICT DO NOTHING`,
+        [id, itemId, blockingItemId],
       );
     } catch (error) {
       if (
@@ -353,8 +379,9 @@ export class ConditionRepository implements BacklogConditions {
     }
   }
 
-  #run(sql: string, parameters: SQLInputValue[]): void {
-    this.#database.prepare(sql).run(...parameters);
+  /** Runs a write; the count of rows it changed. */
+  #run(sql: string, parameters: SQLInputValue[]): number {
+    return Number(this.#database.prepare(sql).run(...parameters).changes);
   }
 
   #all(sql: string, parameters: SQLInputValue[]): Record<string, unknown>[] {
