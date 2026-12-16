@@ -94,12 +94,9 @@ export default async function merged(
         fused.passages.map(({ passage }) => passage.id),
       ).slice(0, options.topK);
       return {
-        // The rank as a score, best highest, for a reader that sorts by it.
-        passages: order.flatMap((id, rank) => {
+        passages: order.flatMap((id) => {
           const passage = passages.get(id);
-          return passage === undefined
-            ? []
-            : [{ passage, score: order.length - rank }];
+          return passage === undefined ? [] : [{ passage }];
         }),
         failures: new Map([...matched.failures, ...fused.failures]),
       };
