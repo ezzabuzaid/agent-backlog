@@ -1,7 +1,6 @@
 import type { Evaluation } from '@capricious/cli';
 
 import duplicate from '../collections/duplicate.ts';
-import umbrela from '../judges/umbrela-haiku.ts';
 import { measures } from '../measures.ts';
 import similarRerankedBacklog from '../systems/similar-reranked-backlog.ts';
 import similarReranked from '../systems/similar-reranked.ts';
@@ -21,7 +20,5 @@ export default {
     'similar-reranked-backlog': similarRerankedBacklog,
   },
   depth: 100,
-  pool: { depth: 10 },
-  judge: umbrela,
   measures,
 } satisfies Evaluation;

@@ -1,14 +1,22 @@
 import { anthropic } from '@ai-sdk/anthropic';
 import { UmbrelaJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
+import { AnthropicTokenCounter } from '@zukhruf/batch/anthropic';
 
-// The judge of every evaluation. It graded lookup-search@dev's pool once
-// (#8281 step B, bb25bc9); where no judge stage has run, an unjudged document
-// counts as not relevant. A judge run is a paid batch and needs Ezz's go each
-// time (AGENTS.md).
+// The judge of the lookup evaluations, whose shown-pick labels it checks
+// (#8281 step B). A judge run is a paid batch and needs Ezz's go each time
+// (AGENTS.md).
 export default {
   prompt: new UmbrelaJudge(),
   provider: anthropic.experimental_batch(),
   model: 'claude-haiku-5-5',
+  // Haiku 5.5 takes no temperature: @ai-sdk/anthropic 4.0.120 lists its
+  // sampling as unsupported and drops a temperature with a warning, and
+  // Anthropic takes no seed.
+  sampling: { kind: 'fixed' },
   providerOptions: { anthropic: { effort: 'low' } },
+  // The reply is { "rationale": "…", "score": n }; the default would be the
+  // model's 128,000.
+  maxOutputTokens: 4096,
+  counter: new AnthropicTokenCounter(),
 } satisfies Judge;

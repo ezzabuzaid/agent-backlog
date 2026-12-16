@@ -1,7 +1,6 @@
 import type { Evaluation } from '@capricious/cli';
 
 import duplicate from '../collections/duplicate.ts';
-import umbrela from '../judges/umbrela-haiku.ts';
 import { measures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
@@ -80,7 +79,5 @@ export default {
     'title-weight-10': titleWeight10,
   },
   depth: 100,
-  pool: { depth: 10 },
-  judge: umbrela,
   measures,
 } satisfies Evaluation;

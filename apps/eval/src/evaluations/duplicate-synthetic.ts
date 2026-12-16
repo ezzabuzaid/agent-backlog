@@ -1,7 +1,6 @@
 import type { Evaluation } from '@capricious/cli';
 
 import duplicate from '../collections/duplicate-synthetic.ts';
-import umbrela from '../judges/umbrela-haiku.ts';
 import { measures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
@@ -66,7 +65,5 @@ export default {
     'similar-window-100-windows-trigram': similarWindow100WindowsTrigram,
   },
   depth: 100,
-  pool: { depth: 10 },
-  judge: umbrela,
   measures,
 } satisfies Evaluation;
