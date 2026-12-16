@@ -51,7 +51,7 @@ Why: a run indexes a fixed snapshot, and each system reads the index on the run'
 
 - Each is a System of `@capricious/cli`, not a promptfoo provider: it builds its index on the scope and returns a retriever, and the runner asks it for its depth.
 - `search` is `everyWord` at the topK that the run asks. `similar` is `meaningAndWords` at topK 10, as the CLI asks for its `--limit`: the fusion window is the topK, so a deeper call would rank another top 10 than the CLI shows.
-- `merged` asks `everyWord` for every match and `meaningAndWords` for as many, orders them with `fusedOrder`, and cuts the list to the topK that the run asks. Each passage's score is its rank from the end of the list, so a reader that sorts by score keeps the order.
+- `merged` asks `everyWord` for every match and `meaningAndWords` for as many, orders them with `fusedOrder`, and cuts the list to the topK that the run asks. Its passages carry no score: the runner scores each document by its place (#8198).
 
 Why: the evaluation sets how deep a run reads, except where the depth changes what the CLI shows: `similar` keeps the CLI's 10.
 
