@@ -5,11 +5,11 @@ import {
   type SqliteMatch,
   type SqlitePassageStore,
 } from '@zukhruf/retrieval/sqlite';
+import { quoteIdentifier } from '@zukhruf/sql/sqlite';
 
 import {
   type FtsExpression,
   ftsPhrases,
-  identifier,
   queryTerms,
 } from './title-weight-match.ts';
 
@@ -44,7 +44,7 @@ export class PhraseBoostMatch<
       store: options.store,
       table: options.table,
     });
-    this.#table = identifier(options.table);
+    this.#table = quoteIdentifier(options.table);
   }
 
   hits(query: KeywordQuery): SqliteHits {

@@ -5,6 +5,7 @@ import {
   type SqliteMatch,
   type SqlitePassageStore,
 } from '@zukhruf/retrieval/sqlite';
+import { quoteIdentifier } from '@zukhruf/sql/sqlite';
 
 /**
  * The hits of an FTS5 query `expression` over a table of two columns, title
@@ -34,7 +35,7 @@ export class TitleWeightMatch<
       store: options.store,
       table: options.table,
     });
-    this.#table = identifier(options.table);
+    this.#table = quoteIdentifier(options.table);
     this.#titleWeight = options.titleWeight;
     this.#expression = options.expression;
   }
@@ -49,9 +50,6 @@ export class TitleWeightMatch<
     };
   }
 }
-
-/** A table name as one SQLite identifier, its `"` doubled, as the package quotes one. */
-export const identifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /**
  * Each term as an FTS5 phrase, with a `"` in it doubled, so no term of the
