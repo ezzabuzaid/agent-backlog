@@ -12,15 +12,10 @@ The data is the private Hugging Face dataset `ezzabuzaid/agent-backlog-search` a
 Every command reads `HF_TOKEN`, a read token of the dataset, from the repo's `.env`. Run them from the repo root:
 
 ```sh
+npx capricious list --root apps/eval/search --env-file .env
 npx capricious plan --root apps/eval/search --env-file .env
 npx capricious plan --check --root apps/eval/search --env-file .env
 npx capricious run lookup-search --root apps/eval/search --env-file .env
-```
-
-`list` takes no `--env-file` (capricious 0.1.4), so give the file to Node:
-
-```sh
-node --env-file=.env node_modules/.bin/capricious list --root apps/eval/search
 ```
 
 The stages write their outputs under `output/` (`capricious.config.ts`), each split in a folder of its own: `runs/<collection>/<split>/`, `scores/<evaluation>/<split>/`. The run files of `output/runs/` are committed, as ids and scores, and so are a decision's records, `output/decisions/<decision>/<split>.json`; `.prettierignore` leaves `output/` out, as the bin writes its JSON in its own style and a record keeps the bytes it was written with. `output/cache/` holds the search indexes, the vectors and the reranker's scores, all private text or of it, and stays out of git.
