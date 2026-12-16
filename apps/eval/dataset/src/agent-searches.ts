@@ -230,7 +230,7 @@ const NOUNS = new Set(['items', 'conditions', 'repos']);
 
 /**
  * The Bash calls of each transcript, main and subagent, in order: every call
- * that has its result, as the housekeeping skill's lib/session.mjs toolCalls
+ * that has its result, as agent-plugin apps/personal/skills/housekeeping/src/session.mjs toolCalls
  * walks them.
  */
 function bashTranscripts(trajectory: Trajectory): BashCall[][] {

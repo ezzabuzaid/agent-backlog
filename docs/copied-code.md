@@ -12,7 +12,7 @@ The same parts: `KeywordsOnlyWarning`. The different parts: its `code` (`AGENT_B
 
 The OpenRouter embedding model and its key reader left agent-backlog when `--similar` moved to a llama.cpp server, so agent-plugin `tools/google-tasks/src/search/openrouter-embedding-model.ts` has no copy here any more.
 
-The Linux read rule of a secret: the credential name is `<service>.<account>` (the Keychain's pair). 1) If `CREDENTIALS_DIRECTORY` is set and `<dir>/<name>` exists, its content is the value. 2) Else read `~/.config/credstore.encrypted/<name>` (missing means not set) and pipe its bytes on stdin to `systemd-creds --user decrypt --name=<name> - -`; its stdout is the value. Never a secret in argv; every other error propagates. Three copies hold this rule, all in agent-plugin: `tools/google-tasks` `openRouterApiKey`, `hooks/shell-guard/agent-shell.zsh` (the Nx cache credentials) and `tools/claude-pool` `token-file.ts`. The shared secret package that would hold it once is #6350, deferred by Ezz. Until then mirror every fix of the rule in all three copies and name each copy's file in the commit message.
+The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `tools/google-tasks` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
 
 ## C5: the query side of a Qwen3 search
 
@@ -34,7 +34,7 @@ The same parts: each white-space word of a text, or each keyword whole, is one F
 
 ## C11: run the configurations of a search space and record what each costs
 
-agent-plugin `skills/memory-curator/eval/run.ts` (the source, strike 1) and agent-plugin `skills/optimize/scripts/sweep.ts` with `sweep-store.ts` (the copy, written as littlebit `skills/improve-by-experiment` in littlebit 9a30fbf; moved in agent-plugin 008ef46). A third copy, agent-backlog `apps/sqlite-bench` (`bench.ts` `selected`, `experiment.ts` `runExperiment`), left with the bench on 2026-12-17.
+agent-plugin `apps/personal/skills/memory-curator/eval/run.ts` (the source, strike 1) and agent-plugin `apps/coding/skills/optimize/scripts/sweep.ts` with `sweep-store.ts` (the copy, written as littlebit `skills/improve-by-experiment` in littlebit 9a30fbf; moved in agent-plugin 008ef46 and 7fe381c). A third copy, agent-backlog `apps/sqlite-bench` (`bench.ts` `selected`, `experiment.ts` `runExperiment`), left with the bench on 2026-12-17.
 
 The same parts: take the configurations of a `@zukhruf/search-space` space, build each one's setup from its `values`, time it, record the 1-minute `os.loadavg()` beside each time, and store one record per configuration keyed by its id. The different parts: memory-curator runs each configuration once in grid order, also selects by `--slice`, `--smoke` and `--sample`, and writes a TREC run file and a cost file per id; the optimize sweep runs a design's configurations in a seeded order, times each with `measure`, and stores one row per run. Interim rule: mirror every fix of the same parts in both copies and name both files in the commit. A third consumer extracts them (#8114).
 
@@ -74,7 +74,7 @@ The same parts: the file name under the project's `output/cache/`, the table and
 
 ## M7: the tool calls of a Claude Code transcript with their results
 
-`apps/eval/dataset/src/agent-searches.ts` (the walk over `step.tool_calls`) and agent-plugin `skills/housekeeping/scripts/lib/session.mjs` (`toolCalls`), made 2026-12-07 in f28552e.
+`apps/eval/dataset/src/agent-searches.ts` (the walk over `step.tool_calls`) and agent-plugin `apps/personal/skills/housekeeping/src/session.mjs` (`toolCalls`), made 2026-12-07 in f28552e.
 
 The same parts: walk a `@deepagents/trajectory` trajectory's main steps and each subagent trajectory's steps, and join every `step.tool_calls` entry to the `step.observation.results` entry whose `source_call_id` is its `tool_call_id`, keeping only calls that have a result. The different part: the eval keeps each Bash call in order as its command, its result's text and its step's time (`at`; a step with no time throws), to check that a search printed the item an agent then picked and to give each lookup the time of its search (#8281); housekeeping keeps every tool with its input, cwd, times and result detail. On 2026-12-10 the eval's copy moved to retrieval-eval `apps/agent-backlog/src/build/` (459d6e2; since eb8b871 the walk is in `agent-searches.ts`), and on 2026-12-14 that root came back here as `apps/eval` and the promptfoo eval's `build-tests.ts` was deleted (#8172), so two copies remain. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #7532 holds the trigger: a third consumer, or deepagents #7526 shipping a reader that both switch to.
 
