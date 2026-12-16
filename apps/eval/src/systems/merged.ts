@@ -1,4 +1,5 @@
 import type { Topics } from '@zukhruf/evals/ranking';
+import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import {
   FusionRetriever,
   type RetrieveOptions,
@@ -54,13 +55,9 @@ export default async function merged(
     // the wrapper keeps the provider and model id of the stored vectors.
     model: wrapEmbeddingModel({
       model,
-      middleware: {
-        specificationVersion: 'v4',
-        transformParams: async ({ params }) => ({
-          ...params,
-          values: params.values.map((value) => `${QUERY_INSTRUCTION}${value}`),
-        }),
-      },
+      middleware: embeddingInstructionMiddleware({
+        instruction: QUERY_INSTRUCTION,
+      }),
     }),
   });
   const everyWord = new SqliteBM25Retriever({

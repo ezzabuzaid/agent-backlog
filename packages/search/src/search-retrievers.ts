@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { SqliteContract } from '@eltjs/vectorizer/sqlite';
+import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   AndMatch,
@@ -49,13 +50,9 @@ export function searchRetrievers(options: {
     // the wrapper keeps the provider and model id of the stored vectors.
     model: wrapEmbeddingModel({
       model,
-      middleware: {
-        specificationVersion: 'v4',
-        transformParams: async ({ params }) => ({
-          ...params,
-          values: params.values.map((value) => `${QUERY_INSTRUCTION}${value}`),
-        }),
-      },
+      middleware: embeddingInstructionMiddleware({
+        instruction: QUERY_INSTRUCTION,
+      }),
     }),
   });
   return {

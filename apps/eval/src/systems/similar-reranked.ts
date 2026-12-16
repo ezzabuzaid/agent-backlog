@@ -1,6 +1,7 @@
 import { createCohere } from '@ai-sdk/cohere';
 import type { Topics } from '@zukhruf/evals/ranking';
 import {
+  embeddingInstructionMiddleware,
   rerankingCacheMiddleware,
   wrapRerankingModel,
 } from '@zukhruf/model-middleware';
@@ -54,13 +55,9 @@ export default async function similarReranked(
     // the wrapper keeps the provider and model id of the stored vectors.
     model: wrapEmbeddingModel({
       model,
-      middleware: {
-        specificationVersion: 'v4',
-        transformParams: async ({ params }) => ({
-          ...params,
-          values: params.values.map((value) => `${QUERY_INSTRUCTION}${value}`),
-        }),
-      },
+      middleware: embeddingInstructionMiddleware({
+        instruction: QUERY_INSTRUCTION,
+      }),
     }),
   });
   const similarWindow100 = new FusionRetriever({

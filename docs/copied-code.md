@@ -18,7 +18,7 @@ The Linux read rule of a secret: the credential name is `<service>.<account>` (t
 
 `packages/search/src/search-retrievers.ts`, agent-plugin `tools/google-tasks/src/search/task-search.ts` and `apps/eval/src/systems/`, the capricious eval root (made in retrieval-eval 8395a51, here since #8172; every system file that searches by meaning holds its own copy of the wiring and of `QUERY_INSTRUCTION`; `grep -l QUERY_INSTRUCTION apps/eval/src/systems/*.ts` lists them).
 
-The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it whose `transformParams` puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The third place makes strike 3: #5733's trigger, a third search, is met; Ezz chose not to extract now (2026-12-10), so every fix is mirrored in the CLI's file, google-tasks' task-search.ts and each eval system file that `grep -l QUERY_INSTRUCTION apps/eval/src/systems/*.ts` lists, until #5733 starts.
+The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it that puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The prefixing itself is extracted: this repo's copies call `@zukhruf/model-middleware`'s `embeddingInstructionMiddleware` (#8242, which closes #5733), and google-tasks' copy moves onto it with agent-plugin #8243. What stays copied is the wiring and the text of `QUERY_INSTRUCTION`, which each eval system holds so that its scores hold for the CLI's query: a change to the CLI's `QUERY_INSTRUCTION` is mirrored in each eval system file that `grep -l QUERY_INSTRUCTION apps/eval/src/systems/*.ts` lists.
 
 ## C6: every match of a keyword search
 

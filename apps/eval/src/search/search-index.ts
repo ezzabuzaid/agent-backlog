@@ -1,5 +1,6 @@
 import { SQLiteDestination, type SQLiteTable } from '@eltjs/elt-sqlite';
 import { type ChunkingOptions, Vectorizer } from '@eltjs/vectorizer/sqlite';
+import { embeddingTruncationMiddleware } from '@zukhruf/model-middleware';
 import { wrapEmbeddingModel } from 'ai';
 
 import {
@@ -26,8 +27,6 @@ export function searchIndex(options: {
 }): { readonly items: SQLiteTable; readonly vectorizer: Vectorizer } {
   const destination = new SQLiteDestination({ path: options.path });
   const items = destination.table('items');
-  // Graphemes, so a cut never splits an emoji or a letter from its accent.
-  const graphemes = new Intl.Segmenter();
   const vectorizer = new Vectorizer({
     into: destination,
     from: items,
@@ -45,19 +44,9 @@ export function searchIndex(options: {
         options.chunking === 'none'
           ? wrapEmbeddingModel({
               model: options.model,
-              middleware: {
-                specificationVersion: 'v4',
-                transformParams: async ({ params }) => ({
-                  ...params,
-                  values: params.values.map((value) =>
-                    Iterator.from(graphemes.segment(value))
-                      .take(EMBEDDED_CHARACTERS)
-                      .map(({ segment }) => segment)
-                      .toArray()
-                      .join(''),
-                  ),
-                }),
-              },
+              middleware: embeddingTruncationMiddleware({
+                maxGraphemes: EMBEDDED_CHARACTERS,
+              }),
             })
           : options.model,
       dimensions: EMBEDDING_DIMENSIONS,

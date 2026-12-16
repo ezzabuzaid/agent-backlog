@@ -1,13 +1,7 @@
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
-import {
-  Connection,
-  Copy,
-  IterableSource,
-  Pipeline,
-  type PipelineClock,
-} from '@eltjs/elt';
+import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
 import {
   SQLiteDestination,
   SQLiteSyncHistory,
@@ -16,6 +10,8 @@ import {
   warehouse,
 } from '@eltjs/elt-sqlite';
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
+import { type Clock, timeout } from '@zukhruf/async';
+import { embeddingTruncationMiddleware } from '@zukhruf/model-middleware';
 import { Mutex } from '@zukhruf/mutex';
 import { SqliteStore } from '@zukhruf/mutex/sqlite';
 import {
@@ -99,14 +95,14 @@ export class BacklogSearch {
   readonly #lock: Mutex;
   readonly #model: WrappableModel;
   readonly #repository: BacklogRepository;
-  readonly #clock: Pick<PipelineClock, 'setTimeout' | 'clearTimeout'>;
+  readonly #clock: Clock;
 
   constructor(options: {
     readonly directory: string;
     readonly repository: BacklogRepository;
     readonly model: WrappableModel;
     /** The clock of the budget and the lock limit: globalThis in the CLI. */
-    readonly clock: Pick<PipelineClock, 'setTimeout' | 'clearTimeout'>;
+    readonly clock: Clock;
   }) {
     const { directory, repository, model, clock } = options;
     const { items, vectorizer } = searchIndex({ directory, model });
@@ -300,9 +296,12 @@ export class BacklogSearch {
    */
   async #keywordPass(version: number): Promise<void> {
     if (this.#keywordsHold(version)) return;
-    using deadline = this.#timeout(LOCK_LIMIT_MS);
+    using deadline = timeout(LOCK_LIMIT_MS, { clock: this.#clock, ref: true });
     for (;;) {
-      using budget = this.#timeout(KEYWORD_BUDGET_MS);
+      using budget = timeout(KEYWORD_BUDGET_MS, {
+        clock: this.#clock,
+        ref: true,
+      });
       const signal = AbortSignal.any([budget.signal, deadline.signal]);
       try {
         await this.#lock.acquire('pass', () => this.#pipeline.run({ signal }), {
@@ -325,7 +324,7 @@ export class BacklogSearch {
 
   /** A whole pass, vectors too, after a lock wait of at most LOCK_LIMIT_MS. */
   async #fullPass(): Promise<void> {
-    using deadline = this.#timeout(LOCK_LIMIT_MS);
+    using deadline = timeout(LOCK_LIMIT_MS, { clock: this.#clock, ref: true });
     try {
       await this.#lock.acquire(
         'pass',
@@ -410,22 +409,6 @@ export class BacklogSearch {
     if (!row) throw new Error('Could not count the passages without vectors.');
     return readNumber(row, 'missing');
   }
-
-  /** An abort signal that the clock fires after `ms`, and its disposal. */
-  #timeout(ms: number): { readonly signal: AbortSignal } & Disposable {
-    const controller = new AbortController();
-    const timer = this.#clock.setTimeout(
-      () =>
-        controller.abort(
-          new DOMException(`The search waited ${ms} ms.`, 'TimeoutError'),
-        ),
-      ms,
-    );
-    return {
-      signal: controller.signal,
-      [Symbol.dispose]: () => this.#clock.clearTimeout(timer),
-    };
-  }
 }
 
 /**
@@ -441,8 +424,6 @@ export function searchIndex(options: {
     path: join(options.directory, 'search.sqlite'),
   });
   const items = destination.table('items');
-  // Graphemes, so a cut never splits an emoji or a letter from its accent.
-  const graphemes = new Intl.Segmenter();
   const vectorizer = new Vectorizer({
     into: destination,
     from: items,
@@ -456,19 +437,9 @@ export function searchIndex(options: {
       // stay those of the model; the query side cuts nothing.
       model: wrapEmbeddingModel({
         model: options.model,
-        middleware: {
-          specificationVersion: 'v4',
-          transformParams: async ({ params }) => ({
-            ...params,
-            values: params.values.map((value) =>
-              Iterator.from(graphemes.segment(value))
-                .take(EMBEDDED_CHARACTERS)
-                .map(({ segment }) => segment)
-                .toArray()
-                .join(''),
-            ),
-          }),
-        },
+        middleware: embeddingTruncationMiddleware({
+          maxGraphemes: EMBEDDED_CHARACTERS,
+        }),
       }),
       dimensions: EMBEDDING_DIMENSIONS,
       clock: globalThis,

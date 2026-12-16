@@ -1,7 +1,9 @@
 import { createCohere } from '@ai-sdk/cohere';
 import type { Topics } from '@zukhruf/evals/ranking';
 import {
+  embeddingInstructionMiddleware,
   rerankingCacheMiddleware,
+  rerankingInstructionMiddleware,
   wrapRerankingModel,
 } from '@zukhruf/model-middleware';
 import { FusionRetriever, RerankRetriever } from '@zukhruf/retrieval';
@@ -58,13 +60,9 @@ export default async function similarRerankedBacklog(
     // the wrapper keeps the provider and model id of the stored vectors.
     model: wrapEmbeddingModel({
       model,
-      middleware: {
-        specificationVersion: 'v4',
-        transformParams: async ({ params }) => ({
-          ...params,
-          values: params.values.map((value) => `${QUERY_INSTRUCTION}${value}`),
-        }),
-      },
+      middleware: embeddingInstructionMiddleware({
+        instruction: QUERY_INSTRUCTION,
+      }),
     }),
   });
   const similarWindow100 = new FusionRetriever({
@@ -102,13 +100,7 @@ export default async function similarRerankedBacklog(
     model: wrapRerankingModel({
       model: reranker.reranking('mongodb/rerank-3-lite'),
       middleware: [
-        {
-          specificationVersion: 'v4',
-          transformParams: async ({ params }) => ({
-            ...params,
-            query: `${RERANK_INSTRUCTION}${params.query}`,
-          }),
-        },
+        rerankingInstructionMiddleware({ instruction: RERANK_INSTRUCTION }),
         rerankingCacheMiddleware({ store: modelCache }),
       ],
     }),

@@ -1,5 +1,6 @@
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import type { EmbeddingModelV4 } from '@ai-sdk/provider';
+import { unavailableEmbeddingModel } from '@zukhruf/model-middleware';
 
 const PROVIDER = 'llama.cpp';
 const MODEL = 'Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0';
@@ -27,12 +28,9 @@ export function embeddingModel(baseURL: string | undefined): EmbeddingModelV4 {
       MODEL,
     );
   }
-  return {
-    specificationVersion: 'v4',
+  return unavailableEmbeddingModel({
     provider: `${PROVIDER}.embedding`,
     modelId: MODEL,
-    maxEmbeddingsPerCall: undefined,
-    supportsParallelCalls: false,
-    doEmbed: () => Promise.reject(new EmbeddingServerMissingError()),
-  };
+    error: () => new EmbeddingServerMissingError(),
+  });
 }

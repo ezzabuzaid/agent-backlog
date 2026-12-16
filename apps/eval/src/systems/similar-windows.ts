@@ -1,5 +1,6 @@
 import type { System } from '@capricious/cli';
 import type { Topics } from '@zukhruf/evals/ranking';
+import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import { FieldCollapse, FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -52,13 +53,9 @@ export default async function similarWindows(
     // the wrapper keeps the provider and model id of the stored vectors.
     model: wrapEmbeddingModel({
       model,
-      middleware: {
-        specificationVersion: 'v4',
-        transformParams: async ({ params }) => ({
-          ...params,
-          values: params.values.map((value) => `${QUERY_INSTRUCTION}${value}`),
-        }),
-      },
+      middleware: embeddingInstructionMiddleware({
+        instruction: QUERY_INSTRUCTION,
+      }),
     }),
     grouping: bySource,
   });
