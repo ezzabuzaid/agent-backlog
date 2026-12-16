@@ -8,6 +8,7 @@ import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
 import anyWordWindowsTrigram from '../systems/any-word-windows-trigram.ts';
 import anyWordWindows from '../systems/any-word-windows.ts';
 import anyWord from '../systems/any-word.ts';
+import { anyWordGrid } from '../systems/bm25-grid.ts';
 import merged from '../systems/merged.ts';
 import searchPorter from '../systems/search-porter.ts';
 import searchTrigram from '../systems/search-trigram.ts';
@@ -63,6 +64,7 @@ export default {
     'similar-window-100-windows': similarWindow100Windows,
     'similar-window-100-windows-porter': similarWindow100WindowsPorter,
     'similar-window-100-windows-trigram': similarWindow100WindowsTrigram,
+    ...anyWordGrid((system) => system),
   },
   depth: 100,
   measures,

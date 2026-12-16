@@ -8,6 +8,7 @@ import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
 import anyWordWindowsTrigram from '../systems/any-word-windows-trigram.ts';
 import anyWordWindows from '../systems/any-word-windows.ts';
 import anyWord from '../systems/any-word.ts';
+import { anyWordGrid } from '../systems/bm25-grid.ts';
 import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
 import merged from '../systems/merged.ts';
@@ -77,6 +78,7 @@ export default {
     'title-weight-3': titleWeight3,
     'title-weight-5': titleWeight5,
     'title-weight-10': titleWeight10,
+    ...anyWordGrid((system) => system),
   },
   depth: 100,
   measures,

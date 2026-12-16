@@ -5,22 +5,19 @@ import {
   type SqliteMatch,
   type SqlitePassageStore,
 } from '@zukhruf/retrieval/sqlite';
-import { quoteIdentifier } from '@zukhruf/sql/sqlite';
 
 /**
  * The hits of an FTS5 query `expression` over a table of two columns, title
- * and body, whose bm25 multiplies each title hit by `titleWeight` (FTS5's
- * column weights): with `anyWord`, `OrMatch` of `@zukhruf/retrieval/sqlite`
- * over the two columns. A copy of OrMatch's SQL (docs/copied-code.md C10),
- * deleted when zukhruf #8401 ships column weights. The match takes the store
- * and the table, not a keyword index, since the package keeps the table of
- * an index to itself.
+ * and body, whose score counts each title hit `titleWeight` times (FTS5's
+ * column weights, ADR 0035 of `@zukhruf/retrieval`): with `anyWord`,
+ * `OrMatch` of `@zukhruf/retrieval/sqlite` over the two columns. The match
+ * takes the store and the table, not a keyword index, since the package
+ * keeps the table of an index to itself.
  */
 export class TitleWeightMatch<
   M extends Metadata = Metadata,
 > implements SqliteMatch<M> {
   readonly index: SqliteKeywordIndex<M>;
-  readonly #table: string;
   readonly #titleWeight: number;
   readonly #expression: FtsExpression;
 
@@ -35,19 +32,14 @@ export class TitleWeightMatch<
       store: options.store,
       table: options.table,
     });
-    this.#table = quoteIdentifier(options.table);
     this.#titleWeight = options.titleWeight;
     this.#expression = options.expression;
   }
 
   hits(query: KeywordQuery): SqliteHits {
-    const match = this.#expression(query);
-    if (match === '') return 'none';
-    const table = this.#table;
-    return {
-      sql: `SELECT ${table}.rowid AS "rowid", -bm25(${table}, ?, 1.0) AS "score" FROM ${table} WHERE ${table} MATCH ?`,
-      parameters: [this.#titleWeight, match],
-    };
+    const hits = this.#expression(query);
+    if (hits === 'none') return 'none';
+    return { ...hits, weights: [this.#titleWeight, 1] };
   }
 }
 
@@ -64,9 +56,13 @@ export const queryTerms = (query: KeywordQuery): readonly string[] =>
     ? query.keywords
     : query.text.split(/\s+/).filter((word) => word !== '');
 
-/** The FTS5 query of a keyword query; an empty one finds nothing. */
-export type FtsExpression = (query: KeywordQuery) => string;
+/** The FTS5 query of a keyword query and the count of its phrases that score; a query of no terms finds nothing. */
+export type FtsExpression = (query: KeywordQuery) => SqliteHits;
 
-/** OrMatch's FTS5 query: each term as a phrase, joined by `OR`. */
-export const anyWord: FtsExpression = (query) =>
-  ftsPhrases(queryTerms(query)).join(' OR ');
+/** OrMatch's FTS5 query: each term as a phrase, joined by `OR`, every phrase scored. */
+export const anyWord: FtsExpression = (query) => {
+  const phrases = ftsPhrases(queryTerms(query));
+  return phrases.length === 0
+    ? 'none'
+    : { match: phrases.join(' OR '), scored: phrases.length };
+};

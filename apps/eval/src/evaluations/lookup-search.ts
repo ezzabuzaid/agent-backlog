@@ -10,6 +10,7 @@ import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
 import anyWordWindowsTrigram from '../systems/any-word-windows-trigram.ts';
 import anyWordWindows from '../systems/any-word-windows.ts';
 import anyWord from '../systems/any-word.ts';
+import { everyWordGrid } from '../systems/bm25-grid.ts';
 import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
 import merged from '../systems/merged.ts';
@@ -60,7 +61,8 @@ import touchedTiebreak from '../systems/touched-tiebreak.ts';
 // The text systems answer by the lookup's text alone (byText). The signal
 // systems re-rank any-word-windows' top 100 by one signal of each item, taken
 // as of the lookup's time (#8281 screen 2). The mix systems combine the
-// screens' winners (#8281 family 4).
+// screens' winners (#8281 family 4). The search-k1-*-b-* systems are search
+// with BM25's k1 and b set (#8567, systems/bm25-grid.ts).
 export default {
   collection: lookup,
   systems: {
@@ -110,6 +112,7 @@ export default {
     'mix-title-touched': mixTitleTouched,
     'mix-phrase-touched': mixPhraseTouched,
     'mix-all': mixAll,
+    ...everyWordGrid(byText),
   },
   depth: 100,
   pool: { depth: 10 },

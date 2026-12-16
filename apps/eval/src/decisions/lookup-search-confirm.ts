@@ -14,6 +14,11 @@ import evaluation from '../evaluations/lookup-search.ts';
 // themselves (zukhruf #8366).
 // test was compared by the 2026-12-12 lookup-*-test-confirm comparisons
 // (a8088d8) and fresh by #8214's confirm-8214-* (README, Decisions).
+// This one confirmation also holds #8567's choice of BM25's k1 and b for
+// search, so each held-out split is spent once (Ezz, 2026-12-16): on dev the
+// search-k1-*-b-* system of the best nDCG@10 is picked, and search's own
+// 1.2/0.75 is kept unless that system beats it. The change is the one system
+// that carries both picks.
 export default {
   evaluation,
   selection: 'dev',
