@@ -19,6 +19,7 @@ import {
   NoOpenDecisionError,
   type OpenDecision,
   OpenDecisionExistsError,
+  type RemovedCondition,
   type SessionWrite,
   type StoredCondition,
 } from '@agent-backlog/backlog';
@@ -64,7 +65,50 @@ export class ConditionRepository implements BacklogConditions {
         : `kinds.item_id IN (SELECT value FROM json_each(?))`;
     const parameters: SQLInputValue[] =
       itemIds === undefined ? [] : [JSON.stringify(itemIds)];
+    return this.#read(scope, parameters);
+  }
 
+  /**
+   * Deletes a condition of any kind by its id, with its check, met note or
+   * answer, and keeps it as it was in its tombstone. The id is not given again
+   * (ADR 0002), so a later removal of it finds no condition.
+   */
+  remove(conditionId: number, by?: SessionWrite): RemovedCondition {
+    return transaction(
+      this.#database,
+      () => {
+        const [condition] = this.#read('kinds.id = ?', [conditionId]);
+        if (!condition) throw new ConditionNotFoundError(conditionId);
+        const row = this.#database
+          .prepare(
+            `INSERT INTO condition_tombstones
+               (condition_id, item_id, kind, content, created_at_ms)
+             VALUES (?, ?, ?,
+               json_remove(?, '$.id', '$.itemId', '$.kind', '$.createdAtMs'),
+               ?)
+             RETURNING removed_at_ms`,
+          )
+          .get(
+            condition.id,
+            condition.itemId,
+            condition.kind,
+            JSON.stringify(condition),
+            condition.createdAtMs,
+          );
+        if (!row) throw new Error('Writing the tombstone returned no row.');
+        this.#run('DELETE FROM conditions WHERE id = ?', [condition.id]);
+        recordSessionWrite(this.#database, condition.itemId, by);
+        return {
+          ...condition,
+          removedAtMs: readNumber(row, 'removed_at_ms'),
+        };
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  /** The conditions of every kind whose kind row matches `scope`, oldest first. */
+  #read(scope: string, parameters: SQLInputValue[]): StoredCondition[] {
     return [
       ...this.#all(
         `SELECT kinds.*, conditions.created_at_ms,
@@ -159,7 +203,7 @@ export class ConditionRepository implements BacklogConditions {
     const row = this.#database
       .prepare('SELECT item_id FROM until_conditions WHERE id = ?')
       .get(conditionId);
-    if (!row) throw new ConditionNotFoundError('until', conditionId);
+    if (!row) throw new ConditionNotFoundError(conditionId, 'until');
     try {
       this.#database
         .prepare('INSERT INTO until_met (condition_id, note) VALUES (?, ?)')

@@ -58,6 +58,9 @@ export type StoredCondition =
   | UntilCondition
   | DecisionCondition;
 
+/** A condition as it was when it was removed, with the time of the removal. */
+export type RemovedCondition = StoredCondition & { removedAtMs: number };
+
 export type CheckedCondition = PublishedCondition | CleanCondition;
 
 export type Condition = StoredCondition & { state: ConditionState };

@@ -34,6 +34,7 @@ export {
   type PublishedCondition,
   type Readiness,
   type ReadyEntry,
+  type RemovedCondition,
   type StoredCondition,
   readinessOf,
 } from './domain/condition.ts';

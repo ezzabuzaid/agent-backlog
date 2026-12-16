@@ -9,9 +9,13 @@ import { HttpServer } from '@zukhruf/net/http';
 
 import {
   BacklogItemNotFoundError,
+  BlockedByCycleError,
+  type ConditionInput,
   ConditionNotFoundError,
   type ItemSearch,
+  type RemovedCondition,
   RepositoryNotFoundError,
+  readinessOf,
 } from '@agent-backlog/backlog';
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
@@ -527,4 +531,204 @@ test('a write whose request reached the server is not sent again when its answer
   await assert.rejects(creating, ServerNotAnsweringError);
   assert.equal(store.list().length, 1);
   assert.equal(front.connections(), 1);
+});
+
+/** The kind of a removed condition, and what it waited on or what met it. */
+function kindAndDetail(condition: RemovedCondition) {
+  switch (condition.kind) {
+    case 'blocked-by':
+      return [condition.kind, condition.blockingItemId];
+    case 'published':
+    case 'clean':
+      return [condition.kind, condition.check?.detail];
+    case 'until':
+      return [condition.kind, condition.met?.note];
+    case 'decision':
+      return [condition.kind, condition.answer?.text];
+  }
+}
+
+test('removing a condition of each kind answers it as it was, with its check, note or answer, and leaves no row of it', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-remote-');
+  const store = new BacklogRepository(folder.path);
+  try {
+    const repository = store.registerRepository(text2sql);
+    const blocking = store.create(text2sql, {
+      title: 'Publish the parser',
+      kind: 'feature',
+      workType: 'internal',
+    });
+    const item = store.create(
+      text2sql,
+      { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+      [
+        { kind: 'blocked-by', blockingItemId: blocking.id },
+        { kind: 'published', packageName: '@zukhruf/rpc', range: '^0.8.0' },
+        { kind: 'clean', repositoryId: repository.id, glob: 'src/**' },
+        { kind: 'until', text: 'a third consumer' },
+        { kind: 'decision', question: 'Per connection or per pool?' },
+      ],
+    );
+    for (const condition of store.conditions.list([item.id])) {
+      if (condition.kind === 'published' || condition.kind === 'clean') {
+        store.conditions.saveCheck(condition, {
+          state: 'met',
+          detail: 'checked',
+        });
+      }
+      if (condition.kind === 'until') {
+        store.conditions.markMet(condition.id, 'packages/x is the third copy');
+      }
+    }
+    store.conditions.answer(item.id, 'Per connection');
+    const before = store.conditions.list([item.id]);
+
+    const removed = before.map((condition) =>
+      store.conditions.remove(condition.id),
+    );
+
+    assert.deepEqual(
+      removed,
+      before.map((condition, index) => ({
+        ...condition,
+        removedAtMs: removed[index]?.removedAtMs,
+      })),
+    );
+    assert.deepEqual(Object.fromEntries(removed.map(kindAndDetail)), {
+      'blocked-by': blocking.id,
+      published: 'checked',
+      clean: 'checked',
+      until: 'packages/x is the third copy',
+      decision: 'Per connection',
+    });
+    assert.deepEqual(store.conditions.list([item.id]), []);
+    // A kind row, check, met note or answer left behind would name a
+    // condition row that is gone: a foreign key violation.
+    assert.equal(store.diagnose().foreignKeyViolationCount, 0);
+    assert.ok(removed.every((condition) => condition.removedAtMs > 0));
+  } finally {
+    store.close();
+  }
+});
+
+test('an unknown or removed condition id is refused with ConditionNotFoundError, locally and over HTTP', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const item = store.create(
+    text2sql,
+    { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+    [{ kind: 'until', text: 'a third consumer' }],
+  );
+  const [until] = store.conditions.list([item.id]);
+  assert.ok(until);
+  store.conditions.remove(until.id);
+
+  const local = captured(() => store.conditions.remove(404));
+  const removedAgain = captured(() => store.conditions.remove(until.id));
+
+  assert.ok(local instanceof ConditionNotFoundError);
+  assert.equal(local.message, 'No condition #404 was found.');
+  assert.ok(removedAgain instanceof ConditionNotFoundError);
+  await assert.rejects(remote.conditions.remove(404), {
+    constructor: ConditionNotFoundError,
+    message: 'No condition #404 was found.',
+  });
+});
+
+test('a removal over HTTP answers the condition as it was and records the event of the session that made it', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const item = store.create(
+    text2sql,
+    { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+    [{ kind: 'decision', question: 'Per connection or per pool?' }],
+  );
+  store.conditions.answer(item.id, 'Per connection');
+  const [decision] = store.conditions.list([item.id]);
+  assert.ok(decision);
+
+  const removed = await remote.conditions.remove(decision.id, {
+    session: 'session-mac',
+    action: 'remove-condition',
+  });
+
+  assert.deepEqual(removed, {
+    ...decision,
+    removedAtMs: removed.removedAtMs,
+  });
+  assert.ok(removed.removedAtMs >= decision.createdAtMs);
+  const events = store.eventsOf('session-mac', [item.id]);
+  assert.deepEqual(
+    events[item.id]?.map((event) => event.action),
+    ['remove-condition'],
+  );
+});
+
+test('an item whose only unmet condition is removed is ready, and newly ready', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-remote-');
+  const store = new BacklogRepository(folder.path);
+  try {
+    const item = store.create(
+      text2sql,
+      { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+      [{ kind: 'until', text: 'a third consumer' }],
+    );
+    const [until] = store.conditions.list([item.id]);
+    assert.ok(until?.kind === 'until' && until.met === null);
+    const waitingMarks = store.conditions.markReady([item.id], []);
+
+    store.conditions.remove(until.id);
+
+    const conditions = store.conditions.list([item.id]);
+    assert.deepEqual(waitingMarks, []);
+    assert.deepEqual(conditions, []);
+    assert.equal(readinessOf(store.get(item.id), []), 'ready');
+    assert.deepEqual(store.conditions.markReady([item.id], [item.id]), [
+      item.id,
+    ]);
+  } finally {
+    store.close();
+  }
+});
+
+test('removing a blocked-by condition lets the reverse condition in, which was a cycle before', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-remote-');
+  const store = new BacklogRepository(folder.path);
+  try {
+    const first = store.create(text2sql, {
+      title: 'Publish the parser',
+      kind: 'feature',
+      workType: 'internal',
+    });
+    const second = store.create(
+      text2sql,
+      { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+      [{ kind: 'blocked-by', blockingItemId: first.id }],
+    );
+    const reverse: ConditionInput[] = [
+      { kind: 'blocked-by', blockingItemId: second.id },
+    ];
+    assert.throws(
+      () => store.conditions.add(first.id, reverse),
+      BlockedByCycleError,
+    );
+    const [edge] = store.conditions.list([second.id]);
+    assert.ok(edge);
+
+    store.conditions.remove(edge.id);
+    store.conditions.add(first.id, reverse);
+
+    assert.deepEqual(
+      store.conditions
+        .list([first.id, second.id])
+        .map((condition) =>
+          condition.kind === 'blocked-by'
+            ? [condition.itemId, condition.blockingItemId]
+            : [],
+        ),
+      [[first.id, second.id]],
+    );
+  } finally {
+    store.close();
+  }
 });

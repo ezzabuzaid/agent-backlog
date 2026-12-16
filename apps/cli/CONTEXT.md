@@ -32,6 +32,10 @@ item has zero or more conditions.
 **Condition ID**: the number of a condition. Two conditions never have the same
 ID, also when they are of different kinds.
 
+**Removed condition**: a condition that was removed by its ID. It no longer
+holds its item back. The tool keeps it as it was, with its check, note or
+answer, in a tombstone (ADR 0003). No later condition gets its ID.
+
 **Met**: a condition is met when its fact is true.
 
 **Ready**: an open item is ready when all its conditions are met. An open item

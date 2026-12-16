@@ -289,6 +289,14 @@ export const OPERATIONS = {
     params: z.tuple([ids.optional()]),
     answer: z.array(storedCondition),
   },
+  'conditions/remove': {
+    effect: 'write',
+    params: z.tuple([id, by]),
+    answer: z.intersection(
+      storedCondition,
+      z.object({ removedAtMs: z.number() }),
+    ),
+  },
   'conditions/saveCheck': {
     effect: 'write',
     params: z.tuple([

@@ -318,6 +318,267 @@ const SCHEMA_7_SQL = `
   PRAGMA user_version = 7;
 `;
 
+// The schema-8 SQL as schema.ts held it before schema 9 (git history of
+// src/database/schema.ts), written directly for the same reason as schema 4.
+const SCHEMA_8_SQL = `
+  CREATE TABLE repositories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    git_common_directory TEXT NOT NULL UNIQUE
+      CHECK (length(trim(git_common_directory)) > 0),
+    created_at_ms INTEGER NOT NULL DEFAULT (
+      CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    ),
+    last_seen_at_ms INTEGER NOT NULL DEFAULT (
+      CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    )
+  ) STRICT;
+  CREATE INDEX repositories_last_seen_idx
+  ON repositories (last_seen_at_ms DESC);
+  CREATE TABLE backlog_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    repository_id INTEGER NOT NULL
+      REFERENCES repositories(id)
+      ON DELETE RESTRICT,
+    title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+    description TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL
+      CHECK (kind IN ('feature', 'defect', 'risk', 'debt')),
+    work_type TEXT NOT NULL
+      CHECK (work_type IN ('business', 'internal', 'change', 'unplanned')),
+    source TEXT,
+    created_at_ms INTEGER NOT NULL DEFAULT (
+      CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    ),
+    updated_at_ms INTEGER NOT NULL DEFAULT (
+      CAST(unixepoch('subsec') * 1000 AS INTEGER)
+    ),
+    completed_at_ms INTEGER,
+    status TEXT GENERATED ALWAYS AS (
+      CASE
+        WHEN completed_at_ms IS NULL THEN 'open'
+        ELSE 'done'
+      END
+    ) STORED,
+    version INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE INDEX backlog_items_repository_status_idx
+  ON backlog_items (repository_id, status, updated_at_ms DESC);
+  CREATE INDEX backlog_items_repository_kind_idx
+  ON backlog_items (repository_id, kind, status);
+  CREATE INDEX backlog_items_repository_work_type_idx
+  ON backlog_items (repository_id, work_type, status);
+  CREATE INDEX backlog_items_global_status_idx
+  ON backlog_items (status, updated_at_ms DESC);
+  CREATE INDEX backlog_items_version_idx ON backlog_items (version);
+  CREATE TABLE backlog_version (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    value INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO backlog_version (id, value)
+  SELECT 1, coalesce(max(id), 0) FROM backlog_items;
+  CREATE TABLE backlog_item_tombstones (
+    item_id INTEGER PRIMARY KEY,
+    version INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX backlog_item_tombstones_version_idx
+  ON backlog_item_tombstones (version);
+  CREATE TRIGGER backlog_items_version_insert
+  AFTER INSERT ON backlog_items
+  BEGIN
+    UPDATE backlog_version SET value = value + 1 WHERE id = 1;
+    UPDATE backlog_items
+    SET version = (SELECT value FROM backlog_version WHERE id = 1)
+    WHERE id = NEW.id;
+  END;
+  CREATE TRIGGER backlog_items_version_delete
+  AFTER DELETE ON backlog_items
+  BEGIN
+    UPDATE backlog_version SET value = value + 1 WHERE id = 1;
+    INSERT INTO backlog_item_tombstones (item_id, version)
+    VALUES (OLD.id, (SELECT value FROM backlog_version WHERE id = 1));
+  END;
+  CREATE VIEW backlog AS
+  SELECT
+    items.id,
+    repositories.id AS repository_id,
+    repositories.name AS repository_name,
+    repositories.git_common_directory,
+    items.title,
+    items.description,
+    items.kind,
+    items.work_type,
+    items.status,
+    items.source,
+    items.created_at_ms,
+    items.updated_at_ms,
+    items.completed_at_ms
+  FROM backlog_items AS items
+  JOIN repositories
+    ON repositories.id = items.repository_id;
+  CREATE VIEW repository_backlog_summary AS
+  SELECT
+    repositories.id,
+    repositories.name,
+    repositories.git_common_directory,
+    repositories.created_at_ms,
+    repositories.last_seen_at_ms,
+    COUNT(backlog_items.id) AS total_count,
+    COUNT(backlog_items.id) FILTER (
+      WHERE backlog_items.status = 'open'
+    ) AS open_count,
+    COUNT(backlog_items.id) FILTER (
+      WHERE backlog_items.status = 'done'
+    ) AS done_count,
+    COUNT(backlog_items.id) FILTER (
+      WHERE backlog_items.kind = 'defect'
+        AND backlog_items.status = 'open'
+    ) AS open_defect_count,
+    MAX(backlog_items.updated_at_ms) AS last_item_update_ms
+  FROM repositories
+  LEFT JOIN backlog_items
+    ON backlog_items.repository_id = repositories.id
+  GROUP BY repositories.id;
+  CREATE TRIGGER backlog_items_touch
+  AFTER UPDATE OF
+    repository_id,
+    title,
+    description,
+    kind,
+    work_type,
+    source,
+    completed_at_ms
+  ON backlog_items
+  FOR EACH ROW
+  BEGIN
+    UPDATE backlog_version SET value = value + 1 WHERE id = 1;
+    UPDATE backlog_items
+    SET
+      updated_at_ms = CAST(unixepoch('subsec') * 1000 AS INTEGER),
+      version = (SELECT value FROM backlog_version WHERE id = 1)
+    WHERE id = NEW.id;
+  END;
+  CREATE TABLE conditions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL
+      REFERENCES backlog_items(id)
+      ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (
+      kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')
+    ),
+    created_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),
+    UNIQUE (id, item_id, kind)
+  ) STRICT;
+  CREATE INDEX conditions_item_idx ON conditions (item_id);
+  CREATE TABLE blocked_by_conditions (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT GENERATED ALWAYS AS ('blocked-by') VIRTUAL,
+    blocking_item_id INTEGER NOT NULL
+      REFERENCES backlog_items(id)
+      ON DELETE RESTRICT,
+    UNIQUE (item_id, blocking_item_id),
+    CHECK (item_id <> blocking_item_id),
+    FOREIGN KEY (id, item_id, kind)
+      REFERENCES conditions (id, item_id, kind)
+      ON DELETE CASCADE
+  ) STRICT;
+  CREATE INDEX blocked_by_conditions_blocking_idx
+  ON blocked_by_conditions (blocking_item_id);
+  CREATE TABLE published_conditions (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT GENERATED ALWAYS AS ('published') VIRTUAL,
+    package_name TEXT NOT NULL CHECK (length(trim(package_name)) > 0),
+    version_range TEXT NOT NULL CHECK (length(trim(version_range)) > 0),
+    UNIQUE (item_id, package_name, version_range),
+    FOREIGN KEY (id, item_id, kind)
+      REFERENCES conditions (id, item_id, kind)
+      ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE published_checks (
+    condition_id INTEGER PRIMARY KEY
+      REFERENCES published_conditions(id)
+      ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK (state IN ('met', 'not-met', 'unknown')),
+    detail TEXT NOT NULL,
+    checked_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE TABLE clean_conditions (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT GENERATED ALWAYS AS ('clean') VIRTUAL,
+    repository_id INTEGER NOT NULL
+      REFERENCES repositories(id)
+      ON DELETE RESTRICT,
+    glob TEXT NOT NULL CHECK (length(trim(glob)) > 0),
+    UNIQUE (item_id, repository_id, glob),
+    FOREIGN KEY (id, item_id, kind)
+      REFERENCES conditions (id, item_id, kind)
+      ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE clean_checks (
+    condition_id INTEGER PRIMARY KEY
+      REFERENCES clean_conditions(id)
+      ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK (state IN ('met', 'not-met', 'unknown')),
+    detail TEXT NOT NULL,
+    checked_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE TABLE until_conditions (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT GENERATED ALWAYS AS ('until') VIRTUAL,
+    text TEXT NOT NULL CHECK (length(trim(text)) > 0),
+    FOREIGN KEY (id, item_id, kind)
+      REFERENCES conditions (id, item_id, kind)
+      ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE until_met (
+    condition_id INTEGER PRIMARY KEY
+      REFERENCES until_conditions(id)
+      ON DELETE CASCADE,
+    note TEXT NOT NULL CHECK (length(trim(note)) > 0),
+    met_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE TABLE decision_conditions (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT GENERATED ALWAYS AS ('decision') VIRTUAL,
+    question TEXT NOT NULL CHECK (length(trim(question)) > 0),
+    FOREIGN KEY (id, item_id, kind)
+      REFERENCES conditions (id, item_id, kind)
+      ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE decision_answers (
+    condition_id INTEGER PRIMARY KEY
+      REFERENCES decision_conditions(id)
+      ON DELETE CASCADE,
+    answer TEXT NOT NULL CHECK (length(trim(answer)) > 0),
+    answered_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE INDEX clean_conditions_repository_idx ON clean_conditions (repository_id);
+  CREATE INDEX until_conditions_item_idx ON until_conditions (item_id);
+  CREATE INDEX decision_conditions_item_idx ON decision_conditions (item_id);
+  CREATE TABLE ready_marks (
+    item_id INTEGER PRIMARY KEY
+      REFERENCES backlog_items(id)
+      ON DELETE CASCADE,
+    marked_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE TABLE item_events (
+    item_id INTEGER NOT NULL,
+    session TEXT NOT NULL CHECK (length(trim(session)) > 0),
+    action TEXT NOT NULL CHECK (
+      action IN ('add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen', 'remove')
+    ),
+    at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE INDEX item_events_session_idx ON item_events (session);
+
+  PRAGMA user_version = 8;
+`;
+
 // A schema-4 backlog in WAL mode, as the live file is, with two items whose
 // ids have gaps, as deletes leave them: #3 and #7, #7 done.
 async function schema4Backlog(home: string) {
@@ -382,7 +643,7 @@ const ids = (stdout: string) =>
     .map((item: { id: number }) => item.id)
     .sort((a: number, b: number) => a - b);
 
-test('a schema-4 backlog opens as schema 8 with its items, their ids and their search', async () => {
+test('a schema-4 backlog opens as schema 9 with its items, their ids and their search', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -412,7 +673,7 @@ test('a schema-4 backlog opens as schema 8 with its items, their ids and their s
         ['Schema', 'Integrity'].includes(check.label),
       )
       .map((check: { detail: string }) => check.detail),
-    ['Version 8', 'PRAGMA integrity_check passed'],
+    ['Version 9', 'PRAGMA integrity_check passed'],
   );
 });
 
@@ -433,7 +694,7 @@ async function schema6Backlog(home: string) {
   `);
 }
 
-test('a schema-6 backlog opens as schema 8 with its items and no session events, and records the writes of a session after', async () => {
+test('a schema-6 backlog opens as schema 9 with its items and no session events, and records the writes of a session after', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -473,7 +734,7 @@ test('a schema-6 backlog opens as schema 8 with its items and no session events,
         ['Schema', 'Integrity'].includes(check.label),
       )
       .map((check: { detail: string }) => check.detail),
-    ['Version 8', 'PRAGMA integrity_check passed'],
+    ['Version 9', 'PRAGMA integrity_check passed'],
   );
   const done = agentBacklog(home, alpha, ['done', '3', '--json'], 'session-a');
   assert.equal(done.status, 0, done.stderr || done.stdout);
@@ -639,7 +900,7 @@ async function schema7Backlog(home: string, gitCommonDirectory: string) {
   `);
 }
 
-test('a schema-7 backlog opens as schema 8 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
+test('a schema-7 backlog opens as schema 9 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -660,7 +921,7 @@ test('a schema-7 backlog opens as schema 8 with one id for each condition across
         ['Schema', 'Integrity'].includes(check.label),
       )
       .map((check: { detail: string }) => check.detail),
-    ['Version 8', 'PRAGMA integrity_check passed'],
+    ['Version 9', 'PRAGMA integrity_check passed'],
   );
   assert.deepEqual(
     JSON.parse(listed.stdout)
@@ -875,4 +1136,145 @@ test('a condition added after the greatest condition is removed with its item do
   const next = addWaiting('next');
 
   assert.equal(next.conditions[0]?.id, (removed.conditions[0]?.id ?? 0) + 1);
+});
+
+// A schema-8 backlog: #2 waits until "the release ships" (condition 5), and
+// session-a wrote #2, then #1, then #2 again, at times out of that order.
+async function schema8Backlog(home: string, gitCommonDirectory: string) {
+  const directory = join(home, '.agent-backlog');
+  await mkdir(directory);
+  // An owner's open sets the write-ahead log.
+  using database = open(join(directory, 'backlog.sqlite'));
+  database.exec(SCHEMA_8_SQL);
+  database
+    .prepare(
+      `INSERT INTO repositories (id, name, git_common_directory)
+       VALUES (1, 'alpha', ?)`,
+    )
+    .run(gitCommonDirectory);
+  database.exec(`
+    INSERT INTO backlog_items (id, repository_id, title, kind, work_type)
+    VALUES (1, 1, 'publish the parser', 'feature', 'internal'),
+           (2, 1, 'announce the release', 'feature', 'business');
+    INSERT INTO conditions (id, item_id, kind) VALUES (5, 2, 'until');
+    INSERT INTO until_conditions (id, item_id, text)
+    VALUES (5, 2, 'the release ships');
+    INSERT INTO item_events (item_id, session, action, at_ms)
+    VALUES (2, 'session-a', 'add', 300),
+           (1, 'session-a', 'add', 200),
+           (2, 'session-a', 'wait', 100);
+  `);
+  return directory;
+}
+
+test('a schema-8 backlog opens as schema 9 with its session events in their order, and a condition removed after it leaves its event and frees its item', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-migration-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const directory = await schema8Backlog(home, join(alpha, '.git'));
+
+  const opened = agentBacklog(home, alpha, [
+    'list',
+    '--session',
+    'session-a',
+    '--all-repos',
+    '--json',
+  ]);
+
+  assert.equal(opened.status, 0, opened.stderr || opened.stdout);
+  const events = (stdout: string) =>
+    JSON.parse(stdout)
+      .map(
+        (item: {
+          id: number;
+          sessionEvents: { action: string; atMs: number }[];
+        }) => [
+          item.id,
+          item.sessionEvents.map((event) => [event.action, event.atMs]),
+        ],
+      )
+      .sort(([a]: [number], [b]: [number]) => a - b);
+  assert.deepEqual(events(opened.stdout), [
+    [1, [['add', 200]]],
+    [
+      2,
+      [
+        ['add', 300],
+        ['wait', 100],
+      ],
+    ],
+  ]);
+  const doctor = JSON.parse(
+    agentBacklog(home, alpha, ['doctor', '--json']).stdout,
+  );
+  assert.equal(doctor.ok, true, JSON.stringify(doctor));
+  assert.deepEqual(
+    doctor.checks
+      .filter((check: { label: string }) =>
+        ['Schema', 'Integrity'].includes(check.label),
+      )
+      .map((check: { detail: string }) => check.detail),
+    ['Version 9', 'PRAGMA integrity_check passed'],
+  );
+  const store = new BacklogRepository(directory);
+  try {
+    const removed = store.conditions.remove(5, {
+      session: 'session-a',
+      action: 'remove-condition',
+    });
+    assert.deepEqual(removed, {
+      kind: 'until',
+      id: 5,
+      itemId: 2,
+      createdAtMs: removed.createdAtMs,
+      text: 'the release ships',
+      met: null,
+      removedAtMs: removed.removedAtMs,
+    });
+    assert.deepEqual(
+      store.eventsOf('session-a', [2])[2]?.map((event) => event.action),
+      ['add', 'wait', 'remove-condition'],
+    );
+    // No operation of the backlog reads a tombstone, so the test reads the file.
+    using database = open(join(directory, 'backlog.sqlite'), {
+      readOnly: true,
+    });
+    assert.deepEqual(
+      database
+        .prepare(
+          `SELECT condition_id, item_id, kind, content, created_at_ms,
+             removed_at_ms
+           FROM condition_tombstones`,
+        )
+        .all()
+        .map((row) => ({ ...row, content: JSON.parse(String(row.content)) })),
+      [
+        {
+          condition_id: 5,
+          item_id: 2,
+          kind: 'until',
+          content: { text: 'the release ships', met: null },
+          created_at_ms: removed.createdAtMs,
+          removed_at_ms: removed.removedAtMs,
+        },
+      ],
+    );
+  } finally {
+    store.close();
+  }
+  const listed = agentBacklog(home, alpha, ['list', '--all-repos', '--json']);
+  assert.deepEqual(
+    JSON.parse(listed.stdout)
+      .map((item: { id: number; readiness: string }) => [
+        item.id,
+        item.readiness,
+      ])
+      .sort(([a]: [number], [b]: [number]) => a - b),
+    [
+      [1, 'ready'],
+      [2, 'ready'],
+    ],
+  );
 });

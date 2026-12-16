@@ -14,6 +14,7 @@ import type {
   ConditionInput,
   ConditionState,
   OpenDecision,
+  RemovedCondition,
   StoredCondition,
 } from './condition.ts';
 import type { DatabaseDiagnostics } from './doctor-report.ts';
@@ -96,6 +97,11 @@ export interface BacklogConditions {
     by?: SessionWrite,
   ): MaybePromise<void>;
   list(itemIds?: readonly number[]): MaybePromise<StoredCondition[]>;
+  /** Removes a condition of any kind by its id and answers it as it was. */
+  remove(
+    conditionId: number,
+    by?: SessionWrite,
+  ): MaybePromise<RemovedCondition>;
   saveCheck(
     condition: CheckedCondition,
     result: { state: ConditionState; detail: string },

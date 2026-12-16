@@ -64,6 +64,12 @@ The same parts: the module-level `shell`, `shell.parse(line, 'bash').walk({ cwd:
 
 The same parts: a lookup query row holds `text`, `at` and `session` as strings; an item-history row holds `_id`, `created_at_ms` and `events` of `{ session, at_ms }`. A copy by design, not a Rule of Three wait: Ezz ruled on 2026-12-16 that the two projects share no code and meet only at the Hugging Face dataset, whose card declares these features (the producer) while the search root checks each row it reads (the consumer). A change to a column changes both in one commit, and the card is the record a reader of the dataset sees.
 
+## C14: the list of condition kinds in the schema
+
+`packages/backlog-store/src/database/schema.ts`: the `kind` CHECK of `conditions` (the source, schema 8, ADR 0002) and of `condition_tombstones` (the copy, schema 9, ADR 0003, #8815 step 2a).
+
+The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')`. The different part: none. Interim rule: a new or renamed condition kind changes both CHECKs, and the domain's `ConditionInput` and `StoredCondition` unions, in one commit that names both. #8827 holds the trigger, a third place.
+
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
 Both copies are in this package: `apps/cli/src/cli/add.test.ts` (`agentBacklog` and `gitRepository`, with `spawnSync`) and `apps/cli/src/cli/readiness.test.ts` (the same two helpers with `execFile`, `--json` on each command, and a fake npm registry as `npm_config_registry`). Backlog #4210 tracks the move to `apps/cli/src/testing/` when a third test file needs them.

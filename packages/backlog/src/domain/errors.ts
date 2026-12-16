@@ -91,9 +91,12 @@ export class BlockedByCycleError extends Error {
   }
 }
 
+/** No condition has the id, or none of the kind when the lookup names one. */
 export class ConditionNotFoundError extends Error {
-  constructor(kind: string, id: number) {
-    super(`No ${kind} condition #${id} was found.`);
+  constructor(id: number, kind?: string) {
+    super(
+      `No ${kind === undefined ? '' : `${kind} `}condition #${id} was found.`,
+    );
     this.name = 'ConditionNotFoundError';
   }
 }

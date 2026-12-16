@@ -11,6 +11,7 @@ export const ITEM_ACTIONS = [
   'done',
   'reopen',
   'remove',
+  'remove-condition',
 ] as const;
 
 export type ItemAction = (typeof ITEM_ACTIONS)[number];

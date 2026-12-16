@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const REPOSITORIES_SQL = `
   CREATE TABLE repositories (
@@ -323,12 +323,35 @@ const ITEM_EVENTS_SQL = `
     item_id INTEGER NOT NULL,
     session TEXT NOT NULL CHECK (length(trim(session)) > 0),
     action TEXT NOT NULL CHECK (
-      action IN ('add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen', 'remove')
+      action IN (
+        'add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen',
+        'remove', 'remove-condition'
+      )
     ),
     at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
   ) STRICT;
 
   CREATE INDEX item_events_session_idx ON item_events (session);
+`;
+
+/**
+ * A condition that was removed by its id, as it was (ADR 0003): `content`
+ * holds the fields of its kind with its check, met note or answer, as the
+ * removal answered them. A tombstone outlives its item, as item_events does,
+ * so item_id has no foreign key. No later condition takes the id of a removed
+ * one (ADR 0002), so the id names one tombstone.
+ */
+const CONDITION_TOMBSTONES_SQL = `
+  CREATE TABLE condition_tombstones (
+    condition_id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (
+      kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')
+    ),
+    content TEXT NOT NULL CHECK (json_type(content) = 'object'),
+    created_at_ms INTEGER NOT NULL,
+    removed_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS})
+  ) STRICT;
 `;
 
 export const SCHEMA_SQL = [
@@ -340,6 +363,7 @@ export const SCHEMA_SQL = [
   BACKLOG_TOUCH_TRIGGER_SQL,
   READINESS_SQL,
   ITEM_EVENTS_SQL,
+  CONDITION_TOMBSTONES_SQL,
 ].join('\n');
 
 const ITEM_COLUMNS = `id, repository_id, title, description, kind, work_type,
@@ -511,6 +535,33 @@ const SCHEMA_7_TO_8_SQL = `
 `;
 
 /**
+ * Schema 8 to 9: the tombstones of removed conditions, and item_events takes
+ * the action 'remove-condition'.
+ *
+ * SQLite cannot change the CHECK of a column, so the step makes item_events
+ * again (sqlite.org/lang_altertable.html#otheralter). No foreign key, view or
+ * trigger names item_events, so the step copies it to temp, drops it, makes it
+ * again with its index and copies the rows back with their rowids: eventsOf
+ * reads the events of a session in the order of rowid.
+ */
+const SCHEMA_8_TO_9_SQL = `
+  CREATE TEMP TABLE item_events_8 AS
+  SELECT rowid AS event_rowid, item_id, session, action, at_ms
+  FROM item_events;
+
+  DROP TABLE item_events;
+  ${ITEM_EVENTS_SQL}
+
+  INSERT INTO item_events (rowid, item_id, session, action, at_ms)
+  SELECT event_rowid, item_id, session, action, at_ms
+  FROM temp.item_events_8;
+
+  DROP TABLE temp.item_events_8;
+
+  ${CONDITION_TOMBSTONES_SQL}
+`;
+
+/**
  * The SQL that takes a file from the schema of its key to the next schema.
  * A file at schema 0 is new and takes SCHEMA_SQL.
  */
@@ -539,4 +590,5 @@ export const SCHEMA_UPGRADES: ReadonlyMap<number, string> = new Map([
   ],
   [6, ITEM_EVENTS_SQL],
   [7, SCHEMA_7_TO_8_SQL],
+  [8, SCHEMA_8_TO_9_SQL],
 ]);

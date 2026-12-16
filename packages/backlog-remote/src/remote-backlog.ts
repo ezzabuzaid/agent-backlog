@@ -21,6 +21,7 @@ import type {
   ItemEvent,
   ItemSearch,
   OpenDecision,
+  RemovedCondition,
   RepositorySummary,
   SessionWrite,
   SimilarItems,
@@ -303,6 +304,14 @@ class RemoteConditions implements BacklogConditions {
     return this.#call('conditions/list', OPERATIONS['conditions/list'].answer, [
       itemIds,
     ]);
+  }
+
+  remove(conditionId: number, by?: SessionWrite): Promise<RemovedCondition> {
+    return this.#call(
+      'conditions/remove',
+      OPERATIONS['conditions/remove'].answer,
+      [conditionId, by],
+    );
   }
 
   saveCheck(
