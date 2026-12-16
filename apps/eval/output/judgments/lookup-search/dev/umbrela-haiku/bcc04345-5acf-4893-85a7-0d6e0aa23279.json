@@ -1,0 +1,686 @@
+{
+  "id": "bcc04345-5acf-4893-85a7-0d6e0aa23279",
+  "judge": {
+    "model": "claude-haiku-5-5",
+    "sampling": {
+      "kind": "fixed"
+    },
+    "settings": {
+      "providerOptions": {
+        "anthropic": {
+          "effort": "low"
+        }
+      },
+      "maxOutputTokens": 4096
+    },
+    "prompt": "sha256:b79b0657c2ef2633857f835c6a9371092b73662afcd2c344aa828e5c4a44a6ea"
+  },
+  "qrels": {
+    "lookup-477ca0750052": {
+      "427": {
+        "grade": 1,
+        "request": "sha256:a236d08dd679ffc5f0b67c0ed301592a244225c7d000b382dd6c56704bbe625e",
+        "rationale": "The query 'rerun' is a single word likely meaning rerun a test or command. The passage is a bug report about a TypeScript build config failure in nx run api:test, and it ends with an instruction to rerun nx run api:test. The passage is related to rerunning tests but is dedicated to a build config fix rather than explaining what rerun means or how to rerun. It seems related but does not answer the query directly, and it contains extraneous information. This fits category 1."
+      },
+      "1746": {
+        "grade": 1,
+        "request": "sha256:0a645ff1eaa64598b14d195dfd8a362edd437eefb71d4a4c4452be5472907d0b",
+        "rationale": "The query 'rerun' is a single term likely meaning rerunning a command or test. The passage is about a blocked typecheck target that needs formatting fixes and then a rerun of the full typecheck target. It mentions rerunning, but the passage is about an Nx package split formatting issue and is dominated by unrelated detail. It seems related but does not directly answer what 'rerun' means, so it is partially relevant."
+      },
+      "7525": {
+        "grade": 1,
+        "request": "sha256:4b5b2b2992a3b7928e133c073faa352651b7fd06892505c9fba227dd610a4b1a",
+        "rationale": "The query 'rerun' is a single word, likely seeking information about rerunning a job or test. The passage is a long bug report about a flaky test reaper timeout in CI, where a rerun of failed jobs is mentioned only as a step to measure recurrence. The passage discusses reruns incidentally and is dominated by unrelated details about timeouts, docker pulls, and readiness bounds. It is related to the topic of reruns in CI but does not answer what a rerun is or how to do one, so it seems related without answering."
+      }
+    },
+    "lookup-67256cfa0a39": {
+      "4205": {
+        "grade": 1,
+        "request": "sha256:853398df1518130abfabbeb318736c64c53420eab2c8a93a686e81b934760c10",
+        "rationale": "Intent: find text describing a resource or state that persists across processes and restarts until it is explicitly cleaned up. M: the passage is a long internal note on slow tests and teardown. It touches cross-process cleanup (a reaper that counts holder processes) and records kept for the next run's recovery, but it is mainly about test timing and never states that a shared resource persists until explicit cleanup. T: the content is a detailed, internally consistent engineering record, so it is trustworthy, but its relevance to the query is partial. Weighing these, the passage is related to the topic without answering the query, so it scores 1."
+      },
+      "4832": {
+        "grade": 0,
+        "request": "sha256:076cf444929a546fcceda91fdb52bdf009e32820cc3dbedc50f8af507f92f69f",
+        "rationale": "The query 'shares across processes and restarts until explicit cleanup' describes a shared resource persisting across process boundaries and restarts until explicitly cleaned up, such as shared memory, a persistent cache, or a named semaphore. The passage is about an ESLint rule banning reads of process.env.NODE_ENV, with release notes and session logs. It has no discussion of shared state, persistence across restarts, or cleanup. The only loose lexical overlap is the word 'explicit' and 'process', which does not match the intent. Intent match is nil and the passage is unrelated, so the score is 0."
+      }
+    },
+    "lookup-5cf25b695991": {
+      "5823": {
+        "grade": 1,
+        "request": "sha256:1f87ca2284d3cb205fec0ab6accb62a9b23258c3a7190c3790412e11511d3dc3",
+        "rationale": "The query 'library repo ci release' seeks information about a library's repository, CI, and release process. The passage is a detailed bug report about a housekeeping close-check script that misreads CI status when git rev-parse fails, referencing gh run list, CI runs, and a Release workflow in a repo. It touches on repo, CI, and release concepts, so it is related, but it is about a specific script bug and its fix rather than a general answer about library repo CI releases. It is somewhat related but does not answer the query, and it contains much extraneous detail. Intent match is partial; trustworthiness is a session log with a specific commit, moderately credible. Overall this fits the 'seems related but does not answer it' category."
+      },
+      "6308": {
+        "grade": 1,
+        "request": "sha256:975843095e94ca4523477910a864a62e0301bb31cfec7f5493f89e569e0e816c",
+        "rationale": "The passage is a dense internal log about CI test failures, concurrency fixes, and commits shipped to a repo. It touches on CI and releases, so it is loosely related to the query. It does not address a library, the repo's release process, or how CI and releases work, so it does not answer the query."
+      },
+      "6678": {
+        "grade": 2,
+        "request": "sha256:282dc8702b3b28c309cf6c523f40fa0d80018190207d47ef733cce30f382a976",
+        "rationale": "Query is 'library repo ci release'. The passage is a long, detailed work item about Nx remote cache wiring in zukhruf CI, setup-workspace action, and consumer repos (deepagents, elt, sdk-it) with CI timing and releases. It concerns CI and release of the library repo and is topically related, touching CI for the library repo and its release of @zukhruf/nx, but it is a dense project log that does not directly answer a question about library repo CI release process. It is dedicated to a specific caching project rather than the query's general intent, so it is related with partial relevance, with much extraneous detail."
+      },
+      "6810": {
+        "grade": 1,
+        "request": "sha256:cf8ad47cd23447f827953f7c6b628e96efbb07193bc3df29e1e98eef845acb54",
+        "rationale": "The query 'library repo ci release' seeks info on releasing a library repo through CI. The passage is a dense internal project-status note about narrowing ESLint peer dependencies in @zukhruf packages, which touches on a library repo, a CI run, and a release published to npm. It matches the topical terms (library, repo, CI, release) and mentions release run numbers, but it is about ESLint peer ranges and survey results, not a general answer on how to release a library through CI. It is related and contains some release/CI context, but it does not answer the query and is heavily extraneous, so it fits the 'somewhat related but does not answer' category."
+      },
+      "6832": {
+        "grade": 2,
+        "request": "sha256:3507fa8fec4affdd88c7c023b435952faf93bc696ec4bc91d4ec8ca94be59cc6",
+        "rationale": "Intent of query 'library repo ci release' is likely about setting up a library repository with CI and release process. The passage is a detailed project log about splitting the mteb package into its own public GitHub repo, including standalone repo setup, own CI, README, license, and publishing decisions. It matches the query's themes (library repo, CI, release) and does address them somewhat, but it is dense with unrelated project-specific detail (commit splits, issue numbers, npm unpublishing, disk space) and does not directly answer a general question about library repo CI and release. Relevance is substantial but the answer is buried in extraneous information, so it fits category 2 rather than a fully dedicated answer. Trustworthiness of the content is reasonable as a status record. Overall score: 2."
+      }
+    },
+    "lookup-ad9f8d94a93b": {
+      "2374": {
+        "grade": 1,
+        "request": "sha256:4d8adbc402ec0916033e8e47d179a29177b9764a49ccb344c0e513b3291424e0",
+        "rationale": "The query 'pick its model' likely seeks guidance on choosing a model (e.g., a data model or schema/field naming). The passage is a bug report about SQL Server discovery failing due to sibling field name collisions, where it suggests picking a free sibling name. It contains the phrase 'pick a free sibling name' but concerns naming of sibling fields, not selecting a model. Topically it is loosely related to schema/field modeling but does not answer what 'pick its model' means, so it is only tangentially related."
+      },
+      "2861": {
+        "grade": 1,
+        "request": "sha256:b6b3a2277acddf16f0a60598b8b1f8a6736db17b1903993ba9dcbc51f9c0dea0",
+        "rationale": "The query 'pick its model' is very short and ambiguous; it most likely asks how to select a model (e.g., an embedding or database model) for something. The passage is a dense technical note about SQLite DDL, drift declarations, and migration plans. It mentions the vector store's vec0 table depending on the embedding model ('vec_chunks FLOAT[DIMENSION] comes from the embedding model, so a model change makes the vec0 declaration stale'), which touches on model choice only tangentially. It does not answer how to pick a model, and the content is overwhelmingly about schema management and sqlite-drift, so it is related at most loosely rather than dedicated to the query."
+      },
+      "3385": {
+        "grade": 1,
+        "request": "sha256:00ac11cdb89f1ab10cc21208e37bd82cc338be1fa17d136cf95634959c1c9692",
+        "rationale": "The query 'pick its model' is short and likely seeks how to select or specify a model (e.g., in a library or tool). The passage is a technical bug report about model_meta.json loader names differing between the JavaScript port and Python MTEB. It mentions 'model' and loaders but does not explain how to pick a model; it is about serialization of loader names. Topically it is only loosely related to model selection, with no answer, so it fits category 1 (seems related but does not answer)."
+      },
+      "3396": {
+        "grade": 1,
+        "request": "sha256:08bf929461edd4bf8d1ed243c369bc9518b186b50f29e39ce0a57252134cdb4e",
+        "rationale": "Step 1, intent: the query is terse, most likely asking how to choose a model for a tool or app. Step 2, match (M): the passage is a long handoff about a startup-credits app. It mentions model decisions (Jev typesafe/jev-1.14 via OpenRouter for page kinds, Haiku 5.5 for extraction, Mac mini dropped, a model for offers), but these are buried among many unrelated details and never explain how to pick a model. Step 3, trust (T): the source is an internal session log, so it is reliable but not written as an answer. Step 4, overall (O): related to model choice but does not answer the query, so score 1."
+      },
+      "6002": {
+        "grade": 1,
+        "request": "sha256:3c99782de2d9c28d8a083d68005c595403fc52c9c694167bcc518dc297316948",
+        "rationale": "The query 'pick its model' seeks guidance on selecting a model. The passage is an internal engineering status note about Meddit's AI model routing, survey of ZDR-compatible models, and decisions to keep the pinned chat model and voyage-4 rerank. It discusses model choice and the decision to keep the existing models, so it is related to the query, but it is a dense, project-specific audit that does not directly answer 'pick its model' in a clear, dedicated way. Intent match is moderate (M: partial), trustworthiness of the content is high as an internal record (T: high), and the relevant model-selection information is buried among extraneous details about routing, deadlines, and tickets. Overall it fits 'related but not a clear answer' to a short query, so score 1 fits best, with some chance of 2 given the model-selection content."
+      },
+      "6250": {
+        "grade": 0,
+        "request": "sha256:7c0b38ee39144946e4e3f324a8827b45554eff791ae52d99ab30dbc4abafbdbd",
+        "rationale": "Query 'pick its model' seeks guidance on choosing a model for something. The passage is a detailed software issue report about a cancel endpoint returning 204 vs 202 for turn interruption in the Zukhruf runtime, Codex comparisons, and HTTP semantics. It contains no discussion of selecting a model. The only loose overlap is the word 'model' in a test description ('whose model ignores abort') and 'pick the answer', which is a lexical coincidence rather than topical relevance. Intent match is essentially absent, so the passage is unrelated to the query."
+      },
+      "6597": {
+        "grade": 1,
+        "request": "sha256:aef574079ee621f58b0cec49658bd538c970a91884c5b29f487010248da5b55d",
+        "rationale": "The query 'pick its model' likely seeks guidance on selecting or choosing a model. The passage is a bug report about the offers:report page labeling runs by model name, which causes two runs of the same model to be indistinguishable. It mentions 'model' only as a label source and proposes a fix using commit tags rather than selecting a model. It is tangentially related to model naming but does not answer how to pick a model, so it fits the 'related but does not answer' category."
+      },
+      "6811": {
+        "grade": 1,
+        "request": "sha256:693a22d02fa7927f8a36f990ae2f5a1678ed1af302207b14c5c94d925195425d",
+        "rationale": "Query 'pick its model' likely seeks how to select or choose a model (e.g., a model setting in a config or provider). The passage is a dense, project-specific changelog about upgrading @zukhruf/evals, reading responseModel and requestModel fields, and pinning versions. It mentions models and how the requested model is recorded, which is tangentially related to the query, but it never explains how to pick a model. It is related in topic yet does not answer the query, so it fits category 1. Measured match to intent is low-moderate; trustworthiness is not the issue, but the content is largely extraneous to choosing a model."
+      }
+    },
+    "lookup-3660b06e9b3b": {
+      "5973": {
+        "grade": 0,
+        "request": "sha256:75a197566927889b9312fb35a03563dc25a12520c8ff78b60556f5104148106a",
+        "rationale": "The query 'Try again' is a generic phrase with no topical content. The passage is a long, dense engineering status log about SqlServerStore lease renewal timeouts in a mutex test suite. It does not answer or relate to what a 'Try again' query would seek. Its only connection is the superficial idea of retrying, which it does not address in a meaningful way, so it has essentially nothing to do with the query's likely intent."
+      }
+    },
+    "lookup-cb55b33a89f4": {
+      "2277": {
+        "grade": 0,
+        "request": "sha256:b3789a498f3ed87d8e967a4cea2a39f5ff4237f43bea25835e4595f6c49e8e11",
+        "rationale": "The query 'holds model' most likely seeks information about a model that holds something (e.g., a physical or statistical model), or possibly a 'holds' model in a technical sense. The passage is about Codex skills context budget, where skills are 'held' or hidden from the model-visible skills list. The only connection is the word 'model' appearing in 'model-visible skills list' and 'hidden', which is a superficial lexical overlap. The passage does not address the query's intent, so it is unrelated."
+      },
+      "4241": {
+        "grade": 1,
+        "request": "sha256:7955dddb0f6065991504346c242f4112b74afbcd98db1a1f2e0b8514b9431bcf",
+        "rationale": "The query 'holds model' is short and likely seeks information about something that holds a model (e.g., a model holder/ display stand, or a data model container, or a model held in a cache). The passage is a project log about caching model answers in evals, discussing a cache key, model id, and holding model responses. It mentions caching model answers and that a cache 'holds' answers, but it does not define or answer what 'holds model' means; it is only loosely related to the topic of storing a model's outputs. Intent match (M) is weak-to-moderate; trustworthiness (T) is a dated engineering log with specific commits, which is credible but off-topic. Overall the passage seems related but does not answer the query, so score 1."
+      },
+      "4292": {
+        "grade": 1,
+        "request": "sha256:b0edbf39b36e7711c25e3f962ebd983ac049900aa11dc4bf776988e534d87e5d",
+        "rationale": "Query 'holds model' most likely seeks a meaning of 'holds' in the sense of a model that holds (e.g., a model containing/holding data or a model that holds states), or a phrase like 'model holds' in a technical sense. The passage is a dense technical write-up about scoring, offers, SOB scoreboard, and pass-bar; it mentions 'policy.ts still holds states_nothing at 0.95 as a number that no score computes' and 'the model wrote nothing', so it touches on the words holds and model in a project-specific context. Intent match (M) is low: it does not explain or answer what 'holds model' means. Trustworthiness (T) of the passage as a source answering the query is low, as it is an internal project log unrelated to a general query. Overall it is related only by incidental wording and does not answer the query."
+      },
+      "5415": {
+        "grade": 1,
+        "request": "sha256:75df9e507f13ead630fc9c51b5915b1710d38f3ab096f331450eb6a1553bbb87",
+        "rationale": "The query 'holds model' is a short phrase likely seeking where a model is held or what holds a model (e.g., a data structure or package that holds embedding-model middlewares). The passage discusses embedding-model middlewares and a package that 'holds' every embedding-model middleware, so it matches the topic loosely through the word 'holds' and 'model' in the sense of a package holding model middlewares. However, it is a dense design note about embedding middleware, refusal isolation, and package naming, not an answer to what 'holds model' means. The match is topical but the answer is not direct, and the passage is full of extraneous detail, so it is related but does not answer the query."
+      }
+    },
+    "lookup-5c6d1c911e2f": {
+      "5479": {
+        "grade": 1,
+        "request": "sha256:c57bf9c35ee3d4ad6fc35c52e238315255f01985a17a1fdbd1f389b7682a52d6",
+        "rationale": "Query 'healthz serves the pushed commit' is a specific devops question about a health endpoint returning the deployed git sha. The passage is a long Meddit/zukhruf project log about reconciling retrieval packages, mentioning healthz only in passing (production /api/healthz sha bc25b29 appears in later notes) and in a deploy status context. It does touch on the topic of production healthz reporting the commit sha, but the passage is mostly about package reconciliation and does not directly answer the query. Intent match (M) is low-to-moderate; trustworthiness is not the issue. Overall it seems related but does not answer it, so category 1."
+      },
+      "5519": {
+        "grade": 0,
+        "request": "sha256:b47984955b2475e8072a39bc65df17648ad9fdd3642f392fab84bff12532ab76",
+        "rationale": "Query 'healthz serves the pushed commit' is about a health endpoint reporting the deployed git commit. The passage is a long Meddit project log about patient questions, Question rows, and agent SQL views; it mentions 'production serves 98111a6' and 'healthz' only in passing in unrelated terms, with no explanation of how healthz serves a commit. Intent match is very weak (M low); trustworthiness as an answer source is not applicable. Final score: 0 since the passage has nothing addressing the query."
+      },
+      "6003": {
+        "grade": 1,
+        "request": "sha256:de4d92ad418dd8e9f6d3f848892f5d6ab34e1bbcb71e11a6fafad4b40deb9a86",
+        "rationale": "Query 'healthz serves the pushed commit' asks whether the /api/healthz endpoint reports the commit that was pushed (deployment verification). The passage is a long Meddit/feedback-design text about answer ratings, thumbs, and eval cases; it mentions deployment only in a closing note stating /api/healthz serves a specific commit that contains a change. It is mostly unrelated to the query's intent, with only a tangential mention of healthz serving a commit buried among extraneous information. M is low, T is neutral. Overall it does not answer the query meaningfully beyond a passing mention, so it is related but not an answer."
+      },
+      "6524": {
+        "grade": 1,
+        "request": "sha256:d51db4124fa214f2b7f4f3d0e8b1ad17cebc60488f0a8963103f4b17a4cfcfb0",
+        "rationale": "The query 'healthz serves the pushed commit' seeks information about the /api/healthz endpoint reporting the deployed commit after a push. The passage is a long backlog/ticket log about a patient picker UI bug in a medical app. It mentions deploy, production serving commit 5658146, and 'CLOSE after the first December deploy serves 5658146 (check /api/healthz then)', so it touches the query's topic tangentially. It never explains what healthz does or confirms that it serves the pushed commit; the mention is incidental within unrelated content. Intent match is weak; the passage is related to deployment verification but does not answer the query."
+      }
+    },
+    "lookup-6555a8d58cd5": {
+      "4269": {
+        "grade": 1,
+        "request": "sha256:0924531ec7fa3b6e876523838a088d9756ebd93832f74cc641a8c747346eb1a9",
+        "rationale": "Query 'counts as an early exit' is a programming/loop-control phrase, likely about whether a loop or function returns early, or whether a counter-based exit condition counts. The passage is a long project log about an autoresearch hill-climbing loop for offers evaluation, with mentions of run-end steps, loops that never stop, budget stop rules, and a 'stop rule' with rounds and budgets. It discusses stop conditions in a loop context (stop at 20 rounds, stop by judgment, a mismatch stops the loop), which loosely relates to early exit of a loop, but it does not explain what 'counts as an early exit' means and does not answer the query. M: weak topical overlap through stop rules. T: the passage is internally consistent but domain-specific and unrelated to a typical definition. Overall it seems related but does not answer, so score 1."
+      },
+      "4346": {
+        "grade": 2,
+        "request": "sha256:6f30a240c5a65802942b2bc48f3eab3eb4668ca3e07692e48c305483ff9bec13",
+        "rationale": "The query 'counts as an early exit' is a short phrase likely seeking whether an early termination (SSH exit or stream ending early) counts as an incomplete-output condition or a specific outcome. The passage is a dense, project-internal log about docker over SSH, stdin/stdout races, SshExitError, and a ruling that an ssh exit before output ended rejects with IncompleteOutputError. It discusses early ssh exit before output completes and how it is treated, so it relates strongly to the topic, but it is mostly a status/decision record with much extraneous detail and does not directly answer the phrase 'counts as an early exit' in a clean, dedicated way. Match is substantive but the answer is buried in noise, so a mid-level score fits."
+      },
+      "4366": {
+        "grade": 1,
+        "request": "sha256:a0e2deb6d5b2150c66b7d7315efb238090f8bb61b04258f5e258363bca8510f0",
+        "rationale": "The query 'counts as an early exit' seeks a definition of when a run counts as an early exit in a climb/budget context. The passage concerns a failed run (error row) whose calls are not counted against the call limit, and discusses a fix where a failed run is a ledger entry whose calls count toward the limit. It is topically related (run counting, calls, ledger decisions) but does not define 'early exit' or answer whether it counts; the term 'failed' is used instead. Intent match is partial, and the passage is a dense bug report with much extraneous detail, so it seems related but does not answer the query."
+      },
+      "4628": {
+        "grade": 1,
+        "request": "sha256:a186324e1b2efd34fc45fefbd0dd48af91bf0dd725cfa480f166b654c852095f",
+        "rationale": "The query 'counts as an early exit' likely refers to a process exiting early or a counter/handle being counted as an early exit in a relevant sense. The passage is a long bug report about ssh:// processes hanging because a channel counter stays above zero, and the resolution involves Containers.run dropping an attach when start() throws. It discusses exit behavior and ref counting but never uses the phrase 'early exit' or answers whether a count qualifies as an early exit. It is topically adjacent (process exit, counting channels) but does not answer the query, and it contains a great deal of extraneous material. Measured match to likely intent (M) is low-moderate; trustworthiness (T) is reasonable as a detailed bug report. Overall it seems related but does not answer, so score 1."
+      },
+      "5709": {
+        "grade": 2,
+        "request": "sha256:2879e6a3aa9bdf7f3362c5c6d2aeff25e66056e92ed7d7e5b2b7032feb20137d",
+        "rationale": "Intent: the query asks whether a construct counts as an early exit, likely in SQL planning. The passage is a long, dense bug report about a Postgres EXISTS check. It says the planner costs EXISTS as an early-stopping Seq Scan, and that a count over the GIN path has no early-stop costing, which partially implies EXISTS counts as an early exit. That answer is buried in extraneous detail and never stated directly. Relevance is high and trustworthiness is good (measured production plans), but the match is indirect, so it lands at 2."
+      },
+      "6619": {
+        "grade": 2,
+        "request": "sha256:1402721c0a20e425998d4516b3496eb8b25fd5e5099fee8aa6879b882d207da3",
+        "rationale": "The query 'counts as an early exit' likely asks whether an action (such as a hand-back or call) ends a run early, counting as an early exit. The passage describes a subagent hand-back hook whose call 'ends your run' early, firing while the agent waits on background work, which is closely about a call that counts as an early exit. However, the passage is a bug report about a hook misfiring rather than a direct explanation of what counts as an early exit, and it contains much extraneous incident detail (meddit numbers, timelines, a second hook). It is topically related and partially answers the intent, so it fits the 'some answer, somewhat hidden' level."
+      },
+      "7151": {
+        "grade": 1,
+        "request": "sha256:224e37362db10cd58f7e8796126cdf3d3e54fee94d08188b46da1409f20bce39",
+        "rationale": "The query 'counts as an early exit' most likely refers to a program or CLI behavior where a command exits early (returns success) without performing its intended action. The passage discusses agent-backlog update with --note exiting 0 while saving nothing, which is a silent no-op that exits successfully. This relates to exit behavior and a command returning success without doing its work, but it is a bug report about ignored options rather than a direct explanation of what an 'early exit' is. It is topically related and partially answers the intent, with substantial extraneous detail about repos, paths, and updates, so it fits category 2 at most. Intent match is moderate; the passage is a specific bug report with heavy extraneous information, so the score is 1 to reflect relatedness without a clear answer to the query."
+      },
+      "7228": {
+        "grade": 1,
+        "request": "sha256:59b9ff2bdcc466c55564f0b5c594b3146e0926440c862be686b773dffc382ac0",
+        "rationale": "The query 'counts as an early exit' is a phrase likely about whether a call or path counts as an early exit (e.g., in code, exit behavior, or a rule about early termination). The passage is a bug report about agent-backlog CLI --json error output printing a clack frame, exit 1 behavior, and stderr/stdout content. It mentions exit 1 and error handling but does not address the concept of an 'early exit' or whether something counts as one. It is loosely related through exit-code and error terminology, but does not answer the query."
+      },
+      "7250": {
+        "grade": 1,
+        "request": "sha256:5f4f0171119d7379b97ce20b656fc4505bee76cec2f84496e3b6b490965aad4a",
+        "rationale": "The query 'counts as an early exit' likely seeks content about counting/early termination in a loop or exit condition. The passage is about a CLI crashing on EPIPE when a pipe closes, and suggests exiting quietly as an early exit on broken pipe. It touches on exiting early upon a closed pipe, but does not address counting as an early exit concept, so it is only tangentially related."
+      }
+    },
+    "lookup-d8fad1050ce0": {
+      "78": {
+        "grade": 0,
+        "request": "sha256:beb26917ca2d091ad393f03454b482b5cac0006b781eb00c8026bd9de8e39039",
+        "rationale": "The query 'rename' most likely seeks information on renaming something (a file, symbol, package, or scope). The passage is about a broken tsconfig project reference after a port; its only mention of 'rename' is a trailing session note 'rename @agent scope', which is incidental and does not explain how to rename anything. The passage is unrelated to the likely intent, so it receives the lowest relevance score."
+      }
+    },
+    "lookup-17791e5e9f93": {
+      "3668": {
+        "grade": 1,
+        "request": "sha256:f8285c553184c427b88d1e43b33d733783b39d90419069c5b5a065de430f9502",
+        "rationale": "Query is 'template'. The passage is a long, detailed narrative about parsing Arab Bank SMS templates, extracting a shared parser, and ADR decisions. It discusses 'template' (Arab Bank's card-purchase template, transfer-credit template, a future template change) substantively, so it is related and touches the topic, but it is not dedicated to explaining the term 'template' and is dominated by extraneous material on SMS parsing, npm searches, and project decisions. Intent of a bare 'template' query is likely a definition or general meaning of template; the passage only uses the word in a specific sense. Match is partial and buried in noise, so it is related but does not answer the query."
+      },
+      "4151": {
+        "grade": 2,
+        "request": "sha256:2f33744a01455ac97c807f0b00a9a0369d6a750e95e3b011bf990277ca3ef4f9",
+        "rationale": "Intent: the query 'template' most likely seeks information about template rendering. The passage is strongly on-topic: it explains that promptfoo renders vars.text as a template, which breaks rows containing template marks, and describes the fix. It is not purely about the query, though. It is buried in extensive session notes, held-out page details, file paths, commit history, and probe results, so it fits the 'important but with extra information' category rather than a dedicated answer."
+      }
+    },
+    "lookup-65a3020efd70": {
+      "7796": {
+        "grade": 2,
+        "request": "sha256:3a9367aa853ff55d14b2b26d359c38ff50529ab5006547b52a118b70fcb0463e",
+        "rationale": "The query 'test-runner' likely seeks information about test runner tools or configuration. The passage is a dense, technical incident report about @zukhruf/nx's test runner permit budgeting and vitest worker oversubscription in CI. It is clearly about test runners (node:test and vitest) and their resource handling, so it is related, but it is a narrow bug report with lots of extraneous specifics (ticket numbers, run IDs, timings, file paths) and does not really explain what a test runner is or answer a general query about it. Relevant but not a direct answer, so it fits category 1 or 2; the topic is central to test runners, which argues for 2 but the heavy extraneous detail and lack of a clear answer point toward 1. Trustworthiness is moderate given its specific internal references."
+      }
+    },
+    "lookup-88f99345a746": {
+      "5980": {
+        "grade": 1,
+        "request": "sha256:4d2c83993d9557566c667a6ef33db7e9d26cdb85b913882295b4207eeb0bee40",
+        "rationale": "Query 'team memory' is a short term likely meaning memory shared across a team of agents or the team's memory/knowledge store. The passage is a long Meddit AI feedback-loop backlog record about testing AI code, tests vs evals, and live checks. It mentions 'Team' only in passing (Team role guidance, Team's option in the prompt render, team tools #5139) and 'memory' only in the sense of memory notes (fullpage-shots-misdraw-fixed, no-tests-unless-asked memories), not a discussion of team memory. Intent match is weak: the passage is related to agent development but does not address team memory and does not answer it. Trustworthiness is not the issue; relevance is. Overall it seems loosely related to the agent/team domain but does not answer the query."
+      }
+    },
+    "lookup-39c495d43ca3": {
+      "2038": {
+        "grade": 1,
+        "request": "sha256:77dd2a4dc9fdb72177b40db9d5a1b9b32043c3f9d7766b7617b57c16c9a400ac",
+        "rationale": "The query 'Vision' is a single ambiguous term. Likely intent could be Apple's Vision framework (OCR/computer vision) or human vision. The passage is a bug report about MacOSDocumentParser that runs Vision OCR via osascript, failing on tiny images. It mentions Vision only as an OCR API that fails on small images; it does not explain or answer what Vision is or how it works. It is related to the topic in a tangential way but is dominated by unrelated details (parser, pipeline, SIGSEGV, test dimensions). Thus it seems related but does not answer the query, fitting category 1."
+      }
+    },
+    "lookup-a89a11634322": {
+      "334": {
+        "grade": 2,
+        "request": "sha256:bd73a05e224cc1c3704a580053bb47af20edf40783cde37361604fd5ebe25ffd",
+        "rationale": "The query 'SQL Server' is a broad topic. The passage is about proving SQL Server named-instance connections, which is clearly about SQL Server and related to the topic, but it is a narrow technical note about named-instance verification and includes extraneous details (parser, Electron persistence, Docker proofs, audit date). It does not serve as a dedicated general answer to the query, but it presents something central to SQL Server connectivity with substantial extra information, fitting the category 2 description of important content with extra information."
+      },
+      "7061": {
+        "grade": 2,
+        "request": "sha256:9f8b76cd751b1879479534eae163718489258251e5cf6266d13f94f4c9ebcbcc",
+        "rationale": "Intent: the query 'SQL Server' most likely seeks general information about SQL Server or its use in software. M: the passage is heavily about SQL Server, covering SqlServerContextStore, the SQL Server connection pool, and the sqlServerSession setup. It is a dense engineering task note, not a general explanation, and it contains much extraneous detail about pools, ownership, tests, and docs. T: it is an internal, specific work item with a plan reference and a session ID, so it is credible but narrow. Weighing these, it presents important SQL Server-related material with a lot of extra information, so it fits category 2 rather than 3."
+      }
+    },
+    "lookup-94f89fbc7df5": {
+      "3903": {
+        "grade": 1,
+        "request": "sha256:1b24a02553a52ea55945458ada19279430b11457e5a310578fee38fd0c2e0983",
+        "rationale": "The query 'python' is a single-word topic query. The passage is a dense internal project note about a regex engine for JSON Schema patterns, where Python re differs from ECMA-262. It mentions Python re only as a comparison point and is about a JSON Schema validator, not about the Python language or a Python answer. Intent match (M) is low: it is only tangentially related through the word Python. Trustworthiness (T) is not really relevant to answering the query. It does not answer what Python is or how to use it, so it is related at most in a loose way and does not answer the query, which fits category 1 at best. Given the passage is largely extraneous and off-topic for a generic 'python' query, the score is 1."
+      }
+    },
+    "lookup-763e70ad517c": {
+      "6172": {
+        "grade": 2,
+        "request": "sha256:2810c7b00350f78a7b5597aa4f019e778e2bdbf609c169eb7da8516759c26874",
+        "rationale": "Step 1, intent: a bare 'devbox' query most likely seeks what devbox is and how it is used. Step 2, match (M): the passage is saturated with devbox, naming it the remote Docker engine (docker context devbox, ssh://ezz@devbox), with its specs (Docker 29.9.3, NixOS, x86_64, 32 CPUs, 64 GB). Step 3, trust (T): it is an internal, detailed project record, specific and consistent, though it is not a general definition. Step 4, decision: it covers the core topic but buries it in a long project history and design log, so it is a hidden or cluttered answer, which fits category 2."
+      },
+      "6602": {
+        "grade": 1,
+        "request": "sha256:b009cfb3d0956d610ae7b28ac725e4aa33846b2bf2d5a669b610ea48cfe14567",
+        "rationale": "Query is 'devbox', a short term naming a development machine/engine. The passage is a long debugging log about a flaky integration test (MariaDB database cleanup) that runs on a 'devbox' engine over SSH. It mentions devbox repeatedly and is topically tied to the term, so it is related, but it does not define, document, or answer anything about devbox itself; it is an incident investigation dominated by unrelated test-harness details. Intent-match (M) is weak-to-moderate, trustworthiness (T) is not really applicable as a reference source. Per the instruction, a passage that is only somewhat related and does not answer the query falls into category 1."
+      },
+      "7246": {
+        "grade": 2,
+        "request": "sha256:3d1a89caf3b855695c4359f4e65b8400a07781228b55e293876226275f309d88",
+        "rationale": "Query 'devbox' is a short term; likely intent is information about the devbox machine (setup, usage, its role). The passage is a long, dense project log that discusses devbox extensively (NixOS, home directory, running agent-backlog over ssh devbox, the database hosted on devbox, deploy and cutover). It is related and contains important information about devbox, but it is mostly about a backlog migration project and includes much extraneous detail, so it does not entirely refer to the topic. Intent match (M) is moderate-high; trustworthiness (T) is high as a project record. Overall it presents very important devbox-related information amid many extra details, matching category 2."
+      },
+      "7423": {
+        "grade": 1,
+        "request": "sha256:ddaa8b4c0de160ebb0e51402c60d3e62c848b5b2a5ac348ae7d421935d31fb02",
+        "rationale": "Query is 'devbox', a single term. The passage is a long project log about migrating a warehouse to Postgres, which mentions devbox many times (devbox reads copies, devbox hosts the server, devbox sqlite-rsync). It is related to devbox as a host but is not dedicated to devbox and does not answer a query about it; the content is mostly about the warehouse migration with extraneous detail. Intent for 'devbox' is likely information about the devbox machine itself, which the passage only touches on incidentally. Measured match is moderate-to-low; trustworthiness is high as a project log. Overall it seems related but does not answer, so score 1."
+      },
+      "7427": {
+        "grade": 2,
+        "request": "sha256:7f1a2f0e33f414f051cab965321bf5d008fda3e44442be161c55f0e9510adbf3",
+        "rationale": "Intent: a single-word query 'devbox' most likely seeks information about devbox setup, issues, or usage. The passage is heavily about devbox: it covers browser tooling failures on devbox, the agent-browser setup, and dashboard access from devbox. Its focus is a Luma event-editing problem and a long sign-in saga, though, so the devbox material is buried under extensive unrelated detail. That makes it important to the topic but not dedicated to it, which fits score 2."
+      }
+    },
+    "lookup-0d28d775079a": {
+      "5567": {
+        "grade": 2,
+        "request": "sha256:72682001c4e09acca16d3d62a5f59a4b8546a61f09c3efe2fa68332049e705ec",
+        "rationale": "The query 'reaper' is a single term likely seeking information about the reaper component (e.g., the Docker reaper in testing package). The passage is a detailed CI failure diagnosis and fix plan centered on reaper.integration.test.ts and reaper.ts sweep behavior. It is dedicated to the reaper's sweep tries and the test around it, so it is strongly on-topic, but it does not provide a general explanation of what the reaper is; it is a bug report with a lot of extraneous detail (CI runs, PR numbers, phases). Matching intent: moderately high. Trustworthiness: a specific engineering record, internally detailed. Overall it is about the reaper and contains substantive information, but the answer to a bare 'reaper' query is buried in extraneous specifics, so it fits the score 2 level."
+      }
+    },
+    "lookup-8d010b2aa585": {
+      "3881": {
+        "grade": 1,
+        "request": "sha256:bdd21b614c65f5894dd2ff9e21715aca581d21abfe2bb5817dd1db8516bb93eb",
+        "rationale": "The query 'runner' is a single generic word. The passage is a project-internal note about migrating a text2sql eval to promptfoo and retiring @deepagents/evals packages. It mentions an evaluation 'runner' (promptfoo runner, runEval, apps/evals-web-runner) in passing, so it is loosely related to the term, but it does not address what a runner is or answer any likely search intent for 'runner'. The content is dense, status-oriented, and mostly about eval frameworks. Match to intent (M) is weak; trustworthiness (T) is fine as an internal record, but it is not relevant to the general query. Overall it is related only tangentially."
+      },
+      "7103": {
+        "grade": 1,
+        "request": "sha256:9a40e4ff8ddb1464171d092e209ca25ba91d4610530cbab4fbec321e38eb8ef4",
+        "rationale": "Query 'runner' is a single word. The passage is a long project log about an Nx cache tracer and test-file reads, mentioning the runner's dependency closure (@zukhruf/nx runner, runner's own dependencies, Node permission model). The passage concerns the 'runner' only incidentally as part of a test-input tracing effort; it does not answer any likely intent behind 'runner' (such as a definition, a test runner tool, or a race runner). It is related in topic but mostly about other matters, so it fits the 'somewhat related but not answering' category."
+      }
+    },
+    "lookup-143874082426": {
+      "2038": {
+        "grade": 1,
+        "request": "sha256:b4d603b09b0a9572aa97729837c182e24d12b45edf3bc64e9f03db3e2531700a",
+        "rationale": "The query 'vision' is a single broad term. The passage is a bug report about MacOSDocumentParser failing on tiny images because Vision OCR crashes or errors on images under 3x3 pixels. It mentions Vision only as the macOS OCR framework, not as a general topic of vision. The passage is not dedicated to the query and does not address vision broadly; it is a specific parser bug. It shares only the keyword in a technical context, so it seems related but does not answer the intent."
+      }
+    },
+    "lookup-6db528caa17c": {
+      "4658": {
+        "grade": 1,
+        "request": "sha256:7bb560bcc454b9b2c7a8e1621bc6d554dbe6a4918b63709ffbbf476478e54468",
+        "rationale": "The query 'failed to create socket after 1002ms' is a specific Node/Node-like error message about socket creation timing out. The passage is a GitHub-style issue about an SSH test failing with 'write EPIPE' after a server kill under load. It shares the general theme of socket/connection errors, so it is loosely related, but it does not mention creating a socket, nor the 1002ms timeout, and offers no answer to that error. Intent match is weak; the passage is about a different error (EPIPE on write, not socket creation failure). Thus it seems related to the broad networking domain but does not answer the query."
+      },
+      "4835": {
+        "grade": 1,
+        "request": "sha256:a92f167fcc5b2d08e8ad1b8d4de69e7fe13ce0cc35e932e46b9a2f90c5e0d53c",
+        "rationale": "The query is an error message 'failed to create socket after 1002ms', which suggests a user seeking the cause/fix for a socket creation timeout. The passage is a bug report about a flaky test in a docker/ssh exec package that fails with ERR_STREAM_WRITE_AFTER_END, a different error. It mentions sockets and an SshDialer, so it is topically adjacent, but it does not mention the 'failed to create socket after 1002ms' message, nor does it explain or resolve that timeout. Its relevance is limited to loosely shared domain (sockets, dialing over ssh), making it related but not answering the query."
+      },
+      "4881": {
+        "grade": 1,
+        "request": "sha256:62d4440be9ee4801d83fa29447fecf174ba27fb8dcc2e35bcfa909d1b526eb9d",
+        "rationale": "The query 'failed to create socket after 1002ms' is a specific error message likely seeking the cause or fix for a socket creation timeout. The passage discusses msw strict mode letting real network connections pass through, connection/socket behavior, and a fix involving net.client.socket guards and ERR_IP_BLOCKED/ENETUNREACH errors. It is topically related to socket connections and network blocking in tests, but it never mentions the 'failed to create socket after 1002ms' message or explains that error directly. It is related to the domain and somewhat to the underlying network-blocking mechanism, but does not answer the query, so it fits relevance level 1."
+      },
+      "5635": {
+        "grade": 1,
+        "request": "sha256:2378ff1f3fa6500b9aea2da36fcdd4e8f7d65bd0131b1f008b31fc8ae788cc67",
+        "rationale": "The query 'failed to create socket after 1002ms' is a specific error message about socket creation timing out. The passage is a long CI failure report about a test timing out at 300 s in a reaper integration test, discussing request time limits and waits. It mentions requestTimeout and limits but never mentions failing to create a socket or the 1002ms error. It is topically adjacent (timeouts, reaper sockets, requestTimeout) but does not address the query's error, so it is at most related."
+      },
+      "6155": {
+        "grade": 1,
+        "request": "sha256:a3a640eb203bff34bc27fdad519f7b7ef079963b0522df26663156677c95bfcd",
+        "rationale": "The query 'failed to create socket after 1002ms' is a specific error message likely from a socket/worker startup failure. The passage is a long internal project log about migrating process spawning to @zukhruf/process, mentioning sockets only incidentally (sshd.ts Command#start with a socket as stdio, socket-store tests). It does not discuss the error message, its cause, or a fix, so it is related in topic at most but does not answer the query."
+      },
+      "6408": {
+        "grade": 1,
+        "request": "sha256:6e6403a7d3579ce18969b099d7ba8bcfcf081e4cc2716724ac3622412b5151a1",
+        "rationale": "The query is an error message 'failed to create socket after 1002ms', which suggests someone seeking the cause of a socket creation timeout. The passage is a CI flake report about a mutex LockFileStore test timing out at 60 s, with a diagnosis about a reaper readiness bound. It never mentions socket creation or the 1002 ms error, so it does not answer the query. It shares only a general theme of timeouts and test infrastructure, and so is at most loosely related."
+      },
+      "7551": {
+        "grade": 1,
+        "request": "sha256:ac5e9944c0127bfd214ecc26552ef71e3bfb5546ff825350d61ff87d77f2dac0",
+        "rationale": "The query is an error message 'failed to create socket after 1002ms', likely seeking causes or fixes for socket creation timeouts. The passage describes a memory-curator bug where Unix socket paths exceed the 103-byte limit on macOS, causing recall tests to fail with a socket path length error, not a 1002ms timeout. It is topically related to socket creation failure and explains a cause of socket creation failure on macOS, but it does not mention the 1002ms timeout or answer the exact error. It is dense with extraneous project details, so it is related but only partially addresses the intent."
+      }
+    },
+    "lookup-b2e89ccea774": {
+      "2432": {
+        "grade": 2,
+        "request": "sha256:66c9bf14a1dd2479dea638b15acc7067f1d2666752f87fc6ef22a23a32ac6061",
+        "rationale": "The query 'commit only peer' suggests a user wants to commit only a peer session's changes, or to understand a peer session's edit being committed. The passage describes a lint-staged hook issue where a concurrent peer session's edit to a partially staged file gets committed into commit 563f374. This is closely related and about committing a peer's edit, so it is on topic. However, it is a detailed bug report with a fix direction, and it does not directly give an exact answer on how to commit only a peer's changes; it contains a lot of extraneous detail (hunk mechanics, prettier, backup commits). Matching the topic strongly but with substantial extra information, it fits the 'some answer, somewhat hidden' level."
+      },
+      "3894": {
+        "grade": 1,
+        "request": "sha256:0fc0b292c7432bcc8aae25da0d1bf02dd5dfd34bd05d34166cc574f10605b5e2",
+        "rationale": "The query 'commit only peer' is a terse developer instruction, likely asking to commit only the peer's changes or to commit only one's own work excluding peer edits. The passage is a long internal record about SOB soft coverage gates, peer mutex ownership, and a build that was committed in a specific commit. It discusses committing (commit 11442c09, fe94ae7, 'with #3884's one commit', 'Commit: with #3884's one commit after all 6 slices') and the peer's files, so it is topically related to commit-scope decisions and peer coordination. However, it does not explicitly answer what 'commit only peer' means or give a clear directive; the commit-related mentions are embedded in a large amount of unrelated detail. That fits 'related but does not answer it', so the score is 1."
+      },
+      "4951": {
+        "grade": 1,
+        "request": "sha256:0a3894ab6e42fcec0b2bbd6de8a61bf16a139f96ddf5bb35543a1233f6e3ed17",
+        "rationale": "The query 'commit only peer' is a short phrase suggesting a git-related intent: commit only certain files or commit to a peer. The passage is a long issue report about zod transforms/refinements being dropped in a generated TypeScript SDK client, with handoff notes about commits, pushes, and a message to peer build-new-patient-intake. It mentions 'commit only' explicitly in the queue item ('commit only, no push') and 'message peer', so it loosely touches the terms but does not address how to commit only a peer's work or any git procedure in a meaningful way. The match is incidental and buried in unrelated content, so it is at most related but not answering the query."
+      },
+      "5325": {
+        "grade": 2,
+        "request": "sha256:e5129cefe035c08eddc4252c1a775e92d1aa92d3f8888df8f09b9132a940d999",
+        "rationale": "Intent: how to commit only my own changes when a peer session shares the checkout. The passage addresses this directly: it says to commit only own paths in a shared checkout, and to commit after the peer's push or message it before committing. The answer is buried in a long deployment log with many unrelated details (SHAs, CI jobs, follow-up issues), so it is not dedicated to the query."
+      },
+      "5688": {
+        "grade": 1,
+        "request": "sha256:7ad790b9120ad6486cb68d367b953b660645456e290185f1822ee5c9b0814517",
+        "rationale": "Query 'commit only peer' likely seeks info on committing only a peer's commit or committing only peer-related changes in a git/monorepo workflow. The passage is a dense, mostly unrelated incident log about @zukhruf/nx migrate packageGroup versions and a fix that was committed and pushed. It mentions 'commit' and a 'peer commit a7759e01' that must be cleared to ride along with a push, which loosely touches the idea of committing a specific peer's commit, but it does not explain or answer how to commit only a peer's work. Intent match is weak; the passage is related only tangentially through the peer-commit mention and git workflow context, so it is somewhat related but does not answer the query."
+      },
+      "6563": {
+        "grade": 1,
+        "request": "sha256:d9981ef173aab0266b64db06a8fb7d183fc0700e7b34a8dbb6af69b077cd7605",
+        "rationale": "The query 'commit only peer' seems to be seeking guidance on committing changes only with peer approval or committing only specific files in a shared tree. The passage is a long engineering log about a PGlite self-suppression bug, bumping a dependency, and peer sessions' go-ahead before npm install in the shared tree, and it mentions peers giving their go and a commit naming both files. It touches on peer coordination and commits, but it does not answer how to commit only peer-approved or peer-specific changes; the match is tangential and buried in extraneous detail. Relevance is weak, so it is related but does not answer the query."
+      },
+      "7724": {
+        "grade": 1,
+        "request": "sha256:fa5f17e44b92216956340a98d862c6af3ed1d21821126994d0377ed74eb49ad9",
+        "rationale": "The query 'commit only peer' seeks information about committing only with a peer, or a peer's commit verification. The passage is a long issue/ticket log about a ProviderBatch test in a repo, mentioning CI evidence and 'a peer's commit on top' only incidentally in the final confirmation line. It does not address the query's intent of committing only with peers or the concept of peer-only commits; the match is merely a single lexical mention of 'peer's commit' buried in unrelated extraneous detail. Thus it is at most tangentially related, not answering the query."
+      }
+    },
+    "lookup-b084eecfdb3b": {
+      "764": {
+        "grade": 1,
+        "request": "sha256:106557a5c561786d2b99cfdddc5a8a15aba9117c3e4438ba27c097db1d9a86cb",
+        "rationale": "The query 'provenance' is a single term. The passage is about updating desktop migration tests for a schema cutover, and it mentions a migration named '20260807170000_multi_source_provenance'. The word appears only incidentally as a migration name; the passage does not discuss data provenance, its meaning, or any answer about it. It is at most loosely related through a keyword match, so it is related but does not answer the query, and the instruction to assign category 1 for somewhat related but not complete fits best."
+      },
+      "837": {
+        "grade": 1,
+        "request": "sha256:b36bc43c0c1107034b163fbfea93f7b52be6d4cc7a2735701054905f3d7dcb4d",
+        "rationale": "The query 'provenance' is a single term. The passage discusses migrations including 'provenance attribution' and 'multi-source provenance backfill' as one part of a squash plan. The word appears, but the passage is a long engineering plan about squashing database migrations, not about provenance itself. It is related to the term in a incidental way and does not answer what provenance means or how it works. Trustworthiness of the document as an internal engineering note is reasonable, but topical match is weak, so it is related but does not answer the query."
+      },
+      "2961": {
+        "grade": 2,
+        "request": "sha256:f21b7a142e07aba30c942e68bcdd3b6be2493d6e2fbf78a72f1cf5c28b16c5bb",
+        "rationale": "Query 'provenance' is a single broad term. The passage is a dense project note about dataset provenance: retrieval-derived labels, source evidence for allenai/wcep_dense_max, and corrections to prior benchmark claims. It is heavily about data provenance (the topic) and substantively explains where labels came from and why they are not gold, so it engages the concept directly. However it is a specific, extraneous-laden internal engineering record rather than a definition or dedicated treatment of provenance, so it fits the 'important but with extra information' level. Intent match (M) is moderate-high; trustworthiness (T) of the passage as a reference is not the issue since it is self-documented evidence. Overall score 2."
+      }
+    },
+    "lookup-9b3c2b9b6ff4": {
+      "6388": {
+        "grade": 1,
+        "request": "sha256:ffa08ce8a67f5246ccd21e680a71372892de695957545aeee4b25efcd8888f0e",
+        "rationale": "Intent of the query \"weekly limit\" is likely about a weekly usage/rate limit (e.g., Claude's weekly limit). The passage mentions the weekly limit only incidentally: it notes headless claude -p probes hit the weekly limit and resets 2026-11-29, which is a passing reference within a long design document about an agent secretary. The passage does not dedicate itself to the weekly limit and does not explain it; the mention is extraneous to the main topic. Match to intent is weak-to-moderate, so it is related but does not answer the query directly. Trustworthiness of the document is reasonable but irrelevant to the specific answer. Overall: somewhat related, not answering the query."
+      }
+    },
+    "lookup-a863426170f2": {
+      "4633": {
+        "grade": 0,
+        "request": "sha256:bb4065047c69934bebcf4b8e6ce875ae3028ea81aafa0ab9eaa816c3e0ed68a9",
+        "rationale": "The query asks about Notes watch launching a closed Notes (likely a note-taking/app-related event, or a software watch/notification feature). The passage is an unrelated, dense internal dataset/process narrative about check readers, held-out pages, DEFINITION.md, and check-notes files. It shares no meaningful topic with the query: no mention of Notes, watch, launching, or closing. Intent match is essentially zero, so the passage is not related and scores 0."
+      },
+      "6982": {
+        "grade": 0,
+        "request": "sha256:ca82e5770314650464811d4c61eaac118341a27353ec39aab9ec8defd59a56f3",
+        "rationale": "The query 'Notes watch launches a closed Notes' is about a notes/watch app or a GitHub-style issue where a watcher launches/closes a notes item. The passage is about an nx test runner timeout bug, with a closing note stating it was closed as not a bug. The word 'closed' overlaps only superficially with the passage's 'CLOSED' status, and nothing addresses notes, watch, or launching. The intent match is essentially absent, so the passage is unrelated."
+      }
+    },
+    "lookup-aae7aec68beb": {
+      "3109": {
+        "grade": 1,
+        "request": "sha256:e5e5b6ceeaee91d57d922506389f91372e80031f29ef7fc7ca0e0b20c5f1c225",
+        "rationale": "The query 'change counter' is a short term, likely seeking info on change counters in software or databases (e.g., a counter that tracks changes, or a changed-record counter). The passage is a dense bug report about a web source rewriting rows on each run due to URL forms and fingerprint nulls, diffs, and upserts. It mentions change detection and diff behavior, which is tangentially related to change tracking, but does not define or explain a change counter, and is not dedicated to the query. Intent match is weak-to-moderate; the passage is related to the topic of change detection but does not answer what a change counter is. Trustworthiness is reasonable as an issue record, but it is not an answer. Overall it seems related but does not answer the query."
+      },
+      "3409": {
+        "grade": 0,
+        "request": "sha256:eabcbeeb1bc6915d259afc8b5c10a101302b3bf921d606f9af4e12bd400da1c0",
+        "rationale": "The query 'change counter' is a short term likely meaning a counter that tracks changes or a change counter in software/data. The passage is an audit note about a glossary entry for a 'Fingerprint' concept in an SDK, which is about response hashing and whether the fingerprint can be null. It does not mention a change counter at all. The only loose connection is the word 'change' in phrases like 'another response can change the article', which is unrelated to a counter. Therefore the passage has nothing to do with the query."
+      },
+      "4837": {
+        "grade": 0,
+        "request": "sha256:6456677f9132a188ca871e112f3f5491e52c632ee3914463b05f2f324910e089",
+        "rationale": "The query 'change counter' concerns changing or updating a counter. The passage is about naming MCP tools with Codex's sanitizer, length caps, and collision suffixes in the deepagents codebase. It never mentions counters, changing one, or anything close to that topic. The only shared word is 'change' in a generic sense, which gives no real match, so the passage is unrelated to the query."
+      }
+    },
+    "lookup-423e43f01b58": {
+      "2864": {
+        "grade": 0,
+        "request": "sha256:21934a8475be78a6b4261caffcf7ef106add707bedf82f5afe9accbcd9375ceb",
+        "rationale": "The query is just the number '103', which carries no clear topical intent. The passage is about extracting duplicated multi-file DataVersion code into a shared package (Rule of Three), with file paths and a 'sqlite inventory 2026-10-23' note. The number 103 appears only incidentally as a line range (address-book.ts:72-103) and nothing in the passage answers or relates to a query of '103'. Topic match is essentially nil, so it is unrelated to the query."
+      },
+      "5101": {
+        "grade": 0,
+        "request": "sha256:ac4d9b6a84160f18c0a9781f2d3f26b326edb8b33a2c2c86fa6bd233c62e89d7",
+        "rationale": "The query is just the number '103', which is not a meaningful search term; the passage is a detailed bug report about sdk-it code generation, Meddit CI failures, and named import injection. The only conceivable link is the passage's issue numbering (e.g., 'meddit-e5', '#4897', '#5102'), and 103 does not appear as a referenced item. The passage does not answer or relate to the bare number 103 in any meaningful way, so it is essentially unrelated to the query."
+      }
+    },
+    "lookup-144eab95f95a": {
+      "4275": {
+        "grade": 0,
+        "request": "sha256:0e53a3701b980dd0dabc829b999f8267ad4684cb5672cd30d2521b040cb928c7",
+        "rationale": "The query asks about a Books/watch behavior where the watch loads only streams of the store that changed. The passage is a long incident report about a missing macOS Notification Center database (usernoted db2), elt's notification-center SDK, and a fix for error messaging. It shares no meaningful content with the query's intent of incremental loading of changed stores in a Books watch. The only overlap is generic words like 'store' and 'loads', so it is unrelated."
+      },
+      "4312": {
+        "grade": 2,
+        "request": "sha256:f540b0b953b2f444618a171975c032221ca2b84c663720006456cd3c1ea482b8",
+        "rationale": "The query, 'Books watch loads only the streams of the store that changed', is about a sync/watch mechanism that loads only changed object stores. The passage is a long bug report about Teams reply-chain object stores, including a fix where the reader now takes the newest generation of replychains stores. It touches the same underlying problem (which store is read and loaded, and a store that changed), but it is a dense, detailed incident report about Teams data rather than an answer to how the watch loads only changed streams. Its relevance is partial: it discusses which store wins and store generations, which relates to the query's concern, but the answer is buried in extraneous detail and is not about 'Books watch' specifically. Intent match is moderate, and the passage is a specific, somewhat trustworthy record, so it fits best as related with some partial answer."
+      },
+      "6280": {
+        "grade": 1,
+        "request": "sha256:64dbb44abcba3863f8bbb9c7b6eaa7cb75ff70ab326f60e613f02198cab9ea03",
+        "rationale": "Intent: find how a changefeed (sqlite-changefeed) keeps its position/checkpoint so that a watch only reloads changed stores. The passage is a dense internal change note about removing the Position family from sqlite-changefeed and moving checkpoint state into @zukhruf/checkpoint with fingerprints per table and writing only changed keys. It touches the topic of changefeed state and only changed keys being written, which is related, but it does not explain that watch loads only changed streams of the store, and it is mostly about removal plans and API migration, with much extraneous detail. M: moderate. T: internal document with decisions, reasonably trustworthy but not an answer. Overall: related and partially relevant, but no direct answer, so category 1."
+      },
+      "7145": {
+        "grade": 0,
+        "request": "sha256:6f98c42ed3fa5bef0a6cd6070f7c04f50cfdd75a1595287d0da4d35afdb1cd40",
+        "rationale": "Query asks about Books (Nx) watch mode loading only streams of changed store. Passage is about a test runner sandbox under Node permission model, unrelated to watch loading only changed streams. Passage shares only the Nx/test context, no answer. Score 0."
+      }
+    },
+    "lookup-9e0515f2e541": {
+      "4799": {
+        "grade": 0,
+        "request": "sha256:88489642d4fb7909afebdc6941cf6db025fe32a90f85c7d93326240d89e4d5d7",
+        "rationale": "Intent: the query looks like a lookup for 'tlog provenance 409', probably a log or provenance record or error code. M: the passage is about choosing chunk sizes (maxTokens, overlapTokens) for SharePoint proposals in an evaluation. It never mentions tlog, provenance, or 409, so the match is nil. T: the passage is an internal engineering record, but trustworthiness does not help with relevance here. O: no overlap with the query's terms or likely intent, so it is not related."
+      }
+    },
+    "lookup-57864abc0fe8": {
+      "4578": {
+        "grade": 0,
+        "request": "sha256:8318f93a3825757e7795d8807144eb9f9113374e462a4c004a439530069856bf",
+        "rationale": "The query 'no-tabular-test fix' is a short phrase likely referring to a fix related to a test named or tagged 'no-tabular-test'. The passage is about an SSE lost-wakeup fix in sdk-it (sse.ts, sse.test.ts), a release process, and client regeneration. It does not mention 'no-tabular-test' or any tabular test. The only tenuous link is the word 'fix' and the mention of tests, so it is unrelated to the likely intent of the query."
+      },
+      "4948": {
+        "grade": 1,
+        "request": "sha256:0da0313b1f32f1d318d508f83500b6a893e37c77a2eb3eb173187033b2e38c1d",
+        "rationale": "The query 'no-tabular-test fix' is a terse search for a fix related to a test, likely a bug fix note or a commit/issue about a test. The passage is a long bug report about sdk-it generated discriminated unions losing discriminators and defaults, with a fix released in 0.48.0. It has no mention of tabular tests or test fixes specifically; the only overlap is the general notion of a 'fix' and some guard tests mentioned in commit list. The passage is about a fix, so it is loosely related, but it does not address a 'no-tabular-test' fix and mostly concerns a different topic. Intent match is weak (M low), trustworthiness is high but irrelevant to the query (T moderate), so overall relevance is only tangential."
+      },
+      "6345": {
+        "grade": 1,
+        "request": "sha256:398fdc339a4ac8a71dc12d8ab70704a6c74dd0df653bdd1aaaa3c1e91eb76eb6",
+        "rationale": "The query 'no-tabular-test fix' suggests a search for a fix related to a tabular test (likely a test failing or being skipped in a no-tabular configuration). The passage is about an agent hook that reminds agents to search for existing fixes before building new ones, and mentions a text2sql case, but it does not describe a no-tabular-test fix. It is topically adjacent (fixes, searching for existing fixes) but does not address the specific query. Intent match is low; trustworthiness is neutral. Overall it seems related in theme but does not answer the query."
+      }
+    },
+    "lookup-b7b8ae418716": {
+      "7012": {
+        "grade": 1,
+        "request": "sha256:a96d56124442ff84e11a2d00de1a6264267fa518d7c4c31a58d2ed98992fead0",
+        "rationale": "The query is just the single word 'network'. The passage is a detailed bug report about a failing devtool-ui test where a React scheduler leaks async context so an MSW (Mock Service Worker) fetch to /events goes to the real network (ECONNREFUSED). The passage is about network requests leaking during tests, so it relates to the query topic, but it is a dense, specific engineering write-up about test fixes rather than a passage dedicated to the general concept of 'network'. Intent of a bare 'network' query is ambiguous, and the passage only partially addresses it, so it is related but does not directly answer a general network query."
+      }
+    },
+    "lookup-ade5591cda3d": {
+      "4736": {
+        "grade": 0,
+        "request": "sha256:175bc76b0fc973042f2807d6b98a55e967c6b6526414fa8ee8b6066178ef2113",
+        "rationale": "Query asks 'Who uses it datahub row', seeking users of datahub row-level data. The passage is a long engineering log about an elt SQL Server destination and vector storage in datahub's Azure SQL; it mentions datahub only as a database host and never identifies who uses datahub or its rows. Intent match is weak (M low), with no answer, so it is at most loosely related to the topic."
+      },
+      "5748": {
+        "grade": 1,
+        "request": "sha256:04fcf84a73d0d00049d097ec2f827da41bc22e5aecbbb7d2448c7a6ed33b84b5",
+        "rationale": "The query 'Who uses it datahub row' seeks information about who uses the datahub row (likely a user or consumer of a datahub row or system). The passage is an incident report about the datahub staging slot being stopped, involving writers, locks, releases, and a Warehouse environment. It does not identify users of a datahub row; it only touches on the datahub system and 'lease-row writer' terminology, which is tangential. Intent match is low, and the passage is not about who uses it. It is related to the datahub topic loosely, so it is somewhat related but does not answer the query."
+      }
+    },
+    "lookup-09f6bc89f101": {
+      "6218": {
+        "grade": 1,
+        "request": "sha256:507c4beac967535f4b496b41009623498d3298f68f711576bacb393cf84846d4",
+        "rationale": "The query 'mutate leftover docker' seeks guidance on modifying or cleaning up leftover Docker containers or images. The passage is a detailed engineering log about SQL Server test timeouts, Docker testbed waits, and a fix threading signals through Docker image builds. It mentions Docker, leftover container 22fcbcf6a16d and TTL cleanup, and leftover probe files, but these are incidental. The passage does not address how to mutate or clean up leftover Docker resources in a general sense. Intent match (M) is low; trustworthiness (T) is not the issue. Overall it is related only loosely to Docker leftovers, so it seems related but does not answer the query."
+      }
+    },
+    "lookup-e24b0274098c": {
+      "3620": {
+        "grade": 1,
+        "request": "sha256:e46623a905621e34bdb130567cd04e4d164d694906c4859daa941f35c51fe6d0",
+        "rationale": "The query 'APIError' is a short term likely seeking documentation or code explaining the APIError class or its error handling. The passage is a long project note about turning memory rules into ESLint checks; it mentions a rule 'better-auth-is-api-error' with example 'if (err instanceof APIError)' only as one item in a list of many rules. The passage does not explain APIError itself, so it is at most tangentially related, mentioning the term within extraneous backlog and tooling details. Intent match is weak (M low), trustworthiness of content as an answer is neutral, and the mention is buried in unrelated material, so it seems related but does not answer the query."
+      }
+    },
+    "lookup-0dc165d877d0": {
+      "6118": {
+        "grade": 1,
+        "request": "sha256:fa2b20160466a5c44fcf32f92739bf4286630158aaa24184790b096e498ba6e4",
+        "rationale": "The query is just the number 6017, which appears in the passage only as a reference to meddit-08's chat UI queue (#6017) that the survey starts after. The passage is a long task description about Tailwind missing-class surveys (deepagents #6051, mutex #6095, etc.) and does not address issue 6017 directly. Intent match is weak: it mentions the number as a sequencing reference, not as the subject. Trustworthiness of the content is not in question, but it is not an answer to the query, so it is related only tangentially."
+      }
+    },
+    "lookup-78ea08626dc2": {
+      "2954": {
+        "grade": 1,
+        "request": "sha256:d2ae6d8de6443df8f4b62a41c59d8ed6cbcc12b97b8eb7fc0bb3fbe02ea3662d",
+        "rationale": "The query 'pool' is a single short term. The passage discusses an OCR concurrency pool and Vision pool size in a context-compiler commit, so it touches the word 'pool' in a software sense. However, it is about AttachmentText concurrency and back-pressure, not a dedicated treatment of what a pool is or a direct answer to the query. It is related but does not answer the query, and it is mostly extraneous to a general 'pool' intent."
+      },
+      "3571": {
+        "grade": 1,
+        "request": "sha256:6d05eaa431d6915aa855cb64b712491d7c1fa7aa80efc167f874364f639abc45",
+        "rationale": "The query 'pool' is a single ambiguous term, most likely meaning a resource or connection pool. The passage is a dense project-status note about injecting clocks into zukhruf libraries. It mentions the pool package many times (Pool clock, pool tests, pool recipes, ADR 0007/0008), so it is clearly related to the word, but it never explains what a pool is or answers a question about pools. It is related but does not answer, so it fits category 1."
+      },
+      "3675": {
+        "grade": 2,
+        "request": "sha256:ebc4499462ee03ff46404cdfb46db0d736b530c87f3175e864bc1e4735f46613",
+        "rationale": "The query 'pool' is very short, so its likely intent is the pool concept or a pool library. The passage is about a worker pool package and discusses its startup and back-off behavior, so it matches that intent closely (M is high). It is a dense internal design and decision record, though, with a lot of extraneous detail about specific issues, ADRs, and tests, and it does not give a general answer to what a pool is (T is fine as a record, but the answer is buried). Weighing these, it presents something central to the topic but is cluttered with extra information, which fits category 2."
+      }
+    },
+    "lookup-f6ceadef2e25": {
+      "2878": {
+        "grade": 0,
+        "request": "sha256:9328c11e0c8c30efb51751bfea9c9e09286e704b4f3b8506772924e79e74452a",
+        "rationale": "The query 'Cannot read image' suggests a user unable to view an image. The passage concerns a SQLite WAL database failing to open in a read-only folder (errcode 1544), with no mention of images, pictures, or image rendering. The only conceivable link is a generic 'cannot read' failure pattern, which is superficial. Intent match (M) is very low, and the passage is unrelated to the query topic. Final score: 0."
+      }
+    },
+    "lookup-49113bc7944b": {
+      "1812": {
+        "grade": 0,
+        "request": "sha256:8557e41419c315a8a2458016ee845fd3cbb652f6f36250e1caf4beb62f357284",
+        "rationale": "The query 'I Am Bot' is a short phrase that most likely seeks content about a bot identity or a bot-related product. The passage is an internal engineering note about refreshing Codex and Claude CLI subscription credentials, race conditions, and a design decision for Postgres-based token refresh. It mentions the 'prod app' and a deployment bot-like context only tangentially, and it never addresses the phrase 'I Am Bot' or anything about identifying as a bot. It has no meaningful connection to the query's likely intent, so it is essentially unrelated."
+      }
+    },
+    "lookup-e4a537418e8e": {
+      "3288": {
+        "grade": 2,
+        "request": "sha256:131d5126596e10e87b5679695127963d966c69d20984d36a781afa0dfd81ed5e",
+        "rationale": "The query 'timeout' is a single word likely seeking information about timeouts in general or a timeout error. The passage is a bug report about test timeouts at 60 s during cold Docker image builds in a test suite. It is clearly related to timeouts and discusses a timeout problem, but it is specific to one test-environment issue and does not explain what timeouts are or define the concept; it is also padded with extraneous CI and command details. It is relevant and partially addresses a timeout scenario, but not a clear general answer, so it falls between related and some answer."
+      },
+      "4355": {
+        "grade": 2,
+        "request": "sha256:5b5dfb78813c44c60566eccc272bbabfffc44c75e4a4fa5f1b87630a5a92404e",
+        "rationale": "The query 'timeout' is a single word, likely seeking information about timeouts in a software context. The passage is a long, dense internal research note about SQLite busy timeouts, lock waits, and pg-boss lock_timeout behavior in a message queue. It is clearly about timeouts and substantively discusses them (busy timeout 5000 ms, lock_timeout, statement_timeout), so it is related and contains relevant material. However, it does not provide a clear, general answer to what 'timeout' means; the answer is buried in a lengthy, project-specific narrative with many extraneous details, making it a partial answer at best. Intent match is moderate, trustworthiness is high as a detailed record but it is not a general reference. Overall it fits category 2: something important about the topic with substantial extra information."
+      }
+    },
+    "lookup-bfd78e24fb4d": {
+      "3660": {
+        "grade": 1,
+        "request": "sha256:018c848e18aa7add17178c901f021470cfaafd4cc0fede81f37d1271dcc2205c",
+        "rationale": "The query 'attach ssh' asks about attaching to a container or process over SSH (or attaching an SSH session). The passage is a long CI incident report about a Docker exec ECONNRESET race on stdin/stdout streams. It mentions SSH only tangentially: a section covering ssh-connection.ts and SSH exit behavior with dial-stdio. It does not explain how to attach ssh, so it is related in a loose way but does not answer the query. Intent match is weak (M low), trustworthy as a bug report but off-topic for the query (T neutral), so the overall score is 1."
+      }
+    },
+    "lookup-834db60105b5": {
+      "3427": {
+        "grade": 1,
+        "request": "sha256:ddf10ca1e1c304c3c211684b80f8980d7460f32f10873d5703e3310ab185ad9a",
+        "rationale": "The query 'DELETE flaky timed out' suggests someone seeking guidance on removing or deleting a flaky test that times out. The passage is a long incident log about a flaky cli e2e test failing due to OCR/attachment_text timing and load, with discussion of waits and timeouts. It is topically related to flaky, timed-out tests and even mentions timeout fixes, but it does not address deleting a test; it instead documents investigation and closure of a flake by lengthening a wait. It is related but does not answer the intent of deleting the flaky test, so it fits the 'seems related but does not answer it' level. Measured match to the likely intent is low-moderate; trustworthiness of the content as a record is fine but mostly irrelevant to the deletion intent. Final score 1."
+      }
+    },
+    "lookup-9d108d5b37f4": {
+      "5479": {
+        "grade": 1,
+        "request": "sha256:6289195bf99e1e7d63bcb118fcc7200df69c287f4a1eb7c0f4adb49bb6bf3457",
+        "rationale": "Query 'zukhruf chats probe' is a specific phrase; the passage is a long project log about Meddit and zukhruf retrieval packages. It mentions zukhruf and probes repeatedly (probes in probes-2026-11-24/, 'each proven by a probe'), but does not discuss chats or a chat probe specifically. Intent: find info on zukhruf chats probe. Content match is weak: topically related to zukhruf and probes, but no answer about chats. Trustworthiness is a status log, not a direct answer. Overall related but does not answer, so score 1."
+      },
+      "5513": {
+        "grade": 2,
+        "request": "sha256:57dffed229c9665147133a1d46923086b1664a155a0cee1d0e75cf9286e54c58",
+        "rationale": "Query 'zukhruf chats probe' likely seeks information about probing or testing Zukhruf chat sessions. The passage is a detailed issue note about Zukhruf's http() session creation, lacking an admission hook, with discussion of Meddit's needs and a correction saying it is not a blocker. It is clearly about Zukhruf chats and session creation, which relates to probing chat behavior, but it is dense with unrelated Meddit-specific details and does not directly describe a probe or test of chats as the query implies. Topic match is strong, but the answer is hidden and mixed with extraneous content, so it fits category 2 rather than 3."
+      },
+      "5520": {
+        "grade": 1,
+        "request": "sha256:097d345ac8d1812c20677654f08d384f73515c39036bb209639013e74bde41ac",
+        "rationale": "Query 'zukhruf chats probe' seeks info on Zukhruf chat probing/testing in the Meddit project. The passage is an internal project log about citation elements, chats, and a live check, mentioning Zukhruf only tangentially (themed by @zukhruf/shadcn, zukhruf 0.8.145). It discusses citation rendering and checks in chats, which is related to the topic but does not explain a 'chats probe' or answer what the query asks. Intent match is weak-to-moderate; trustworthiness is a internal log, not authoritative documentation for the query. Overall: related but not answering."
+      }
+    },
+    "lookup-3fccaba817f6": {
+      "4715": {
+        "grade": 1,
+        "request": "sha256:afe351cb83516cdb68c29f6544990bdb1ce44ae8654eee8f4056eec8c0260d40",
+        "rationale": "Intent: find why a test reports 'toolTimeoutMs test timed out' or how toolTimeoutMs/test timeouts relate to a test runner timeout. The passage discusses a lint rule about missing --test-timeout on node --test targets and a hang running until CI timeout. It is topically adjacent (test timeouts, a hang, a timeout flag) but never mentions toolTimeoutMs or explains a 'test timed out' error message. It relates to the topic without answering the specific query, so it is only partially relevant. Measured match M: low-moderate. Trustworthiness T: a detailed, internally consistent issue log, moderately trustworthy. Overall: related but not answering."
+      },
+      "4758": {
+        "grade": 2,
+        "request": "sha256:79221cb26c098c95a32c5122395ace217afe1e501b157cdc6a93472239d3daf9",
+        "rationale": "The query 'toolTimeoutMs test timed out' seeks info on a timeout setting causing test timeouts. The passage discusses test timeouts ('Test timed out in 5000ms'), vitest's default testTimeout of 5s versus a 300s limit, and a generator config lacking testTimeout. It is closely related to test timeout issues and the fix, but it never mentions toolTimeoutMs specifically and is dense with unrelated context about meddit, lint rules, and CI runs. It partially addresses the intent (timeouts causing test failure) but the answer is buried and the specific setting in the query is absent, so it fits the 'some answer but unclear / extraneous info' level."
+      },
+      "5863": {
+        "grade": 1,
+        "request": "sha256:056d59c70e0a7d013fc061611f07454eeb7d02d11745667216406e1d47ca34fa",
+        "rationale": "The query concerns a 'toolTimeoutMs' setting and a test timing out. The passage describes a test timeout ('timed out after 300 s waiting for its server') in a Docker suite, with a server readiness timeout of 300000ms. It is related to test timeouts but does not mention toolTimeoutMs or provide a fix for that specific parameter. It is a long, extraneous incident report, so it seems related to the query without answering it."
+      }
+    },
+    "lookup-319ca9c25d71": {
+      "1319": {
+        "grade": 1,
+        "request": "sha256:03c1daf6ec5fe9ba401deb9a3b36bb14244f5d3de822923aa80f786327cd1909",
+        "rationale": "The query is the single word 'static', likely referring to static HTML/static content or static analysis. The passage concerns a production smoke test for Microsandbox and deployment health checks, which mentions 'HTTP health/static HTML' only incidentally as what the smoke test verifies. It does not address static content or static as a topic; the match is tangential and the passage is mostly about KVM and sandbox boot checks. This is somewhat related at best but does not answer the query, so it fits category 1."
+      }
+    },
+    "lookup-700301b27557": {
+      "7516": {
+        "grade": 1,
+        "request": "sha256:1a782d3907622fbbf8e942418cf9ca605801938c68ae61fcc923423856c78a7e",
+        "rationale": "The query 'zsh' is a single term most likely seeking information about the Z shell. The passage is a docs note about copied code mirroring agent-plugin shell-guard files (agent-shell.zsh vs agent-shell.sh) and a keyring read rule. It mentions agent-shell.zsh only as a filename, with no information about zsh itself, so it is not about the query topic. It is at most tangentially related through the filename, so it seems related at most but does not answer anything about zsh."
+      }
+    },
+    "lookup-5063dcc8d6f4": {
+      "5065": {
+        "grade": 1,
+        "request": "sha256:c65575ece0dd70c3bc21ec5687556ccb00e7f90734057902453a895e6158fbe5",
+        "rationale": "The query 'sqlite-open' is a package name that appears in the passage only as one of many zukhruf packages (a leaf published last, named in an npm ETARGET install failure). The passage is a long incident log about npm publish ordering and install windows, mostly about release ordering, Nx, and consumer rules, not about sqlite-open itself. It mentions sqlite-open but does not answer anything about it, so it is related to the query topic only tangentially."
+      }
+    },
+    "lookup-c781786d51e7": {
+      "2277": {
+        "grade": 1,
+        "request": "sha256:92360b04a66044c7106f04349e7b47ca84523533dbeb0b1768878256d33d0175",
+        "rationale": "The query 'write-test' likely seeks information about writing tests or a skill/command named write-test. The passage is about Codex skill budget overflow, where it mentions 'coding:write-test' only incidentally as a skill that was still listed without a description. It does not explain how to write tests or what the write-test skill does, so it is only tangentially related to the query term and does not answer the intent."
+      }
+    },
+    "lookup-b002235b4cd4": {
+      "2543": {
+        "grade": 1,
+        "request": "sha256:208d56fd2dfb6aa71c5ac8a743b3040184cba12042870e20d9f0c57558168221",
+        "rationale": "The query 'type-check.mjs unstable sync' seeks info about an unstable sync/type-check script. The passage is about TypeScript LSP failures, TypeScript 7 aliases, and language server diagnostics in a context-compiler repo. It never mentions type-check.mjs or sync instability. It shares the general TypeScript typecheck/tooling topic, so it is loosely related, but it does not address the query's specific script or sync issue. Intent match is weak (M low), the passage is a detailed bug/update log (trustworthy as an account but off-target), so overall it is related but does not answer the query."
+      }
+    }
+  },
+  "failed": [],
+  "usage": {
+    "calls": 113,
+    "inputTokens": 356838,
+    "outputTokens": 25850,
+    "cost": 0.02430440000000001
+  }
+}

@@ -2,109 +2,109 @@
   "kind": "whole",
   "build": {
     "replayed": false,
-    "latencyMs": 834.7801200000031,
+    "latencyMs": 702.7458929999993,
     "calls": []
   },
   "workers": 1,
   "concurrency": 1,
-  "wallMs": 9247.492463999995,
+  "wallMs": 7662.125335000004,
   "latencyMs": {
-    "lookup-834db60105b5": 273.2821169999952,
-    "lookup-891ee333331b": 80.32123699999647,
-    "lookup-929a3695c67a": 80.7370080000037,
-    "lookup-b7b8ae418716": 81.69378600000346,
-    "lookup-5c6d1c911e2f": 158.71638600000006,
-    "lookup-32019cc98e5d": 82.26022599999851,
-    "lookup-86fbd0173170": 79.03566800000408,
-    "lookup-f739819538af": 103.54662000000098,
-    "lookup-763e70ad517c": 86.86956199999986,
-    "lookup-9b3c2b9b6ff4": 91.16855999999825,
-    "lookup-65b70692caf3": 95.60323600000265,
-    "lookup-0240d26390a0": 86.83727199999703,
-    "lookup-09f6bc89f101": 98.38424300000042,
-    "lookup-2569b198b8c6": 91.94194799999968,
-    "lookup-49113bc7944b": 112.97347200000513,
-    "lookup-41a40ec80545": 82.30793599999743,
-    "lookup-f71657541db4": 83.34334600000147,
-    "lookup-94f89fbc7df5": 80.52997699999833,
-    "lookup-5cf25b695991": 118.44832799999858,
-    "lookup-e4a537418e8e": 89.09037099999841,
-    "lookup-1e1bb624f469": 88.41052099999797,
-    "lookup-e410c90fee4d": 100.60701100000006,
-    "lookup-423e43f01b58": 89.9909500000067,
-    "lookup-39c495d43ca3": 82.54755500000465,
-    "lookup-a863426170f2": 106.2124479999984,
-    "lookup-143874082426": 80.26605700000073,
-    "lookup-5063dcc8d6f4": 79.65420799999993,
-    "lookup-6555a8d58cd5": 90.64360000000306,
-    "lookup-82f742af537e": 87.80999200000224,
-    "lookup-21b7be71df01": 81.38620699999592,
-    "lookup-8837060551d2": 85.73383299999841,
-    "lookup-8d010b2aa585": 88.69864100000268,
-    "lookup-9b5c5b5f96ca": 83.40558500000043,
-    "lookup-4fa5b30b8cf6": 93.23259699999471,
-    "lookup-54dfc3ab9fe6": 85.26748399999633,
-    "lookup-e09350da16f5": 83.36178500000096,
-    "lookup-41d677f86fb4": 88.7400009999983,
-    "lookup-17791e5e9f93": 80.51105700000335,
-    "lookup-e24b0274098c": 82.7573459999985,
-    "lookup-c6311293c8da": 80.69307700000354,
-    "lookup-3fb9c509e9b7": 80.35320700000011,
-    "lookup-700301b27557": 84.88513399999647,
-    "lookup-0dc165d877d0": 80.34940800000186,
-    "lookup-784751bff3be": 82.55999599999632,
-    "lookup-a89a11634322": 118.95104799999535,
-    "lookup-d1ad8dd85f2b": 87.49201199999516,
-    "lookup-fb7c59343c62": 84.45223400000395,
-    "lookup-ad9f8d94a93b": 127.94789099999616,
-    "lookup-1ff259cce981": 86.29243200000201,
-    "lookup-b32afb2c0922": 82.41587599999912,
-    "lookup-78ea08626dc2": 88.47199099999852,
-    "lookup-477ca0750052": 85.30237299999862,
-    "lookup-040677c5d649": 88.87782100000186,
-    "lookup-b2e89ccea774": 141.86383000000205,
-    "lookup-6db528caa17c": 137.7205130000002,
-    "lookup-b940dd0c8280": 101.27001100000052,
-    "lookup-ade5591cda3d": 129.89702899999975,
-    "lookup-70ec34524e64": 77.41432999999961,
-    "lookup-9d108d5b37f4": 118.23490799999854,
-    "lookup-aa9e69d78ff5": 80.16704700000264,
-    "lookup-691b8733e3f6": 79.22519900000043,
-    "lookup-aae7aec68beb": 110.00181399999565,
-    "lookup-65a3020efd70": 79.4668079999974,
-    "lookup-8a85465dc3ad": 80.77754699999787,
-    "lookup-14b8b9d8c938": 83.95933499999956,
-    "lookup-3fccaba817f6": 169.3728489999994,
-    "lookup-0577be7b76e3": 77.68063999999868,
-    "lookup-319ca9c25d71": 82.34151500000007,
-    "lookup-57864abc0fe8": 118.81473800000094,
-    "lookup-e2978a00bf28": 79.55559800000628,
-    "lookup-291e84e7b5b5": 79.31993800000055,
-    "lookup-88f99345a746": 91.81335899999976,
-    "lookup-e6b863d9da3d": 79.06485900000553,
-    "lookup-91e18e327491": 80.50855800000136,
-    "lookup-f6ceadef2e25": 140.32884100000228,
-    "lookup-b084eecfdb3b": 93.23680700000114,
-    "lookup-ec8dfee5f872": 87.16392300000007,
-    "lookup-7139681a51ca": 76.99290000000474,
-    "lookup-32a6d8cc513e": 84.04040499999974,
-    "lookup-33309d1a581c": 84.23088400000415,
-    "lookup-67256cfa0a39": 160.55230599999777,
-    "lookup-c781786d51e7": 85.18882400000439,
-    "lookup-bfd78e24fb4d": 88.56828099999984,
-    "lookup-9e0515f2e541": 82.88909599999897,
-    "lookup-f20fc65c4b90": 78.85447800000111,
-    "lookup-98893cbc7b97": 78.88880900000368,
-    "lookup-0d28d775079a": 91.73057899999549,
-    "lookup-70ceb359f335": 84.44697499999893,
-    "lookup-1e4e1e33837f": 78.27107999999862,
-    "lookup-144eab95f95a": 161.18380500000058,
-    "lookup-b002235b4cd4": 95.02992600000289,
-    "lookup-3bdadec6785e": 79.7040479999996,
-    "lookup-cb55b33a89f4": 101.72342099999514,
-    "lookup-3660b06e9b3b": 110.04123499999696,
-    "lookup-052b4a232906": 102.49276100000134,
-    "lookup-d8fad1050ce0": 97.8585149999999
+    "lookup-834db60105b5": 165.21070999999938,
+    "lookup-891ee333331b": 68.4937260000006,
+    "lookup-929a3695c67a": 71.16570199999842,
+    "lookup-b7b8ae418716": 72.15253500000108,
+    "lookup-5c6d1c911e2f": 136.61231099999713,
+    "lookup-32019cc98e5d": 71.87864500000433,
+    "lookup-86fbd0173170": 70.47236100000009,
+    "lookup-f739819538af": 92.79102499999863,
+    "lookup-763e70ad517c": 72.39648499999748,
+    "lookup-9b3c2b9b6ff4": 76.93139700000029,
+    "lookup-65b70692caf3": 69.67418899999757,
+    "lookup-0240d26390a0": 69.79392899999948,
+    "lookup-09f6bc89f101": 84.6844259999998,
+    "lookup-2569b198b8c6": 69.70407900000282,
+    "lookup-49113bc7944b": 89.36834700000327,
+    "lookup-41a40ec80545": 68.22805499999959,
+    "lookup-f71657541db4": 69.52769899999839,
+    "lookup-94f89fbc7df5": 68.15506499999901,
+    "lookup-5cf25b695991": 101.83490599999641,
+    "lookup-e4a537418e8e": 75.77179400000023,
+    "lookup-1e1bb624f469": 73.1783179999984,
+    "lookup-e410c90fee4d": 70.90737200000149,
+    "lookup-423e43f01b58": 69.47297799999797,
+    "lookup-39c495d43ca3": 71.09406199999648,
+    "lookup-a863426170f2": 91.15449099999387,
+    "lookup-143874082426": 70.56076100000064,
+    "lookup-5063dcc8d6f4": 69.916578999997,
+    "lookup-6555a8d58cd5": 80.50783500000398,
+    "lookup-82f742af537e": 75.30063199999859,
+    "lookup-21b7be71df01": 68.68473699999595,
+    "lookup-8837060551d2": 72.4109959999987,
+    "lookup-8d010b2aa585": 73.74944899999537,
+    "lookup-9b5c5b5f96ca": 68.32244599999831,
+    "lookup-4fa5b30b8cf6": 69.53905800000211,
+    "lookup-54dfc3ab9fe6": 69.72395899999538,
+    "lookup-e09350da16f5": 68.8844670000035,
+    "lookup-41d677f86fb4": 70.1895199999999,
+    "lookup-17791e5e9f93": 69.00286700000288,
+    "lookup-e24b0274098c": 69.16263700000127,
+    "lookup-c6311293c8da": 69.59394900000188,
+    "lookup-3fb9c509e9b7": 71.57370400000218,
+    "lookup-700301b27557": 69.16550799999823,
+    "lookup-0dc165d877d0": 69.34156799999619,
+    "lookup-784751bff3be": 70.05462999999872,
+    "lookup-a89a11634322": 95.74386200000299,
+    "lookup-d1ad8dd85f2b": 68.32282600000326,
+    "lookup-fb7c59343c62": 69.53860799999529,
+    "lookup-ad9f8d94a93b": 113.9208260000014,
+    "lookup-1ff259cce981": 75.28290300000663,
+    "lookup-b32afb2c0922": 70.68073100000038,
+    "lookup-78ea08626dc2": 74.05252899999323,
+    "lookup-477ca0750052": 71.04471200000262,
+    "lookup-040677c5d649": 76.02345399999467,
+    "lookup-b2e89ccea774": 119.31035900000279,
+    "lookup-6db528caa17c": 112.11012199999823,
+    "lookup-b940dd0c8280": 75.19574300000386,
+    "lookup-ade5591cda3d": 107.78413200000068,
+    "lookup-70ec34524e64": 68.23228600000584,
+    "lookup-9d108d5b37f4": 105.02452500000072,
+    "lookup-aa9e69d78ff5": 70.03585999999632,
+    "lookup-691b8733e3f6": 70.32364100000268,
+    "lookup-aae7aec68beb": 98.48556900000403,
+    "lookup-65a3020efd70": 71.29994300000544,
+    "lookup-8a85465dc3ad": 70.15821999999753,
+    "lookup-14b8b9d8c938": 71.60631399999693,
+    "lookup-3fccaba817f6": 124.13575200000196,
+    "lookup-0577be7b76e3": 69.0449679999947,
+    "lookup-319ca9c25d71": 68.05125499999849,
+    "lookup-57864abc0fe8": 103.11757000000216,
+    "lookup-e2978a00bf28": 70.09990000000107,
+    "lookup-291e84e7b5b5": 69.77002999999968,
+    "lookup-88f99345a746": 80.02836500000558,
+    "lookup-e6b863d9da3d": 69.14374800000223,
+    "lookup-91e18e327491": 69.72375899999315,
+    "lookup-f6ceadef2e25": 114.79713900000206,
+    "lookup-b084eecfdb3b": 69.6114080000043,
+    "lookup-ec8dfee5f872": 68.22396599999774,
+    "lookup-7139681a51ca": 66.12522100000206,
+    "lookup-32a6d8cc513e": 68.30983500000002,
+    "lookup-33309d1a581c": 68.72774599999684,
+    "lookup-67256cfa0a39": 136.48118100000283,
+    "lookup-c781786d51e7": 70.5151909999986,
+    "lookup-bfd78e24fb4d": 74.55797000000166,
+    "lookup-9e0515f2e541": 71.16635300000053,
+    "lookup-f20fc65c4b90": 68.24004599999898,
+    "lookup-98893cbc7b97": 69.46621800000139,
+    "lookup-0d28d775079a": 70.09443999999348,
+    "lookup-70ceb359f335": 68.22816499999317,
+    "lookup-1e4e1e33837f": 69.24110800000199,
+    "lookup-144eab95f95a": 141.9192849999963,
+    "lookup-b002235b4cd4": 82.05144999999902,
+    "lookup-3bdadec6785e": 69.57220899999811,
+    "lookup-cb55b33a89f4": 88.16117400000076,
+    "lookup-3660b06e9b3b": 94.8758799999996,
+    "lookup-052b4a232906": 69.06104799999594,
+    "lookup-d8fad1050ce0": 71.2847230000043
   },
   "retries": {
     "lookup-834db60105b5": 0,
@@ -208,7 +208,7 @@
     "lookup-834db60105b5": [
       {
         "replayed": false,
-        "latencyMs": 0.40693999999348307,
+        "latencyMs": 0.28549999999813735,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -220,7 +220,7 @@
     "lookup-891ee333331b": [
       {
         "replayed": false,
-        "latencyMs": 0.3105989999967278,
+        "latencyMs": 0.21046999999816762,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -232,7 +232,7 @@
     "lookup-929a3695c67a": [
       {
         "replayed": false,
-        "latencyMs": 0.22585899999830872,
+        "latencyMs": 0.16569099999469472,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -244,7 +244,7 @@
     "lookup-b7b8ae418716": [
       {
         "replayed": false,
-        "latencyMs": 0.22516999999788823,
+        "latencyMs": 0.16117099999974016,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -256,7 +256,7 @@
     "lookup-5c6d1c911e2f": [
       {
         "replayed": false,
-        "latencyMs": 0.31092999999964377,
+        "latencyMs": 0.2246099999974831,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -268,7 +268,7 @@
     "lookup-32019cc98e5d": [
       {
         "replayed": false,
-        "latencyMs": 0.23577900000236696,
+        "latencyMs": 0.18254000000160886,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -280,7 +280,7 @@
     "lookup-86fbd0173170": [
       {
         "replayed": false,
-        "latencyMs": 0.23009900000033667,
+        "latencyMs": 0.1726799999960349,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -292,7 +292,7 @@
     "lookup-f739819538af": [
       {
         "replayed": false,
-        "latencyMs": 0.24790000000211876,
+        "latencyMs": 0.18108000000211177,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -304,7 +304,7 @@
     "lookup-763e70ad517c": [
       {
         "replayed": false,
-        "latencyMs": 0.2698499999969499,
+        "latencyMs": 0.1637609999961569,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -316,7 +316,7 @@
     "lookup-9b3c2b9b6ff4": [
       {
         "replayed": false,
-        "latencyMs": 0.2630790000039269,
+        "latencyMs": 0.169819999995525,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -328,7 +328,7 @@
     "lookup-65b70692caf3": [
       {
         "replayed": false,
-        "latencyMs": 0.2659799999964889,
+        "latencyMs": 0.16405099999974482,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -340,7 +340,7 @@
     "lookup-0240d26390a0": [
       {
         "replayed": false,
-        "latencyMs": 0.5141700000021956,
+        "latencyMs": 0.1609900000039488,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -352,7 +352,7 @@
     "lookup-09f6bc89f101": [
       {
         "replayed": false,
-        "latencyMs": 0.2647699999943143,
+        "latencyMs": 0.24734100000205217,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -364,7 +364,7 @@
     "lookup-2569b198b8c6": [
       {
         "replayed": false,
-        "latencyMs": 0.2949499999958789,
+        "latencyMs": 0.17256099999940488,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -376,7 +376,7 @@
     "lookup-49113bc7944b": [
       {
         "replayed": false,
-        "latencyMs": 0.29446000000461936,
+        "latencyMs": 0.1765510000041104,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -388,7 +388,7 @@
     "lookup-41a40ec80545": [
       {
         "replayed": false,
-        "latencyMs": 0.3074999999953434,
+        "latencyMs": 0.16245099999650847,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -400,7 +400,7 @@
     "lookup-f71657541db4": [
       {
         "replayed": false,
-        "latencyMs": 0.23034000000188826,
+        "latencyMs": 0.16745999999693595,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -412,7 +412,7 @@
     "lookup-94f89fbc7df5": [
       {
         "replayed": false,
-        "latencyMs": 0.22758900000189897,
+        "latencyMs": 0.16066000000137137,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -424,7 +424,7 @@
     "lookup-5cf25b695991": [
       {
         "replayed": false,
-        "latencyMs": 0.4929400000037276,
+        "latencyMs": 0.18224099999497412,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -436,7 +436,7 @@
     "lookup-e4a537418e8e": [
       {
         "replayed": false,
-        "latencyMs": 0.2764999999999418,
+        "latencyMs": 0.1730909999969299,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -448,7 +448,7 @@
     "lookup-1e1bb624f469": [
       {
         "replayed": false,
-        "latencyMs": 0.25086000000010245,
+        "latencyMs": 0.1910310000021127,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -460,7 +460,7 @@
     "lookup-e410c90fee4d": [
       {
         "replayed": false,
-        "latencyMs": 0.40724900000350317,
+        "latencyMs": 0.1560410000020056,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -472,7 +472,7 @@
     "lookup-423e43f01b58": [
       {
         "replayed": false,
-        "latencyMs": 0.429309999999532,
+        "latencyMs": 0.15343000000575557,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -484,7 +484,7 @@
     "lookup-39c495d43ca3": [
       {
         "replayed": false,
-        "latencyMs": 0.22914999999920838,
+        "latencyMs": 0.15951099999801954,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -496,7 +496,7 @@
     "lookup-a863426170f2": [
       {
         "replayed": false,
-        "latencyMs": 0.27850000000034925,
+        "latencyMs": 0.18774000000121305,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -508,7 +508,7 @@
     "lookup-143874082426": [
       {
         "replayed": false,
-        "latencyMs": 0.3085090000022319,
+        "latencyMs": 0.17150100000435486,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -520,7 +520,7 @@
     "lookup-5063dcc8d6f4": [
       {
         "replayed": false,
-        "latencyMs": 0.2384200000014971,
+        "latencyMs": 0.16881099999591243,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -532,7 +532,7 @@
     "lookup-6555a8d58cd5": [
       {
         "replayed": false,
-        "latencyMs": 0.26751900000090245,
+        "latencyMs": 0.17639000000053784,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -544,7 +544,7 @@
     "lookup-82f742af537e": [
       {
         "replayed": false,
-        "latencyMs": 0.2578799999973853,
+        "latencyMs": 0.166360999995959,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -556,7 +556,7 @@
     "lookup-21b7be71df01": [
       {
         "replayed": false,
-        "latencyMs": 0.2732899999973597,
+        "latencyMs": 0.16318099999625701,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -568,7 +568,7 @@
     "lookup-8837060551d2": [
       {
         "replayed": false,
-        "latencyMs": 0.2852500000008149,
+        "latencyMs": 0.1769510000012815,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -580,7 +580,7 @@
     "lookup-8d010b2aa585": [
       {
         "replayed": false,
-        "latencyMs": 0.26670999999623746,
+        "latencyMs": 0.16354100000171456,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -592,7 +592,7 @@
     "lookup-9b5c5b5f96ca": [
       {
         "replayed": false,
-        "latencyMs": 0.26563899999746354,
+        "latencyMs": 0.16143000000010943,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -604,7 +604,7 @@
     "lookup-4fa5b30b8cf6": [
       {
         "replayed": false,
-        "latencyMs": 0.29755000000295695,
+        "latencyMs": 0.16627999999764143,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -616,7 +616,7 @@
     "lookup-54dfc3ab9fe6": [
       {
         "replayed": false,
-        "latencyMs": 0.26390999999421183,
+        "latencyMs": 0.1566000000020722,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -628,7 +628,7 @@
     "lookup-e09350da16f5": [
       {
         "replayed": false,
-        "latencyMs": 0.21682999999757158,
+        "latencyMs": 0.17180100000405218,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -640,7 +640,7 @@
     "lookup-41d677f86fb4": [
       {
         "replayed": false,
-        "latencyMs": 0.2871000000013737,
+        "latencyMs": 0.15808999999717344,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -652,7 +652,7 @@
     "lookup-17791e5e9f93": [
       {
         "replayed": false,
-        "latencyMs": 0.2705400000049849,
+        "latencyMs": 0.1649600000018836,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -664,7 +664,7 @@
     "lookup-e24b0274098c": [
       {
         "replayed": false,
-        "latencyMs": 0.2714200000045821,
+        "latencyMs": 0.1829199999992852,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -676,7 +676,7 @@
     "lookup-c6311293c8da": [
       {
         "replayed": false,
-        "latencyMs": 0.2297000000035041,
+        "latencyMs": 0.1652299999987008,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -688,7 +688,7 @@
     "lookup-3fb9c509e9b7": [
       {
         "replayed": false,
-        "latencyMs": 0.2528390000006766,
+        "latencyMs": 0.17261000000144122,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -700,7 +700,7 @@
     "lookup-700301b27557": [
       {
         "replayed": false,
-        "latencyMs": 0.24870999999984633,
+        "latencyMs": 0.1614209999970626,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -712,7 +712,7 @@
     "lookup-0dc165d877d0": [
       {
         "replayed": false,
-        "latencyMs": 0.23000999999931082,
+        "latencyMs": 0.1627809999990859,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -724,7 +724,7 @@
     "lookup-784751bff3be": [
       {
         "replayed": false,
-        "latencyMs": 0.2517100000040955,
+        "latencyMs": 0.17436100000486476,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -736,7 +736,7 @@
     "lookup-a89a11634322": [
       {
         "replayed": false,
-        "latencyMs": 0.2873900000049616,
+        "latencyMs": 0.19560099999944214,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -748,7 +748,7 @@
     "lookup-d1ad8dd85f2b": [
       {
         "replayed": false,
-        "latencyMs": 0.29235999999946216,
+        "latencyMs": 0.16121099999872968,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -760,7 +760,7 @@
     "lookup-fb7c59343c62": [
       {
         "replayed": false,
-        "latencyMs": 0.2699900000006892,
+        "latencyMs": 0.1483700000026147,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -772,7 +772,7 @@
     "lookup-ad9f8d94a93b": [
       {
         "replayed": false,
-        "latencyMs": 0.27397999999811873,
+        "latencyMs": 0.2641310000035446,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -784,7 +784,7 @@
     "lookup-1ff259cce981": [
       {
         "replayed": false,
-        "latencyMs": 0.24894900000072084,
+        "latencyMs": 0.24323100000037812,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -796,7 +796,7 @@
     "lookup-b32afb2c0922": [
       {
         "replayed": false,
-        "latencyMs": 0.23043999999936204,
+        "latencyMs": 0.1938700000027893,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -808,7 +808,7 @@
     "lookup-78ea08626dc2": [
       {
         "replayed": false,
-        "latencyMs": 0.28282000000035623,
+        "latencyMs": 0.17018100000132108,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -820,7 +820,7 @@
     "lookup-477ca0750052": [
       {
         "replayed": false,
-        "latencyMs": 0.21557999999640742,
+        "latencyMs": 0.17145000000164146,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -832,7 +832,7 @@
     "lookup-040677c5d649": [
       {
         "replayed": false,
-        "latencyMs": 0.25335000000632135,
+        "latencyMs": 0.1622200000056182,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -844,7 +844,7 @@
     "lookup-b2e89ccea774": [
       {
         "replayed": false,
-        "latencyMs": 0.29646999999386026,
+        "latencyMs": 0.19801000000006752,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -856,7 +856,7 @@
     "lookup-6db528caa17c": [
       {
         "replayed": false,
-        "latencyMs": 0.31172000000515254,
+        "latencyMs": 0.22821100000146544,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -868,7 +868,7 @@
     "lookup-b940dd0c8280": [
       {
         "replayed": false,
-        "latencyMs": 0.344199999999546,
+        "latencyMs": 0.1815509999942151,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -880,7 +880,7 @@
     "lookup-ade5591cda3d": [
       {
         "replayed": false,
-        "latencyMs": 0.3169599999964703,
+        "latencyMs": 0.21460099999967497,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -892,7 +892,7 @@
     "lookup-70ec34524e64": [
       {
         "replayed": false,
-        "latencyMs": 0.23198899999988498,
+        "latencyMs": 0.17951100000209408,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -904,7 +904,7 @@
     "lookup-9d108d5b37f4": [
       {
         "replayed": false,
-        "latencyMs": 0.2733300000036252,
+        "latencyMs": 0.19965100000263192,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -916,7 +916,7 @@
     "lookup-aa9e69d78ff5": [
       {
         "replayed": false,
-        "latencyMs": 0.2211299999980838,
+        "latencyMs": 0.17189099999814061,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -928,7 +928,7 @@
     "lookup-691b8733e3f6": [
       {
         "replayed": false,
-        "latencyMs": 0.23060999999870546,
+        "latencyMs": 0.1645009999992908,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -940,7 +940,7 @@
     "lookup-aae7aec68beb": [
       {
         "replayed": false,
-        "latencyMs": 0.2698400000008405,
+        "latencyMs": 0.24199000000226079,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -952,7 +952,7 @@
     "lookup-65a3020efd70": [
       {
         "replayed": false,
-        "latencyMs": 0.2312099999981001,
+        "latencyMs": 0.19652000000496628,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -964,7 +964,7 @@
     "lookup-8a85465dc3ad": [
       {
         "replayed": false,
-        "latencyMs": 0.2224999999962165,
+        "latencyMs": 0.18026000000099884,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -976,7 +976,7 @@
     "lookup-14b8b9d8c938": [
       {
         "replayed": false,
-        "latencyMs": 0.24341899999853922,
+        "latencyMs": 0.16613000000506872,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -988,7 +988,7 @@
     "lookup-3fccaba817f6": [
       {
         "replayed": false,
-        "latencyMs": 0.38057900000421796,
+        "latencyMs": 0.20505099999718368,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1000,7 +1000,7 @@
     "lookup-0577be7b76e3": [
       {
         "replayed": false,
-        "latencyMs": 0.20966000000044005,
+        "latencyMs": 0.15590099999826634,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1012,7 +1012,7 @@
     "lookup-319ca9c25d71": [
       {
         "replayed": false,
-        "latencyMs": 0.2304199999998673,
+        "latencyMs": 0.17268999999942025,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1024,7 +1024,7 @@
     "lookup-57864abc0fe8": [
       {
         "replayed": false,
-        "latencyMs": 0.30848900000273716,
+        "latencyMs": 0.18923999999969965,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1036,7 +1036,7 @@
     "lookup-e2978a00bf28": [
       {
         "replayed": false,
-        "latencyMs": 0.21082999999634922,
+        "latencyMs": 0.16627100000187056,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1048,7 +1048,7 @@
     "lookup-291e84e7b5b5": [
       {
         "replayed": false,
-        "latencyMs": 0.22020999999949709,
+        "latencyMs": 0.16891100000066217,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1060,7 +1060,7 @@
     "lookup-88f99345a746": [
       {
         "replayed": false,
-        "latencyMs": 0.26995999999780906,
+        "latencyMs": 0.18009999999776483,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1072,7 +1072,7 @@
     "lookup-e6b863d9da3d": [
       {
         "replayed": false,
-        "latencyMs": 0.21388999999908265,
+        "latencyMs": 0.17653099999733968,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1084,7 +1084,7 @@
     "lookup-91e18e327491": [
       {
         "replayed": false,
-        "latencyMs": 0.2535700000007637,
+        "latencyMs": 0.17098000000260072,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1096,7 +1096,7 @@
     "lookup-f6ceadef2e25": [
       {
         "replayed": false,
-        "latencyMs": 0.3611989999990328,
+        "latencyMs": 0.2073999999993248,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1108,7 +1108,7 @@
     "lookup-b084eecfdb3b": [
       {
         "replayed": false,
-        "latencyMs": 0.3567699999985052,
+        "latencyMs": 0.16777100000035716,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1120,7 +1120,7 @@
     "lookup-ec8dfee5f872": [
       {
         "replayed": false,
-        "latencyMs": 0.36731000000145286,
+        "latencyMs": 0.16027000000030966,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1132,7 +1132,7 @@
     "lookup-7139681a51ca": [
       {
         "replayed": false,
-        "latencyMs": 0.2646189999941271,
+        "latencyMs": 0.17065000000002328,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1144,7 +1144,7 @@
     "lookup-32a6d8cc513e": [
       {
         "replayed": false,
-        "latencyMs": 0.2035799999939627,
+        "latencyMs": 0.17805000000225846,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1156,7 +1156,7 @@
     "lookup-33309d1a581c": [
       {
         "replayed": false,
-        "latencyMs": 0.4933499999970081,
+        "latencyMs": 0.1559899999992922,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1168,7 +1168,7 @@
     "lookup-67256cfa0a39": [
       {
         "replayed": false,
-        "latencyMs": 0.4556200000006356,
+        "latencyMs": 0.2255010000008042,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1180,7 +1180,7 @@
     "lookup-c781786d51e7": [
       {
         "replayed": false,
-        "latencyMs": 0.2472799999959534,
+        "latencyMs": 0.15937099999428028,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1192,7 +1192,7 @@
     "lookup-bfd78e24fb4d": [
       {
         "replayed": false,
-        "latencyMs": 0.26282999999966705,
+        "latencyMs": 0.15560099999856902,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1204,7 +1204,7 @@
     "lookup-9e0515f2e541": [
       {
         "replayed": false,
-        "latencyMs": 0.24035000000003492,
+        "latencyMs": 0.1660310000006575,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1216,7 +1216,7 @@
     "lookup-f20fc65c4b90": [
       {
         "replayed": false,
-        "latencyMs": 0.2220889999953215,
+        "latencyMs": 0.15469999999913853,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1228,7 +1228,7 @@
     "lookup-98893cbc7b97": [
       {
         "replayed": false,
-        "latencyMs": 0.2501899999988382,
+        "latencyMs": 0.15724100000079488,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1240,7 +1240,7 @@
     "lookup-0d28d775079a": [
       {
         "replayed": false,
-        "latencyMs": 0.336620000001858,
+        "latencyMs": 0.15294100000028266,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1252,7 +1252,7 @@
     "lookup-70ceb359f335": [
       {
         "replayed": false,
-        "latencyMs": 0.3617099999974016,
+        "latencyMs": 0.1811809999999241,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1264,7 +1264,7 @@
     "lookup-1e4e1e33837f": [
       {
         "replayed": false,
-        "latencyMs": 0.24159900000086054,
+        "latencyMs": 0.1748010000010254,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1276,7 +1276,7 @@
     "lookup-144eab95f95a": [
       {
         "replayed": false,
-        "latencyMs": 0.26819000000250526,
+        "latencyMs": 0.18698099999892293,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1288,7 +1288,7 @@
     "lookup-b002235b4cd4": [
       {
         "replayed": false,
-        "latencyMs": 0.2710399999996298,
+        "latencyMs": 0.1774100000038743,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1300,7 +1300,7 @@
     "lookup-3bdadec6785e": [
       {
         "replayed": false,
-        "latencyMs": 0.2227989999955753,
+        "latencyMs": 0.17195100000390084,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1312,7 +1312,7 @@
     "lookup-cb55b33a89f4": [
       {
         "replayed": false,
-        "latencyMs": 0.2996100000018487,
+        "latencyMs": 0.17738099999405676,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1324,7 +1324,7 @@
     "lookup-3660b06e9b3b": [
       {
         "replayed": false,
-        "latencyMs": 0.26428999999916414,
+        "latencyMs": 0.23453999999765074,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1336,7 +1336,7 @@
     "lookup-052b4a232906": [
       {
         "replayed": false,
-        "latencyMs": 0.34663999999611406,
+        "latencyMs": 0.179390000004787,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,
@@ -1348,7 +1348,7 @@
     "lookup-d8fad1050ce0": [
       {
         "replayed": false,
-        "latencyMs": 0.3960799999986193,
+        "latencyMs": 0.16780000000289874,
         "requestModel": "Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
         "usage": {
           "input": 0,

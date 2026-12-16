@@ -25,6 +25,11 @@ const row = z.object({
  * src/build/lookup-context.ts adds to it. A row with no context is refused.
  */
 export const lookupQuery: QueryFormat<LookupQuery> = {
+  features: new Map([
+    ['text', { dtype: 'string' }],
+    ['at', { dtype: 'string' }],
+    ['session', { dtype: 'string' }],
+  ]),
   parse: (fields) => {
     const { text, at, session } = row.parse(fields);
     return { query: text, at, session };
