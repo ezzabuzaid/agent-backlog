@@ -6,11 +6,12 @@ import evaluation from '../evaluations/lookup-search.ts';
 // no comparison compares them, while systems are picked on dev. No change is
 // set, so no system runs on a held-out split. The rule is a placeholder, ADR
 // 0020's standard form of #8214's non-inferiority margin. #8281 family 4
-// (b8becfa) named mix-phrase-touched on the shown picks, and it fails the
-// screen on step B's graded pools (bb25bc9), so the candidate change is picked
-// again on both views when the confirmation starts; the change and the real
-// rule go to Ezz before any confirm, and a confirm records the measures by the
-// names they give themselves (zukhruf #8366).
+// (b8becfa) named mix-phrase-touched on the shown picks, and it also passes
+// the combined screen on the graded pools of 2026-12-16 (4432e2f), by one lookup
+// on each; the candidate change is picked again on both views when the
+// confirmation starts; the change and the real rule go to Ezz before any
+// confirm, and a confirm records the measures by the names they give
+// themselves (zukhruf #8366).
 // test was compared by the 2026-12-12 lookup-*-test-confirm comparisons
 // (a8088d8) and fresh by #8214's confirm-8214-* (README, Decisions).
 export default {
