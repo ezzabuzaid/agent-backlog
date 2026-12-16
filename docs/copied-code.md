@@ -22,21 +22,9 @@ The same parts: `WrappableModel` as the type of the search's `model` option, and
 
 ## C6: every match of a keyword search
 
-`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/search/src/systems/merged.ts` with `apps/eval/search/src/indexing/collection-index.ts` `passageCount` (the eval root, #7843; made in retrieval-eval 8395a51, here since #8172, when the promptfoo eval's two copies were deleted), and since 2026-12-13 `apps/sqlite-bench/src/commands.ts` (the capture's `list --search`).
+`packages/search/src/backlog-search.ts` `keywords()`, `apps/eval/search/src/systems/merged.ts` with `apps/eval/search/src/indexing/collection-index.ts` `passageCount` (the eval root, #7843; made in retrieval-eval 8395a51, here since #8172, when the promptfoo eval's two copies were deleted). A third copy, `apps/sqlite-bench/src/commands.ts`, left with the bench on 2026-12-17.
 
-The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval's copy runs one elt pass over its snapshot first and has no repository filter. Three places is strike 3, but the fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and every place switches when it ships. sqlite-bench's copy also applies the CLI's repository filter (C7) and opens the index without a pass.
-
-## C7: the filter of a backlog search
-
-`packages/search/src/backlog-search.ts` `filterOf` (the source) and `apps/sqlite-bench/src/commands.ts` `filterOf` (the copy, 2026-12-13, the sqlite-bench pilot).
-
-The same parts: the `BacklogFilters` of a search become the `Filter` on the metadata that each passage carries. The different part: none. The copy exists because `filterOf` is private and the search has no keyword read without its pass (#8103); when #8103 ships, the copy goes.
-
-## C9: when a published or clean check is stale
-
-`packages/readiness/src/condition-evaluator.ts` `isStale` (the source: 10 minutes for npm, 1 minute for git) and `apps/sqlite-bench/src/sample.ts` (the copy, in SQL, 2026-12-13).
-
-The same parts: the two windows. The copy picks only items whose checks are current at the capture's frozen clock, so the capture runs no `npm view` or `git status`. It goes when the evaluator takes its checkers from its caller (#8102).
+The same parts: count the rows of the vectorizer's passages table and pass that count as `topK` to `everyWord.retrieve`, since one passage is one item and a keyword search lists every match. The different part: the eval's copy runs one elt pass over its snapshot first and has no repository filter. Two places is strike 2. The fix belongs in `@zukhruf/retrieval` (zukhruf #5597: no way to ask a keyword retriever for every match), so #7527 waits on #5597 and both places switch when it ships.
 
 ## C10: the FTS5 query of an any-word match
 
@@ -46,17 +34,9 @@ The same parts: each white-space word of a text, or each keyword whole, is one F
 
 ## C11: run the configurations of a search space and record what each costs
 
-agent-plugin `skills/memory-curator/eval/run.ts` (the source, strike 1) and `apps/sqlite-bench/src/bench.ts` `selected` with `apps/sqlite-bench/src/experiment.ts` `runExperiment` (the copy, 2026-12-13, step 3 of the SQLite pilot).
+agent-plugin `skills/memory-curator/eval/run.ts` (the source, strike 1) and agent-plugin `skills/optimize/scripts/sweep.ts` with `sweep-store.ts` (the copy, written as littlebit `skills/improve-by-experiment` in littlebit 9a30fbf; moved in agent-plugin 008ef46). A third copy, agent-backlog `apps/sqlite-bench` (`bench.ts` `selected`, `experiment.ts` `runExperiment`), left with the bench on 2026-12-17.
 
-The same parts: take the configurations of a `@zukhruf/search-space` space that `--ids` names (comma-separated), build each one's setup from its `values`, time it with `performance.now`, record the 1-minute `os.loadavg()` beside each time, record a configuration that fails with its values and go on with the next one, take medians with `@zukhruf/statistics` `Linear` at 0.5 (numpy's median), and write one record per configuration keyed by `configuration.id`. The different parts: memory-curator runs each configuration once in grid order, also selects by `--slice`, `--smoke` and `--sample`, records the load average once per configuration, catches any error, and writes a TREC run file and a cost file per id. sqlite-bench runs one warm-up pass and then R repeats of each configuration in one order that `defaultRng(seed).shuffle` draws over (configuration × repeat), records the load average per pass, takes an id or its first characters, always adds the baseline, rejects a configuration only on an oracle mismatch (any other error stops the run), and merges one `out/results.jsonl` line per id beside a markdown table. Interim rule: mirror every fix of the same parts in both copies and name both files in the commit. A third consumer extracts them (#8114).
-
-Third copy (2026-12-16): agent-plugin `skills/optimize/scripts/sweep.ts` with `sweep-store.ts` (written as littlebit `skills/improve-by-experiment` in littlebit 9a30fbf; moved in agent-plugin 008ef46). It runs a design's configurations in a seeded order, times each with `measure`, records the 1-minute load average beside each response, and stores one row per run. Strike 3: the extraction is due (#8114).
-
-## C12: the agent-backlog commands of a Bash line
-
-`apps/eval/dataset/src/agent-searches.ts` (the source) and `apps/sqlite-bench/src/weights.ts` (the copy): `backlogCommands`, both written by #8104 on 2026-12-16, when the two copies of C8 (`simpleCommands` and `parsed` on shell-quote) moved onto `@zukhruf/shell`; and `commandOf` with `NOUNS`, and `flagValue`, since the CLI moved to its noun-verb grammar (CLI ADR 0004, #8815, 2026-12-17). Each file keeps one `ShellParser` for its process, from `await ShellParser.load()`, which compiles the `main.wasm` of the sh-syntax that `@zukhruf/shell` installs (#8802; `@zukhruf/shell` ADR 0007), so neither app declares `sh-syntax` or takes the `DOM` lib.
-
-The same parts: `shell.parse(line, 'bash').walk({ cwd: null, home: null, environment: { variables: new Map(), rest: 'unknown' } })`, since a transcript's start environment is not known (`@zukhruf/shell` ADR 0010); keep the `ProgramCommand` items whose name is `agent-backlog` (also behind a wrapper such as npx), and keep the ones yielded before a `ShellSyntaxError`. `commandOf` reads both grammars, because the transcripts before #8815 hold the old words and the ones after hold the new: a first word that is not a noun (`items`, `conditions`, `repos`) is the old verb (`list`, `show`); a noun with a verb is `<noun> <verb>`; a noun alone, or before an option, is `<noun> list`. `flagValue` reads `--flag <value>` and `--flag=<value>`. This is a reader of recorded history, not an alias of the CLI. The different part: what each reads from a command. The eval reads a search (`list --search|--similar` before, `items list -q|--query|--similar` after) and a pick of an item ID (`show`, `update`, `done`, `reopen`, `remove`, `wait`, `ask` or `decide <id>` before; `items inspect|update|complete|reopen|delete <id>` or `conditions add <id>` after). The bench counts each command under the name of its capture (`commands.ts` `COMMANDS`): the new words map onto the old names (`items inspect` is `show`, `items create` is `add`, `items complete` is `done`, `items list -q|--query` is `list --search`, `conditions list --kind decision` is `decisions`). Interim rule: mirror every fix in both copies and name both files in the commit. Extract at a third consumer (#8735).
+The same parts: take the configurations of a `@zukhruf/search-space` space, build each one's setup from its `values`, time it, record the 1-minute `os.loadavg()` beside each time, and store one record per configuration keyed by its id. The different parts: memory-curator runs each configuration once in grid order, also selects by `--slice`, `--smoke` and `--sample`, and writes a TREC run file and a cost file per id; the optimize sweep runs a design's configurations in a seeded order, times each with `measure`, and stores one row per run. Interim rule: mirror every fix of the same parts in both copies and name both files in the commit. A third consumer extracts them (#8114).
 
 ## C13: the columns of the dataset that both eval projects read
 
