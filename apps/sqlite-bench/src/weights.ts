@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import {
@@ -10,7 +11,7 @@ import {
 } from '@deepagents/trajectory';
 import {
   type ProgramCommand,
-  ShellLine,
+  ShellParser,
   ShellSyntaxError,
 } from '@zukhruf/shell';
 import { formatISO, subDays } from 'date-fns';
@@ -18,6 +19,13 @@ import { formatISO, subDays } from 'date-fns';
 import { COMMANDS, type Command } from './commands.ts';
 
 const DAYS = 14;
+
+// Once per process: the bench compiles sh-syntax's main.wasm and keeps one parser.
+const shell = new ShellParser(
+  await WebAssembly.compile(
+    await readFile(fileURLToPath(import.meta.resolve('sh-syntax/main.wasm'))),
+  ),
+);
 
 /** A list call the capture leaves out: --similar asks the embedding model. */
 type Uncaptured = 'list --similar';
@@ -32,7 +40,7 @@ function backlogCommands(line: string): ProgramCommand[] {
   const commands: ProgramCommand[] = [];
   try {
     // A transcript was recorded on a machine whose home and environment the bench does not know.
-    for (const item of ShellLine.parse(line, 'bash').walk({
+    for (const item of shell.parse(line, 'bash').walk({
       cwd: null,
       home: null,
       environment: new Map(),

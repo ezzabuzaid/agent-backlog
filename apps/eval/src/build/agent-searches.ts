@@ -1,6 +1,8 @@
 import { hash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   ClaudeCodeStore,
@@ -10,13 +12,20 @@ import {
 } from '@deepagents/trajectory';
 import {
   type ProgramCommand,
-  ShellLine,
+  ShellParser,
   ShellSyntaxError,
   type Word,
 } from '@zukhruf/shell';
 import { subDays } from 'date-fns';
 
 import type { Item, Pair } from './backlog.ts';
+
+// Once per process: the eval compiles sh-syntax's main.wasm and keeps one parser.
+const shell = new ShellParser(
+  await WebAssembly.compile(
+    await readFile(fileURLToPath(import.meta.resolve('sh-syntax/main.wasm'))),
+  ),
+);
 
 /** The flag a backlog search ran with. */
 export type Flag = 'search' | 'similar';
@@ -308,7 +317,7 @@ function backlogCommands(line: string): ProgramCommand[] {
   const commands: ProgramCommand[] = [];
   try {
     // A transcript was recorded on a machine whose home and environment the eval does not know.
-    for (const item of ShellLine.parse(line, 'bash').walk({
+    for (const item of shell.parse(line, 'bash').walk({
       cwd: null,
       home: null,
       environment: new Map(),

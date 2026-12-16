@@ -54,9 +54,9 @@ Third copy (2026-12-16): agent-plugin `skills/optimize/scripts/sweep.ts` with `s
 
 ## C12: the agent-backlog commands of a Bash line
 
-`apps/eval/src/build/agent-searches.ts` `backlogCommands` (the source) and `apps/sqlite-bench/src/weights.ts` `backlogCommands` (the copy), both written by #8104 on 2026-12-16, when the two copies of C8 (`simpleCommands` and `parsed` on shell-quote) moved onto `@zukhruf/shell`.
+`apps/eval/src/build/agent-searches.ts` `backlogCommands` (the source) and `apps/sqlite-bench/src/weights.ts` `backlogCommands` (the copy), both written by #8104 on 2026-12-16, when the two copies of C8 (`simpleCommands` and `parsed` on shell-quote) moved onto `@zukhruf/shell`. Since #8765 (@zukhruf/shell 0.8.586) each file also holds a copy of the module-level `shell`: the one `ShellParser` its process keeps, compiled from sh-syntax's `main.wasm` with `import.meta.resolve` (`@zukhruf/shell` ADR 0007), which is why each app declares `sh-syntax` and takes the `DOM` lib in its `tsconfig.app.json`.
 
-The same parts: `ShellLine.parse(line, 'bash').walk({ cwd: null, home: null, environment: new Map() })`, keep the `ProgramCommand` items whose name is `agent-backlog` (also behind a wrapper such as npx), and keep the ones yielded before a `ShellSyntaxError`. The different part: what each reads from a command (the eval its search flags, the bench its subcommand). Interim rule: mirror every fix in both copies and name both files in the commit. Extract at a third consumer (#8735).
+The same parts: the module-level `shell`, `shell.parse(line, 'bash').walk({ cwd: null, home: null, environment: new Map() })`, keep the `ProgramCommand` items whose name is `agent-backlog` (also behind a wrapper such as npx), and keep the ones yielded before a `ShellSyntaxError`. The different part: what each reads from a command (the eval its search flags, the bench its subcommand). Interim rule: mirror every fix in both copies and name both files in the commit. Extract at a third consumer (#8735).
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
