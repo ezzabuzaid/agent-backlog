@@ -48,6 +48,7 @@ export default [
   ...zukhruf.configs['env'],
   ...zukhruf.configs['nx-project-json'],
   ...zukhruf.configs['github-actions'],
+  ...zukhruf.configs['markdown'],
   ...manifest.configs.recommended,
   // The files that this config lints itself, and the config files of each
   // project: all of them run on Node.
