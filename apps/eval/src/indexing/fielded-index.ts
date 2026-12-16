@@ -18,7 +18,8 @@ const BUILD = 2;
 /**
  * The windowed index (1,024 of the embedder's tokens, 128 shared) with a
  * second FTS5 table whose columns are the item's title and the window's text,
- * so FTS5's `bm25()` can weigh the title apart (BM25F as FTS5 does it). elt
+ * so a match can weigh the title apart with the column weights of its hits
+ * (`weights: [title, 1]`, @zukhruf/retrieval ADR 0035). elt
  * owns the windowed index and may build it again, so this is a file of the
  * eval's own beside it, named after it: a copy of the windowed index whole
  * (`VACUUM INTO`), whose passages stay the ones the retrievers read, plus the
