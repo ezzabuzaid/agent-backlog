@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { readdirSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
@@ -15,6 +16,9 @@ import { BacklogRepository } from '@agent-backlog/backlog-store';
 import { cliUnderTest } from '../testing/cli-under-test.ts';
 
 const CLI = cliUnderTest(import.meta.url);
+const SCHEMA_READ_MARKER = fileURLToPath(
+  new URL('../testing/schema-read-marker.ts', import.meta.url),
+);
 
 // The readiness tables as schemas 4 to 6 held them (git history of
 // src/database/schema.ts).
@@ -833,25 +837,51 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
   const home = folder.path;
   const directory = await schema4Backlog(home);
   const alpha = await gitRepository(home, 'alpha');
+  const reads = join(home, 'schema-reads');
+  await mkdir(reads);
   // Another session holds the write lock, as a session does while it
   // migrates, so every CLI read schema 4 before it waits for the lock.
   const runs: Promise<{ stdout: string }>[] = [];
   {
     using holder = open(join(directory, 'backlog.sqlite'));
     holder.exec('BEGIN IMMEDIATE');
+    // SQLite shows no waiter, so the lock goes once each CLI has read schema
+    // 4, its last statement before it waits for the lock: its busy timeout
+    // starts then. Under load the CLIs start slowly, and a fixed wait spent
+    // their timeouts. A CLI that exits first ends the wait too.
+    const allRead = Promise.withResolvers<void>();
+    using watching = new DisposableStack();
+    watching.adopt(
+      watch(reads, () => {
+        if (readdirSync(reads).length === runs.length) allRead.resolve();
+      }),
+      (watcher) => watcher.close(),
+    );
 
     runs.push(
       ...Array.from({ length: 4 }, () =>
         promisify(execFile)(
           process.execPath,
-          ['--no-warnings', CLI, 'items', 'list', '--all', '--json'],
-          { cwd: alpha, env: cliEnvironment(home), encoding: 'utf8' },
+          [
+            '--no-warnings',
+            '--import',
+            SCHEMA_READ_MARKER,
+            CLI,
+            'items',
+            'list',
+            '--all',
+            '--json',
+          ],
+          {
+            cwd: alpha,
+            env: { ...cliEnvironment(home), SCHEMA_READS: reads },
+            encoding: 'utf8',
+          },
         ),
       ),
     );
-    // SQLite shows no waiter, so the test gives the CLIs time to start and
-    // reach the lock; the 5 s busy timeout of @zukhruf/sqlite-open outlasts it.
-    await setTimeout(2_500);
+    // A CLI's failure shows in the assertion below.
+    await Promise.allSettled([Promise.race([allRead.promise, ...runs])]);
     holder.exec('ROLLBACK');
   }
   const settled = await Promise.allSettled(runs);
