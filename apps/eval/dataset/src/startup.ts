@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 const env = z.object({
-  // A write token of the private dataset: each builder reads a snapshot of it
-  // and uploads the files it builds.
+  // A token of the private dataset: a builder reads a pinned revision of it.
+  // The publish targets give the same variable to `hf upload`, which needs it
+  // to write.
   HF_TOKEN: z.string().min(1),
   // The key of OpenRouter, where synthetic-queries.ts generates the synthetic
   // queries; the other builders run without it.

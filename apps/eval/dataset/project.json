@@ -3,5 +3,25 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/eval/dataset/src",
   "projectType": "application",
-  "tags": ["scope:apps"]
+  "tags": ["scope:apps"],
+  "targets": {
+    "publish-snapshot": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "envFile": "{workspaceRoot}/.env",
+        "forwardAllArgs": false,
+        "command": "test -n \"{args.folder}\" && test -n \"{args.message}\" && hf upload ezzabuzaid/agent-backlog-search \"{args.folder}\" --repo-type dataset --private --delete \"*\" --commit-message \"{args.message}\""
+      }
+    },
+    "publish-update": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "envFile": "{workspaceRoot}/.env",
+        "forwardAllArgs": false,
+        "command": "test -n \"{args.folder}\" && test -n \"{args.message}\" && hf upload ezzabuzaid/agent-backlog-search \"{args.folder}\" --repo-type dataset --commit-message \"{args.message}\""
+      }
+    }
+  }
 }

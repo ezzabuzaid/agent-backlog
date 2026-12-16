@@ -1,23 +1,15 @@
-import { settings } from './startup.ts';
-
 import { hash } from 'node:crypto';
-import { glob, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 
-import { createRepo, repoExists, uploadFiles } from '@huggingface/hub';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 import { AgentSearches } from './agent-searches.ts';
 import { Backlog, type Pair } from './backlog.ts';
+import { CARD, snapshotCard } from './cards.ts';
 import { DuplicateNotes } from './duplicate-notes.ts';
-
-const DATASET = {
-  type: 'dataset',
-  name: 'ezzabuzaid/agent-backlog-search',
-} as const;
 
 const items = new Backlog(
   join(homedir(), '.agent-backlog', 'backlog.sqlite'),
@@ -41,19 +33,7 @@ const searches = await new AgentSearches(14).pairs(items);
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-',
 );
-// The card names duplicate's queries file first, so the duplicate subset's
-// queries, items' titles, go apart from the lookups' shared queries.jsonl.
-await writeFile(
-  join(repo, 'README.md'),
-  `---
-configs:
-- config_name: duplicate-queries
-  data_files:
-  - split: queries
-    path: duplicate/queries.jsonl
----
-`,
-);
+await writeFile(join(repo, CARD), snapshotCard().toString());
 
 // The item an agent opened came from the list of the command it ran, so each
 // flag is a subset of its own.
@@ -80,33 +60,11 @@ console.table({
   'lookup same line': searches.sameLine.size,
 });
 
-if (!(await repoExists({ repo: DATASET, accessToken: settings.HF_TOKEN })))
-  await createRepo({
-    repo: DATASET,
-    accessToken: settings.HF_TOKEN,
-    visibility: 'private',
-  });
-const files = await Array.fromAsync(
-  glob('**/*', { cwd: repo, withFileTypes: true }),
-);
-const upload = await uploadFiles({
-  repo: DATASET,
-  accessToken: settings.HF_TOKEN,
-  files: files
-    .filter((file) => file.isFile())
-    .map((file) => {
-      const path = join(file.parentPath, file.name);
-      return {
-        path: relative(repo, path),
-        content: pathToFileURL(path),
-      };
-    }),
-  commitTitle: 'A new snapshot of the backlog',
-});
-if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
-console.log(`Uploaded ${repo} to ${DATASET.name} at ${upload.commit.oid}.`);
 console.log(
-  'Pin that commit as the revision of apps/eval/search/src/collections/agent-backlog.ts.',
+  `Wrote ${repo}. Publish it as the whole snapshot, then set the revision of src/lookup-context.ts to the commit it prints:`,
+);
+console.log(
+  `npx nx run eval-dataset:publish-snapshot --folder=${repo} --message="A new snapshot of the backlog"`,
 );
 
 // The pairs sorted by the sha256 of each query id, the first half (rounded

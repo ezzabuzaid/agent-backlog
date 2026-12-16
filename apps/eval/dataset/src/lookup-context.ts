@@ -3,29 +3,25 @@ import { settings } from './startup.ts';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
 
-import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
+import { getHFHubCachePath } from '@huggingface/hub';
+import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
 
 import { AgentSearches, type SearchContext } from './agent-searches.ts';
 import { Backlog } from './backlog.ts';
+import { CARD, ITEM_HISTORY, withLookupContext } from './cards.ts';
 
-// node --env-file=.env apps/eval/dataset/src/lookup-context.ts [upload]
-// With no step it writes the lookup queries with the context of their search
-// and each corpus item's history to a fresh folder in the system's temporary
-// folder and prints the counts; upload also uploads them (#8281 screen 2).
+// node --env-file=.env apps/eval/dataset/src/lookup-context.ts
+// It writes the lookup queries with the context of their search, each corpus
+// item's history and the card that declares their columns to a fresh folder in
+// the system's temporary folder and prints the counts (#8281 screen 2).
 
-const { positionals } = parseArgs({ allowPositionals: true });
-const step = positionals[0] ?? 'write';
-if (step !== 'write' && step !== 'upload')
-  throw new Error(`The step is write or upload, not "${step}".`);
-
-// The fields of a corpus, queries or qrels row that this script reads.
-const IdRow = z.object({ _id: z.string() });
+// The fields of a corpus or queries row that this script reads; a queries row
+// keeps every other field.
+const IdRow = z.looseObject({ _id: z.string() });
 const QrelsRow = z.object({ 'query-id': z.string() });
 
 const DATASET = {
@@ -47,7 +43,6 @@ const QUERIES = ['queries.jsonl', 'fresh-queries.jsonl'];
 const QRELS = ['search', 'similar'].flatMap((subset) =>
   ['dev', 'test', 'fresh'].map((split) => `qrels/${subset}/${split}.jsonl`),
 );
-const HISTORY = 'item-history.jsonl';
 
 const BACKLOG = join(homedir(), '.agent-backlog', 'backlog.sqlite');
 
@@ -93,7 +88,14 @@ const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-context-',
 );
 await writeFile(
-  join(repo, HISTORY),
+  join(repo, CARD),
+  withLookupContext(
+    DatasetCard.parse(CARD, await readText(CARD)),
+    QUERIES,
+  ).toString(),
+);
+await writeFile(
+  join(repo, ITEM_HISTORY),
   history.map((row) => JSON.stringify(row)).join('\n') + '\n',
 );
 const written: SearchContext[] = [];
@@ -107,7 +109,8 @@ for (const path of QUERIES) {
   // lookup's QueryFormat, and an unjudged row is a pick the shown filter
   // dropped, whose search no context is written for.
   const rows = (trailing ? lines.slice(0, -1) : lines).flatMap((row) => {
-    const { _id: queryId } = IdRow.parse(JSON.parse(row));
+    const fields = IdRow.parse(JSON.parse(row));
+    const { _id: queryId } = fields;
     if (!judged.has(queryId)) return [];
     const context = contexts.get(queryId);
     if (context === undefined) {
@@ -115,11 +118,9 @@ for (const path of QUERIES) {
       return [row];
     }
     written.push(context);
-    // The fields go before the row's closing brace, so every byte of the row
-    // stays as it was.
-    if (!row.endsWith('}'))
-      throw new Error(`A row of ${path} does not end with "}".`);
-    return [`${row.slice(0, -1)},${JSON.stringify(context).slice(1)}`];
+    // The row was written by JSON.stringify, so it gives back every byte of
+    // the row with the context's fields after them.
+    return [JSON.stringify({ ...fields, ...context })];
   });
   await writeFile(join(repo, path), rows.join('\n') + (trailing ? '\n' : ''));
 }
@@ -138,25 +139,15 @@ console.log(
   `The first item event is at ${new Date(firstEvent).toISOString()}; ${((100 * afterFirstEvent) / written.length).toFixed(1)}% of the lookups with context ran after it.`,
 );
 console.log(`Wrote ${repo}.`);
-if (step === 'write') process.exit(0);
 if (lacking.length > 0)
   throw new Error(
     `${lacking.length} judged lookups have no search in the transcripts: ${lacking.join(', ')}.`,
   );
-
-const upload = await uploadFiles({
-  repo: DATASET,
-  accessToken: settings.HF_TOKEN,
-  files: [...QUERIES, HISTORY].map((path) => ({
-    path,
-    content: pathToFileURL(join(repo, path)),
-  })),
-  commitTitle:
-    'Lookup queries carry their search time and session, and item-history.jsonl each item history (#8281 screen 2)',
-});
-if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
 console.log(
-  `Uploaded ${repo} at ${upload.commit.oid}. Pin that commit as the revision of apps/eval/search/src/collections/agent-backlog.ts.`,
+  'Publish it as an update of the files it holds, then pin the commit it prints as the revision of apps/eval/search/src/collections/agent-backlog.ts:',
+);
+console.log(
+  `npx nx run eval-dataset:publish-update --folder=${repo} --message="Lookup queries carry their search time and session, and item-history.jsonl each item history (#8281 screen 2)"`,
 );
 
 async function readText(name: string): Promise<string> {

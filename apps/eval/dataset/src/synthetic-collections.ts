@@ -3,17 +3,18 @@ import { settings } from './startup.ts';
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
+import { getHFHubCachePath } from '@huggingface/hub';
 import { SemaphoreSlim } from '@zukhruf/async';
+import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { open } from '@zukhruf/sqlite-open';
 import { z } from 'zod';
 
+import { CARD, withSyntheticQueries } from './cards.ts';
 import {
   type Example,
   type Item,
@@ -30,15 +31,15 @@ import {
 } from './synthetic-queries.ts';
 
 // node --env-file=.env apps/eval/dataset/src/synthetic-collections.ts
-//   [estimate | write | upload]
+//   [estimate | write]
 // estimate prints the bound of the cost and sends nothing; write also
 // generates the queries and writes the subsets to a fresh folder in the
-// system's temporary folder; upload also uploads that folder's new files.
+// system's temporary folder, whose files the publish-update target publishes.
 
 const { positionals } = parseArgs({ allowPositionals: true });
 const step = positionals[0] ?? 'estimate';
-if (step !== 'estimate' && step !== 'write' && step !== 'upload')
-  throw new Error(`The step is estimate, write or upload, not "${step}".`);
+if (step !== 'estimate' && step !== 'write')
+  throw new Error(`The step is estimate or write, not "${step}".`);
 
 const DATASET = {
   type: 'dataset',
@@ -236,11 +237,11 @@ const { path: repo } = await new TemporaryFiles().directory(
 const corpusBytes = await readBytes('corpus.jsonl');
 await writeFile(join(repo, 'corpus.jsonl'), corpusBytes);
 await writeFile(
-  join(repo, 'README.md'),
-  withQueries(
-    await readBytes('README.md').then((bytes) => bytes.toString('utf8')),
+  join(repo, CARD),
+  withSyntheticQueries(
+    DatasetCard.parse(CARD, (await readBytes(CARD)).toString('utf8')),
     JOBS.map((job) => `${job}-synthetic`),
-  ),
+  ).toString(),
 );
 
 const spent = await writeSubsets();
@@ -327,25 +328,10 @@ async function writeSubsets(): Promise<number> {
 
 if (!(await readFile(join(repo, 'corpus.jsonl'))).equals(corpusBytes))
   throw new Error(`${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.`);
-if (step === 'write') {
-  console.log(`Wrote ${repo}.`);
-  process.exit(0);
-}
-
-const upload = await uploadFiles({
-  repo: DATASET,
-  accessToken: settings.HF_TOKEN,
-  files: [
-    'README.md',
-    ...JOBS.flatMap((job) => [
-      `${job}-synthetic/queries.jsonl`,
-      `qrels/${job}-synthetic/test.jsonl`,
-    ]),
-  ].map((path) => ({ path, content: pathToFileURL(join(repo, path)) })),
-  commitTitle: `The synthetic subsets: ${KEPT} queries of ${MODEL} for each of similar and duplicate`,
-});
-if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
-console.log(`Uploaded ${repo} to ${DATASET.name} at ${upload.commit.oid}.`);
+console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
+console.log(
+  `npx nx run eval-dataset:publish-update --folder=${repo} --message="The synthetic subsets: ${KEPT} queries of ${MODEL} for each of similar and duplicate"`,
+);
 
 // The items that are done in agent-backlog's database today.
 function doneItems(): ReadonlySet<string> {
@@ -358,19 +344,6 @@ function doneItems(): ReadonlySet<string> {
       .all()
       .map((row) => String(row.id)),
   );
-}
-
-// The card with a queries config for each subset, before its closing `---`:
-// HfDatasetLayout writes a subset's queries to the file its config names.
-function withQueries(text: string, subsets: readonly string[]): string {
-  const end = text.indexOf('\n---\n', 3);
-  if (!text.startsWith('---\n') || end === -1)
-    throw new Error('README.md has no front matter.');
-  const configs = subsets.map(
-    (subset) =>
-      `- config_name: ${subset}-queries\n  data_files:\n  - split: queries\n    path: ${subset}/queries.jsonl\n`,
-  );
-  return `${text.slice(0, end + 1)}${configs.join('')}${text.slice(end + 1)}`;
 }
 
 async function readBytes(name: string): Promise<Buffer> {

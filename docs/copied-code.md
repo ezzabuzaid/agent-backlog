@@ -58,6 +58,12 @@ Third copy (2026-12-16): agent-plugin `skills/optimize/scripts/sweep.ts` with `s
 
 The same parts: the module-level `shell`, `shell.parse(line, 'bash').walk({ cwd: null, home: null, environment: new Map() })`, keep the `ProgramCommand` items whose name is `agent-backlog` (also behind a wrapper such as npx), and keep the ones yielded before a `ShellSyntaxError`. The different part: what each reads from a command (the eval its search flags, the bench its subcommand). Interim rule: mirror every fix in both copies and name both files in the commit. Extract at a third consumer (#8735).
 
+## C13: the columns of the dataset that both eval projects read
+
+`apps/eval/dataset/src/cards.ts` (`LOOKUP_QUERY`, `HISTORY`: the features the card declares) and `apps/eval/search/src/search/lookup-query.ts` (`lookupQuery.features`) with `apps/eval/search/src/search/item-history.ts` (its zod row), 2026-12-16, #8780.
+
+The same parts: a lookup query row holds `text`, `at` and `session` as strings; an item-history row holds `_id`, `created_at_ms` and `events` of `{ session, at_ms }`. A copy by design, not a Rule of Three wait: Ezz ruled on 2026-12-16 that the two projects share no code and meet only at the Hugging Face dataset, whose card declares these features (the producer) while the search root checks each row it reads (the consumer). A change to a column changes both in one commit, and the card is the record a reader of the dataset sees.
+
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
 Both copies are in this package: `apps/cli/src/cli/add.test.ts` (`agentBacklog` and `gitRepository`, with `spawnSync`) and `apps/cli/src/cli/readiness.test.ts` (the same two helpers with `execFile`, `--json` on each command, and a fake npm registry as `npm_config_registry`). Backlog #4210 tracks the move to `apps/cli/src/testing/` when a third test file needs them.

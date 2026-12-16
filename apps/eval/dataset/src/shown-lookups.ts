@@ -3,10 +3,8 @@ import { settings } from './startup.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
 
-import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
+import { getHFHubCachePath } from '@huggingface/hub';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
@@ -14,14 +12,9 @@ import { z } from 'zod';
 import { AgentSearches } from './agent-searches.ts';
 import { Backlog } from './backlog.ts';
 
-// node --env-file=.env apps/eval/dataset/src/shown-lookups.ts [upload]
-// With no step it writes the filtered qrels to a fresh folder in the system's
-// temporary folder and prints the counts; upload also uploads them.
-
-const { positionals } = parseArgs({ allowPositionals: true });
-const step = positionals[0] ?? 'write';
-if (step !== 'write' && step !== 'upload')
-  throw new Error(`The step is write or upload, not "${step}".`);
+// node --env-file=.env apps/eval/dataset/src/shown-lookups.ts
+// It writes the filtered qrels to a fresh folder in the system's temporary
+// folder and prints the counts.
 
 // The field of a qrels row that this script reads.
 const QrelsRow = z.object({ 'query-id': z.string() });
@@ -97,21 +90,9 @@ console.table(counts);
 console.log(
   `Of every rebuilt lookup, ${searches.unshown.size} picked an item their search did not show, ${searches.sameLine.size} picked it in the search's own command line and ${searches.dropped.size} name an item the backlog lacks.`,
 );
-console.log(`Wrote ${repo}.`);
-if (step === 'write') process.exit(0);
-
-const upload = await uploadFiles({
-  repo: DATASET,
-  accessToken: settings.HF_TOKEN,
-  files: FILES.map((path) => ({
-    path,
-    content: pathToFileURL(join(repo, path)),
-  })),
-  commitTitle: 'Lookups keep only items the search showed (#8281)',
-});
-if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
+console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
 console.log(
-  `Uploaded ${repo} at ${upload.commit.oid}. Pin that commit as the revision of apps/eval/search/src/collections/agent-backlog.ts.`,
+  `npx nx run eval-dataset:publish-update --folder=${repo} --message="Lookups keep only items the search showed (#8281)"`,
 );
 
 async function readText(name: string): Promise<string> {

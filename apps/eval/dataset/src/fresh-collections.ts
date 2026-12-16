@@ -3,15 +3,16 @@ import { settings } from './startup.ts';
 import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
-import { getHFHubCachePath, uploadFiles } from '@huggingface/hub';
+import { getHFHubCachePath } from '@huggingface/hub';
+import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
 import { AgentSearches } from './agent-searches.ts';
 import { Backlog, type Pair } from './backlog.ts';
+import { CARD, withFreshSplits } from './cards.ts';
 import { DuplicateNotes } from './duplicate-notes.ts';
 
 const DATASET = {
@@ -28,13 +29,6 @@ const SEEN = new HfFileSystem({
   cacheDir: getHFHubCachePath(),
   accessToken: settings.HF_TOKEN,
 });
-
-// The fresh queries go to files of their own, so queries.jsonl and
-// duplicate/queries.jsonl keep their bytes.
-const FRESH_QUERIES = {
-  lookups: 'fresh-queries.jsonl',
-  duplicate: 'duplicate/fresh-queries.jsonl',
-} as const;
 
 const lookups = await new HfDatasetLayout({
   subset: 'search',
@@ -79,24 +73,17 @@ console.log(
   `${searches.dropped.size} lookups name an item the backlog lacks; ${searches.unshown.size} picked an item their search did not show, ${searches.sameLine.size} picked it in the search's own command line.`,
 );
 
-// The card of the snapshot, with a split of each subset's queries config for
-// each split: a config of several splits is read by the split's name, so dev
-// and test name the shared files that the only split named before.
 // Not disposed: the folder outlives the script, so its files can be read at the
 // path that the script prints last.
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-fresh-',
 );
-const card = withSplits(
-  withSplits(await readText('README.md'), 'queries.jsonl', ['dev', 'test'], {
-    path: FRESH_QUERIES.lookups,
-    configs: 2,
-  }),
-  'duplicate/queries.jsonl',
-  ['test'],
-  { path: FRESH_QUERIES.duplicate, configs: 1 },
+// The fresh queries go to files of their own, so queries.jsonl and
+// duplicate/queries.jsonl keep their bytes.
+await writeFile(
+  join(repo, CARD),
+  withFreshSplits(DatasetCard.parse(CARD, await readText(CARD))).toString(),
 );
-await writeFile(join(repo, 'README.md'), card);
 
 for (const subset of ['search', 'similar'] as const)
   await write(
@@ -111,7 +98,8 @@ await write(
 );
 
 // Every fresh answer is a document of the snapshot, so the corpus that the
-// writes give back is the snapshot's to the byte, and it is not uploaded.
+// writes give back is the snapshot's to the byte, and publishing it changes
+// no file of the dataset.
 if (
   !(await readFile(join(repo, 'corpus.jsonl'))).equals(
     await readBytes('corpus.jsonl'),
@@ -119,19 +107,10 @@ if (
 )
   throw new Error(`${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.`);
 
-const upload = await uploadFiles({
-  repo: DATASET,
-  accessToken: settings.HF_TOKEN,
-  files: [
-    'README.md',
-    FRESH_QUERIES.lookups,
-    FRESH_QUERIES.duplicate,
-    ...Object.keys(subsets).map((subset) => `qrels/${subset}/fresh.jsonl`),
-  ].map((path) => ({ path, content: pathToFileURL(join(repo, path)) })),
-  commitTitle: 'The fresh split: queries that no earlier snapshot holds',
-});
-if (upload === undefined) throw new Error(`Nothing was uploaded from ${repo}.`);
-console.log(`Uploaded ${repo} to ${DATASET.name} at ${upload.commit.oid}.`);
+console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
+console.log(
+  `npx nx run eval-dataset:publish-update --folder=${repo} --message="The fresh split: queries that no earlier snapshot holds"`,
+);
 
 // The pairs whose query, by id and by text, the snapshot lacks and whose
 // answer its corpus holds.
@@ -149,32 +128,6 @@ function fresh(pairs: readonly Pair[]): {
     seen: pairs.length - unseen.length,
     notInCorpus: unseen.length - kept.length,
   };
-}
-
-// The card with the splits added after the `queries` split that names the
-// file, in each of the configs that name it.
-function withSplits(
-  text: string,
-  file: string,
-  splits: readonly string[],
-  freshSplit: { readonly path: string; readonly configs: number },
-): string {
-  const entry = (split: string, path: string): string =>
-    `  - split: ${split}\n    path: ${path}\n`;
-  const only = entry('queries', file);
-  const found = text.split(only).length - 1;
-  if (found !== freshSplit.configs)
-    throw new Error(
-      `README.md names ${file} as the queries split of ${found} configs, not ${freshSplit.configs}.`,
-    );
-  return text.replaceAll(
-    only,
-    [
-      only,
-      ...splits.map((split) => entry(split, file)),
-      entry('fresh', freshSplit.path),
-    ].join(''),
-  );
 }
 
 async function write(subset: string, testCollection: TestCollection) {
