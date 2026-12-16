@@ -7,11 +7,22 @@ import { CliError, nextCommand } from './errors.ts';
 /** An input a run lacks, as the words that would give it: `--kind <kind>`, `<question>`. */
 export type Input = readonly string[];
 
-/** A write that needs consent: the question and its effects. */
-export interface Confirmation {
-  readonly message: string;
-  readonly effects: readonly string[];
-}
+/**
+ * A write that needs consent: the question and its effects. A severe one
+ * also names the target that a person types to confirm it.
+ */
+export type Confirmation =
+  | {
+      readonly tier: 'destructive';
+      readonly message: string;
+      readonly effects: readonly string[];
+    }
+  | {
+      readonly tier: 'severe';
+      readonly message: string;
+      readonly effects: readonly string[];
+      readonly target: string;
+    };
 
 /**
  * The prompts of one run. Interactively they ask for a missing input or a
@@ -42,7 +53,7 @@ export class Prompts {
 
   async title(value: string | undefined): Promise<string> {
     if (value?.trim()) return value.trim();
-    this.#requireInteractive(['--title', '<title>']);
+    this.#requireInteractive(['--title', '<TEXT>']);
     const title = await clack.text({
       message: 'Title',
       placeholder: 'Describe the backlog item',
@@ -53,7 +64,7 @@ export class Prompts {
 
   async kind(value: BacklogKind | undefined): Promise<BacklogKind> {
     if (value !== undefined) return value;
-    this.#requireInteractive(['--kind', '<kind>']);
+    this.#requireInteractive(['--kind', '<KIND>']);
     return unwrapPrompt(
       await clack.select<BacklogKind>({
         message: 'Kind',
@@ -85,7 +96,7 @@ export class Prompts {
 
   async workType(value: WorkType | undefined): Promise<WorkType> {
     if (value !== undefined) return value;
-    this.#requireInteractive(['--work-type', '<work-type>']);
+    this.#requireInteractive(['--work-type', '<TYPE>']);
     return unwrapPrompt(
       await clack.select<WorkType>({
         message: 'Work type',
@@ -145,8 +156,9 @@ export class Prompts {
   }
 
   /**
-   * Consent for a destructive write: `--yes` gives it; else it asks yes or
-   * no. A refusal cancels.
+   * Consent for a destructive or severe write: `--yes` gives it; else a
+   * destructive one asks yes or no, and a severe one asks to type its
+   * target. A refusal cancels.
    */
   async confirm(request: Confirmation, yes: boolean): Promise<void> {
     if (yes) return;
@@ -163,13 +175,19 @@ export class Prompts {
         ],
       });
     }
+    clack.log.warn(request.effects.join('\n'));
+    if (request.tier === 'severe') {
+      const { target } = request;
+      const typed = unwrapPrompt(
+        await clack.text({
+          message: `${request.message} Type ${target} to confirm.`,
+        }),
+      );
+      if (typed.trim() !== target) throw cancelled();
+      return;
+    }
     const confirmed = unwrapPrompt(
-      await clack.confirm({
-        message: request.message,
-        active: 'Remove',
-        inactive: 'Keep',
-        initialValue: false,
-      }),
+      await clack.confirm({ message: request.message, initialValue: false }),
     );
     if (!confirmed) throw cancelled();
   }

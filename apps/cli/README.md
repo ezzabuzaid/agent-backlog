@@ -14,28 +14,30 @@ One global database for every repository: `~/.agent-backlog/backlog.sqlite`
 own embedding server setting); and `AGENT_BACKLOG_EMBEDDING_URL`, the
 OpenAI-compatible base URL (such as `http://127.0.0.1:8080/v1`) of the llama.cpp
 server of `--similar`, which serves `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` with
-`--embeddings --pooling last`. Unset, `--similar` fails and `--search` still
+`--embeddings --pooling last`. Unset, `--similar` fails and `-q, --query` still
 works.
 
-The first command run inside a repository registers it by its canonical Git
-common directory, and the repository name derives from that directory too, so
-commands run from worktrees identify (and name) the same logical repository as
-the main checkout.
+`items create` registers the repository of the current checkout, by its
+canonical Git common directory, and the repository name derives from that
+directory too, so commands run from worktrees identify (and name) the same
+logical repository as the main checkout. A read never registers a repository:
+in a checkout that is not registered, `items list`, `conditions list` and
+`ready` list nothing, and `items stats` counts zero.
 
 ## One backlog for two machines
 
-`agent-backlog serve [--port <n>]` serves the database of its machine and its
+`agent-backlog serve --port <PORT>` serves the database of its machine and its
 search index on `127.0.0.1` (default port 47801; `0` for any free port). It
-prints one line with its URL, `agent-backlog serves http://127.0.0.1:47801`,
-and stops on SIGTERM or SIGINT: it answers the operations in flight, closes the
-server and the database, and ends by that signal.
+prints its URL on stdout, and `Ready on <URL>` once on stderr. It stops on
+SIGTERM or SIGINT: it answers the operations in flight, closes the server and
+the database, and ends by that signal.
 
 With `AGENT_BACKLOG_URL` set to such a server's origin, every command runs on
-that server: reads, writes, `list --search` and `list --similar` (the server
-embeds through its own `AGENT_BACKLOG_EMBEDDING_URL`). The Git checks of
-`clean` conditions and the npm checks of `published` conditions still run on
-the machine of the command. Unset, the command opens the local database, as
-before. A request that gets no answer is sent again, up to 4 sends within
+that server: reads, writes, `items list --query` and `items list --similar`
+(the server embeds through its own `AGENT_BACKLOG_EMBEDDING_URL`). The Git
+checks of `clean` conditions and the npm checks of `published` conditions still
+run on the machine of the command. Unset, the command opens the local database,
+as before. A request that gets no answer is sent again, up to 4 sends within
 10 s: a read always, a write only when its connection never opened, so a write
 is never applied twice. A set URL never falls back to the local database: when
 the server still does not answer, the command fails with
@@ -56,43 +58,69 @@ its history is there, up to text2sql commit `eaad5da60`. From 2026-12-01 to
 2026-12-04 it lived in agent-plugin's `tools/agent-backlog`; that history is in
 agent-plugin, up to commit `a1d5f402`.
 
-Then use it from any directory:
+## Commands
+
+A command is a noun and a verb: `agent-backlog <noun> <verb> [<id>] [options]`
+([ADR 0004](./docs/adr/0004-the-cli-follows-the-vercel-cli-grammar.md)). A noun
+alone runs its `list`.
+
+| Command                                           | What it does                                                    |
+| ------------------------------------------------- | --------------------------------------------------------------- |
+| `items list`                                      | Lists items, with their readiness                               |
+| `items inspect <item>`                            | Shows an item with its conditions                               |
+| `items create --title <TEXT>`                     | Creates an item, with conditions if given                       |
+| `items update <item>`                             | Changes the fields of an item, or moves it with `--repository`  |
+| `items complete <item>`, `items reopen <item>`    | Marks an item done, or open again                               |
+| `items delete <item>`                             | Deletes an item and its conditions                              |
+| `items stats`                                     | Shows how the open work is distributed                          |
+| `conditions list`                                 | Lists conditions with their state                               |
+| `conditions add <item>`                           | Adds conditions to an item                                      |
+| `conditions remove <condition>`                   | Removes a condition from its item                               |
+| `conditions resolve <condition> --message <TEXT>` | Marks an until condition met with a note, or answers a decision |
+| `repos list`                                      | Lists the registered repositories                               |
+| `repos relink <repository> --path <DIR>`          | Points a repository at the folder its checkout moved to         |
+| `ready`                                           | Lists the open items that are ready, and marks them seen        |
+| `doctor`                                          | Checks the installation                                         |
+| `explore`                                         | Explores the backlog in a terminal                              |
+| `serve`                                           | Serves the database of this machine over HTTP                   |
+| `help [command]`                                  | Help for a command; with `--json`, every command as data        |
+
+Examples, in a Git checkout:
 
 ```sh
-agent-backlog add "Prevent generated client edits" \
+agent-backlog items create --title "Prevent generated client edits" \
   --kind risk \
   --work-type internal \
   --description "Agents repeatedly edit generated API files." \
   --source codex
 
 agent-backlog doctor
-agent-backlog list --status open
-agent-backlog list --all-repos
-agent-backlog list --repo text2sql --kind defect
-agent-backlog list --work-type unplanned
-agent-backlog list --all-repos --search "generated edits"
-agent-backlog list --all-repos --similar "agents edit generated files" --limit 5
-agent-backlog repos
-agent-backlog repos move alpha ../alpha-moved
-agent-backlog stats
+agent-backlog items list --status open
+agent-backlog items list --all
+agent-backlog items list --repository text2sql --kind defect
+agent-backlog items list --work-type unplanned
+agent-backlog items list --all --query "generated edits"
+agent-backlog items list --all --similar "agents edit generated files" --limit 5
+agent-backlog items list --item 4203,4210 --json
+agent-backlog items inspect 4203
+agent-backlog items complete 4203
+agent-backlog repos list
+agent-backlog repos relink alpha --path ../alpha-moved
+agent-backlog items stats
 agent-backlog explore
-agent-backlog list --kind defect --json
-agent-backlog done 1
 ```
 
-A failed command writes its message and next command to stderr. With `--json`
-it writes nothing to stdout and one single-line JSON document to stderr:
-`{status, reason, message, data, next, userActionRequired?}`, where `status` is
-`action_required` when an input or a human's approval would let it run. Exit
-codes: 2 for a usage error or a missing input, 1 for any other failure, 130 for
-a cancel. With `--json`, `--non-interactive`, `CI`, an agent (`CLAUDECODE`,
-`CLAUDE_CODE_ENTRYPOINT`, `AI_AGENT`) or no terminal, nothing prompts: a
-missing input fails with `missing_value`, and `remove` without `--yes` with
-`confirmation_required`. `agent-backlog <command> --help` shows each command's
-own options; an option of another command fails with `unknown_option`.
-A command's options come after its name: only `--json` and
-`--non-interactive` may come before it, so `agent-backlog --repo x list` fails
-with `unknown_option` where `agent-backlog list --repo x` runs.
+`agent-backlog --help` lists the commands, and `agent-backlog <command> --help`
+gives the options of one command. `agent-backlog help --json` gives every
+command as data: its operands, options, consent, context and result.
+
+Options come after the command, only those of that command:
+`agent-backlog items list --repository x` runs, and
+`agent-backlog --repository x items list` fails with `unknown_option`, as an
+option of another command does. `--json`, `--non-interactive` and `--no-color`
+are global, and can come before the command too. A word of the grammar before
+ADR 0004 (`list`, `show`, `done`, `repos move`) fails with `unknown_command`,
+and its message names the new command.
 
 Every item is classified on two axes:
 
@@ -105,32 +133,95 @@ Every item is classified on two axes:
   capability/tooling) · `change` (scheduled modification) · `unplanned`
   (interrupt or incident).
 
-`stats` reports the open distribution on both axes plus the completed-last-30-days
-unplanned share — the ratio the work-type axis exists to measure.
+`items stats` reports the open distribution on both axes plus the
+completed-last-30-days unplanned share — the ratio the work-type axis exists to
+measure.
 
-`add` and `list` default to the current Git repository. `--repo <name|id>`
-selects another registered repository instead, and `update <id> --repo <name|id>`
-moves an item to another registered repository. When a checkout moves or is
-cloned again, its first command registers a new, empty repository;
-`repos move <name|id> <new folder>` points the old repository at the new
-folder instead, keeping its id, items and conditions, and deletes the empty one.
-It refuses when the new folder's repository already holds items. `repos`,
-`explore`, `list --all-repos`, and `add` or `list` with `--repo` work from any
-directory.
+### Which repository
 
-`list --ids <id,...>` lists the existing items of those ids from every repository
-and status, unless `--repo`, `--status`, `--kind` or `--work-type` narrow it; ids
-that do not exist are left out. It refuses `--search`, `--similar` and `--session`,
-and it works from any directory.
-Run `agent-backlog --help` for the list of commands, and
-`agent-backlog <command> --help` for the options of one command. Fully specified
-commands never prompt; missing interactive values and the cross-repository
-explorer use Clack prompts.
+`items create`, `items list`, `items stats`, `conditions list` and `ready` act
+on the repository of the current checkout. `-r, --repository <REPOSITORY>`
+selects one registered repository instead, by name or ID (a repository whose
+name is a whole number is selected by its ID), and `-a, --all` selects every
+one. Outside a Git checkout, with neither option, they fail with
+`missing_repository`. A command that takes an item or a condition ID finds it
+in any repository, from any directory; so do `repos list`, `repos relink`,
+`explore` and `doctor`. `items update <item> --repository <REPOSITORY>` moves an
+item to another registered repository.
+
+`items list --item <ITEM>` lists the existing items of those IDs (separated by
+commas) from every repository and status, unless `--repository`, `--status`,
+`--kind` or `--work-type` narrow it; IDs that do not exist are left out, and the
+command exits 0. `items list` takes one selection: `--item`, `--session`,
+`-q, --query` or `--similar`, with the filters `--kind`, `--work-type`,
+`--status` and `--readiness`. `-n, --limit <NUMBER>` limits every list (with
+`--similar`, the default is 10).
+
+When a checkout moves or is cloned again, `items create` there registers a new
+repository. `repos relink <repository> --path <DIR>` points the old repository
+at the new folder instead, keeping its ID, items and conditions. When the
+folder already has an empty registered repository, relink deletes it, and asks
+first. It refuses with `repository_not_empty` when that repository holds items
+or clean conditions name it.
+
+### Modes, consent and exit codes
+
+With `--json`, a command writes one JSON document to stdout. A result has the
+noun as its key:
+
+- A read of one: `{ "item": { …, "readiness", "conditions": [ … ] } }`.
+- A list: `{ "items" | "conditions" | "repositories": [ … ], "pagination": { "next": null } }`.
+  In a checkout that is not registered, the list also has a `next` that names
+  `items create`.
+- A write: `{ "<noun>": { … }, "outcome", "next": [{ "command", "argv" }] }`.
+  The outcome is the verb in the past tense (`created`, `updated`, `completed`,
+  `reopened`, `deleted`, `added`, `removed`, `resolved`, `relinked`), or
+  `unchanged` when the write changes nothing. `next` names `items inspect` after
+  a write, and `items list` after a delete. `conditions add` gives
+  `{ "item", "conditions": [the added ones], "outcome" }`; `repos relink` adds
+  `deletedRepository` when it deleted an empty repository.
+- A dry run: `{ "<noun>": { … }, "outcome": "planned", "effects": [ … ] }`.
+- `items stats` gives `{ "stats": { … } }`, and `doctor` gives
+  `{ "checks": [ … ], "ok" }`.
+
+A failed command writes its message and next command to stderr. With `--json`
+it writes nothing to stdout and one single-line JSON document to stderr:
+`{ "status", "reason", "message", "data", "next", "userActionRequired"? }`.
+`status` is `action_required` when an input or a human's approval would let the
+command run, and `error` otherwise. `reason` is one typed word, such as
+`unknown_command`, `unknown_option`, `invalid_arguments`, `missing_value`,
+`missing_repository`, `confirmation_required`, `item_not_found`,
+`condition_not_found`, `item_has_dependents`, `condition_checked_by_tool` or
+`network_error`.
+
+Exit codes: 0 for success; 2 for a usage error or a missing input; 1 for any
+other failure, and for `doctor` when a check fails; 130 for a cancel, also when
+the user declines a confirmation.
+
+With `--json`, `--non-interactive`, `CI`, an agent (`CLAUDECODE`,
+`CLAUDE_CODE_ENTRYPOINT`, `AI_AGENT`), or a stdin or stderr that is no
+terminal, nothing prompts: a missing input fails with `missing_value`.
+
+A write asks for consent by what it can lose:
+
+- **Ordinary** (no question): `items create`, `items update`, `items complete`,
+  `items reopen`, `conditions add` and `conditions resolve`.
+- **Destructive** (a Yes/No question, or `-y, --yes`): `conditions remove` of a
+  condition that holds a met note or an answer, and `repos relink` when it
+  deletes an empty repository. Without a note or an answer, `conditions remove`
+  asks nothing.
+- **Severe** (type the item ID, or `-y, --yes`): `items delete`.
+
+Without a prompt and without `--yes`, a destructive or severe write fails with
+`confirmation_required`, which lists its effects in `data.effects`.
+`--dry-run` on `items delete`, `conditions remove` and `repos relink` shows the
+effects and changes nothing.
 
 `doctor` checks the configured storage path, Node and SQLite versions, schema
 version, database integrity, foreign key consistency, and current Git repository
-registration. It is read-only and exits unsuccessfully when a required check
-fails. Outside a Git repository, the registration check is reported as skipped.
+registration. It is read-only and exits 1 when a required check fails. A
+checkout that is not registered is a warning, and outside a Git repository the
+registration check is reported as skipped.
 
 ## Readiness
 
@@ -142,39 +233,50 @@ decision.
 Some items cannot start until a fact is true. Give that fact to the tool as a
 condition. An open item is ready when all its conditions are met.
 
-Add conditions when you add an item, or later with `wait`:
+Add conditions when you create an item, or later with `conditions add`:
 
 ```sh
-agent-backlog add "Move bench.ts to images.prune" --kind debt --work-type internal \
+agent-backlog items create --title "Move bench.ts to images.prune" \
+  --kind debt --work-type internal \
   --published '@zukhruf/docker@>=0.8.11'
-agent-backlog wait 4190 --clean 'deepagents:apps/docs/**'
-agent-backlog wait 4135 --after 4195
-agent-backlog wait 4135 --until "a third consumer reads the same data"
+agent-backlog conditions add 4190 --clean 'deepagents:apps/docs/**'
+agent-backlog conditions add 4135 --blocked-by 4195
+agent-backlog conditions add 4135 --event "a third consumer reads the same data"
 ```
 
 Ask the user a question, and record the answer in the user's own words:
 
 ```sh
-agent-backlog ask 3692 "Make ContextEngine take a clock now?"
-agent-backlog decide 3692 "Backlog, not now"
+agent-backlog conditions add 3692 --question "Make ContextEngine take a clock now?"
+agent-backlog conditions resolve <condition> --message "Backlog, not now"
 ```
 
 Find work that can start, and the questions that wait for the user:
 
 ```sh
-agent-backlog ready --all-repos
-agent-backlog decisions --all-repos
+agent-backlog ready --all
+agent-backlog conditions list --kind decision --state not-met --all
 ```
 
 When an until event happens, mark the condition met with a note:
 
 ```sh
-agent-backlog met <condition-id> --note "packages/x is the third copy"
+agent-backlog conditions resolve <condition> --message "packages/x is the third copy"
+```
+
+Remove a condition that was a mistake, by its ID. A condition with a met note
+or an answer asks first:
+
+```sh
+agent-backlog conditions remove <condition>
 ```
 
 The tool checks blocked-by conditions in the database, published conditions
 with `npm view`, and clean conditions with `git status`. If a check cannot
-answer, the condition is unknown, and the item is not ready.
+answer, the condition is unknown, and the item is not ready. `conditions
+resolve` on one of these three kinds fails with `condition_checked_by_tool`.
+`items delete` of an item that other items wait on fails with
+`item_has_dependents`, and its `next` names the `conditions remove` of each.
 
 `ready` tells you that the work can start. It does not tell you that the work
 is still necessary. Check the premise of the item before you start.
@@ -183,22 +285,25 @@ is still necessary. Check the premise of the item before you start.
 
 Each write of an item records one event when the CLI runs with
 `CLAUDE_CODE_SESSION_ID` set, as Claude Code sets it for every Bash call of a
-session and its subagents: `add`, `update`, `wait`, `met`, `ask`, `decide`,
-`done`, `reopen` and `remove`, with the command name as the action. Without the
-variable, a write records no event. The event and its write commit in one
-transaction.
+session and its subagents. The action of the event is the name it had before
+ADR 0004: `items create` records `add`, `items update` `update`,
+`conditions add` `wait` (or `ask`, for a question), `conditions resolve` `met`
+(or `decide`, for an answer), `items complete` `done`, `items reopen` `reopen`,
+`items delete` `remove`, and `conditions remove` `remove-condition`.
+`items update`, `items complete` and `items reopen` record no event when the
+outcome is `unchanged`. Without the variable, a write records no event. The event and its write commit in one transaction.
 
 List the items that a session wrote, in any status:
 
 ```sh
-agent-backlog list --session "$CLAUDE_CODE_SESSION_ID" --all-repos --json
+agent-backlog items list --session "$CLAUDE_CODE_SESSION_ID" --all --json
 ```
 
 Each item of the JSON carries `sessionEvents`, the writes of that session to
 it, oldest first: `[{ "action": "add", "atMs": 1795000000000 }, …]`. Without
-`--all-repos` or `--repo`, the list keeps to the current repository, as `list`
-does. `--session` takes no `--search` or `--similar`. A removed item is not
-listed, but its events stay in `item_events`.
+`--all` or `--repository`, the list keeps to the current repository, as
+`items list` does. `--session` takes no `--query` or `--similar`. A deleted item
+is not listed, but its events stay in `item_events`.
 
 ## The explorer
 

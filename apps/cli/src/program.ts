@@ -1,7 +1,7 @@
 import './startup.ts';
 
 import { runProgram } from './cli/command-layer.ts';
-import { COMMANDS } from './cli/commands.ts';
+import { COMMANDS, RENAMED } from './cli/commands.ts';
 
 const HELP_TEXT = `
 Kinds (what the item is):
@@ -11,13 +11,14 @@ Work types (how the work entered):
   business | internal | change | unplanned
 
 Sessions:
-  Each write (add, update, wait, met, ask, decide, done, reopen, remove) run
-  with CLAUDE_CODE_SESSION_ID set records an event of that session.
+  Each write run with CLAUDE_CODE_SESSION_ID set records an event of that
+  session; items list --session lists them.
 
 Modes:
   --json, --non-interactive, CI, an agent (CLAUDECODE, AI_AGENT) or a stdin
   or stderr that is no terminal: no prompt; a missing input fails with exit 2.
   Exit codes: 0 success, 1 failure, 2 usage or missing input, 130 cancelled.
+  help --json, or <command> --help --json, prints the commands as data.
 
 Storage:
   One global database for all repositories at ~/.agent-backlog/backlog.sqlite
@@ -29,7 +30,7 @@ Server:
   runs on that server, and fails when it does not answer; Git and npm checks
   still run here.
 
-Search by meaning (--similar):
+Search by meaning (items list --similar):
   AGENT_BACKLOG_EMBEDDING_URL is the OpenAI-compatible base URL of a llama.cpp
   server (such as http://127.0.0.1:8080/v1) that serves
   Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 with --embeddings --pooling last.
@@ -42,4 +43,7 @@ process.stdout.on('error', (error: NodeJS.ErrnoException) => {
   throw error;
 });
 
-await runProgram(COMMANDS, process.argv.slice(2), HELP_TEXT);
+await runProgram(
+  { commands: COMMANDS, renamed: RENAMED, helpText: HELP_TEXT },
+  process.argv.slice(2),
+);

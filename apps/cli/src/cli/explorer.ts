@@ -21,7 +21,7 @@ export async function exploreBacklog(
     if (selectedId === null || selectedId === EXIT_ID) return;
 
     const item = await repository.get(selectedId);
-    printItem(item, false);
+    printItem(item);
 
     const action = await selectAction(item);
     if (action === 'exit' || action === null) return;

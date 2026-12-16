@@ -17,7 +17,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 const QUERY_INSTRUCTION =
   'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
 
-// `agent-backlog list --similar`: the items most like the text by meaning and
+// `agent-backlog items list --similar`: the items most like the text by meaning and
 // by words. The CLI asks for its --limit, 10 by default, and the fusion window
 // is that topK, so a deeper run would rank another top 10 than the CLI shows.
 export default async function similar(

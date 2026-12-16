@@ -33,7 +33,7 @@ type NoData = Record<string, never>;
 
 /** The data that an error of each reason carries. */
 interface ReasonData {
-  unknown_command: { segment: string };
+  unknown_command: { segment: string; suggestion?: string };
   unknown_option: { option: string };
   invalid_arguments: { fields: string[] };
   terminal_required: NoData;
@@ -52,9 +52,10 @@ interface ReasonData {
     cleanConditionCount: number;
   };
   blocked_by_cycle: NoData;
-  decision_already_open: NoData;
+  decision_already_open: { condition: number };
   no_open_decision: NoData;
   condition_already_met: NoData;
+  condition_checked_by_tool: { condition: number; kind: string };
   search_index_busy: NoData;
   port_in_use: NoData;
   network_error: NoData;
@@ -84,6 +85,7 @@ const REASONS = {
   decision_already_open: 'conflict',
   no_open_decision: 'conflict',
   condition_already_met: 'conflict',
+  condition_checked_by_tool: 'conflict',
   search_index_busy: 'conflict',
   port_in_use: 'conflict',
   network_error: 'network',
@@ -178,24 +180,28 @@ export function toCliError(error: unknown): CliError {
     return new CliError({
       ...known,
       reason: 'item_not_found',
-      next: [nextCommand(['list'])],
+      next: [nextCommand(['items', 'list'])],
     });
   }
   if (error instanceof ConditionNotFoundError) {
-    return new CliError({ ...known, reason: 'condition_not_found' });
+    return new CliError({
+      ...known,
+      reason: 'condition_not_found',
+      next: [nextCommand(['conditions', 'list'])],
+    });
   }
   if (error instanceof RepositoryNotFoundError) {
     return new CliError({
       ...known,
       reason: 'repository_not_found',
-      next: [nextCommand(['repos'])],
+      next: [nextCommand(['repos', 'list'])],
     });
   }
   if (error instanceof AmbiguousRepositoryError) {
     return new CliError({
       ...known,
       reason: 'ambiguous_repository',
-      next: [nextCommand(['repos'])],
+      next: [nextCommand(['repos', 'list'])],
     });
   }
   if (error instanceof BlockingItemRemovalError) {
@@ -205,8 +211,8 @@ export function toCliError(error: unknown): CliError {
       data: {
         conditions: error.conditions.map(({ id, itemId }) => ({ id, itemId })),
       },
-      next: error.conditions.map(({ itemId }) =>
-        nextCommand(['show', String(itemId)]),
+      next: error.conditions.map(({ id }) =>
+        nextCommand(['conditions', 'remove', String(id)]),
       ),
     });
   }
@@ -218,8 +224,13 @@ export function toCliError(error: unknown): CliError {
       data: { repository: { ...repository }, itemCount, cleanConditionCount },
       next: [
         itemCount > 0
-          ? nextCommand(['list', '--repo', String(repository.id)])
-          : nextCommand(['repos']),
+          ? nextCommand([
+              'items',
+              'list',
+              '--repository',
+              String(repository.id),
+            ])
+          : nextCommand(['repos', 'list']),
       ],
     });
   }
@@ -227,7 +238,20 @@ export function toCliError(error: unknown): CliError {
     return new CliError({ ...known, reason: 'blocked_by_cycle' });
   }
   if (error instanceof OpenDecisionExistsError) {
-    return new CliError({ ...known, reason: 'decision_already_open' });
+    return new CliError({
+      ...known,
+      reason: 'decision_already_open',
+      data: { condition: error.condition },
+      next: [
+        nextCommand([
+          'conditions',
+          'resolve',
+          String(error.condition),
+          '--message',
+          '<TEXT>',
+        ]),
+      ],
+    });
   }
   if (error instanceof NoOpenDecisionError) {
     return new CliError({ ...known, reason: 'no_open_decision' });
@@ -246,7 +270,7 @@ export function toCliError(error: unknown): CliError {
     return new CliError({
       ...known,
       reason: 'missing_repository',
-      next: [nextCommand(['repos'])],
+      next: [nextCommand(['repos', 'list'])],
     });
   }
   if (Error.isError(error) && error.name === 'EmbeddingServerMissingError') {

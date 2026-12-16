@@ -17,7 +17,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 const QUERY_INSTRUCTION =
   'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
 
-// `agent-backlog list --similar` with a fusion window of 100: each retriever
+// `agent-backlog items list --similar` with a fusion window of 100: each retriever
 // gives its top 100 before the fusion, not the CLI's top 10, so an item that
 // one retriever ranks 11th to 100th can still reach the fused top 10.
 export default async function similarWindow100(

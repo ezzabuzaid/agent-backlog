@@ -47,7 +47,12 @@ test('a command with AGENT_BACKLOG_URL where no server answers fails with one ne
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const listed = agentBacklog(home, alpha, ['list', '--json'], SILENT_ORIGIN);
+  const listed = agentBacklog(
+    home,
+    alpha,
+    ['items', 'list', '--json'],
+    SILENT_ORIGIN,
+  );
 
   assert.deepEqual(listed, {
     status: 1,
@@ -65,7 +70,7 @@ test('a command with AGENT_BACKLOG_URL where no server answers fails with one ne
   });
 });
 
-test('serve prints its URL, answers the commands there, and stops on SIGTERM', async () => {
+test('serve prints its URL on stdout and Ready on it on stderr, answers the commands there, and stops on SIGTERM', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-serve-',
   );
@@ -85,14 +90,28 @@ test('serve prints its URL, answers the commands there, and stops on SIGTERM', a
       line = first;
       break;
     }
-    const origin = /^agent-backlog serves (http:\/\/127\.0\.0\.1:\d+)$/.exec(
-      line,
-    )?.[1];
+    let ready = '';
+    for await (const first of createInterface({ input: server.stderr })) {
+      ready = first;
+      break;
+    }
+    const origin = /^http:\/\/127\.0\.0\.1:\d+$/.exec(line)?.[0];
     assert.ok(origin, `serve printed "${line}"`);
+    assert.equal(ready, `Ready on ${origin}`);
     const added = agentBacklog(
       home,
       alpha,
-      ['add', 'served', '--kind', 'feature', '--work-type', 'change', '--json'],
+      [
+        'items',
+        'create',
+        '--title',
+        'served',
+        '--kind',
+        'feature',
+        '--work-type',
+        'change',
+        '--json',
+      ],
       origin,
     );
     assert.equal(added.status, 0, added.stderr);

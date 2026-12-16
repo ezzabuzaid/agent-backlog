@@ -18,7 +18,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 const QUERY_INSTRUCTION =
   'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
 
-// `agent-backlog list --similar` at its topK 10 over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP), on a keyword index tokenized 'porter unicode61'.
+// `agent-backlog items list --similar` at its topK 10 over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP), on a keyword index tokenized 'porter unicode61'.
 export default async function similarWindowsPorter(
   collection: Topics,
   scope: AsyncDisposableStack,

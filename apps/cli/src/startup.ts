@@ -18,6 +18,9 @@ const env = z.object({
   CLAUDECODE: z.string().optional(),
   CLAUDE_CODE_ENTRYPOINT: z.string().optional(),
   AI_AGENT: z.string().optional(),
+  // Set by --no-color, or by the caller: no color in the output
+  // (no-color.org); node:util's styleText, which clack uses, reads it.
+  NO_COLOR: z.string().optional(),
 });
 
 const result = env.safeParse(process.env);

@@ -4,7 +4,7 @@
     "rootDir": ".",
     "outDir": "out-tsc/app",
     "tsBuildInfoFile": "out-tsc/app/tsconfig.app.tsbuildinfo",
-    "lib": ["ESNext", "DOM"],
+    "lib": ["ESNext"],
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "capricious.config.ts"],

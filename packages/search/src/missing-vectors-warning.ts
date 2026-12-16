@@ -1,5 +1,5 @@
 /**
- * `list --similar` searched by meaning, but some items have no vector yet, so
+ * `items list --similar` searched by meaning, but some items have no vector yet, so
  * those were reachable by words only. The shape of a package warning: a name
  * and a code (zukhruf root ADR 0010); no failure causes it.
  */

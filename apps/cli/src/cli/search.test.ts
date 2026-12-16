@@ -37,7 +37,9 @@ async function gitRepository(root: string, name: string) {
 
 function add(home: string, cwd: string, title: string) {
   const added = agentBacklog(home, cwd, [
-    'add',
+    'items',
+    'create',
+    '--title',
     title,
     '--kind',
     'defect',
@@ -46,10 +48,10 @@ function add(home: string, cwd: string, title: string) {
     '--json',
   ]);
   assert.equal(added.status, 0, added.stdout);
-  return JSON.parse(added.stdout).id;
+  return JSON.parse(added.stdout).item.id;
 }
 
-test('list --search lists the items of the search index with their filters', async () => {
+test('items list --query lists the items of the search index with their filters', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -61,17 +63,19 @@ test('list --search lists the items of the search index with their filters', asy
   add(home, alpha, 'flaky reaper on CI');
 
   const everywhere = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--all-repos',
-    '--search',
+    '--all',
+    '--query',
     'dependency-checks',
     '--json',
   ]);
   const inRepository = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--repo',
+    '--repository',
     'beta',
-    '--search',
+    '--query',
     'dependency-checks',
     '--json',
   ]);
@@ -79,17 +83,19 @@ test('list --search lists the items of the search index with their filters', asy
   assert.equal(everywhere.status, 0, everywhere.stdout);
   assert.deepEqual(
     JSON.parse(everywhere.stdout)
-      .map((item: { id: number }) => item.id)
+      .items.map((item: { id: number }) => item.id)
       .sort(),
     [inAlpha, inBeta].sort(),
   );
   assert.deepEqual(
-    JSON.parse(inRepository.stdout).map((item: { id: number }) => item.id),
+    JSON.parse(inRepository.stdout).items.map(
+      (item: { id: number }) => item.id,
+    ),
     [inBeta],
   );
 });
 
-test('list --similar with no embedding server fails and names AGENT_BACKLOG_EMBEDDING_URL', async () => {
+test('items list --similar with no embedding server fails and names AGENT_BACKLOG_EMBEDDING_URL', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -98,8 +104,9 @@ test('list --similar with no embedding server fails and names AGENT_BACKLOG_EMBE
   add(home, alpha, 'session ends after token expiry');
 
   const similar = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--all-repos',
+    '--all',
     '--similar',
     'user is signed out unexpectedly',
     '--json',
@@ -114,7 +121,7 @@ test('list --similar with no embedding server fails and names AGENT_BACKLOG_EMBE
   );
 });
 
-test('list refuses --search with --similar, and --limit without --similar or below 1', async () => {
+test('items list refuses --query with --similar and --limit below 1, and -n alone limits the list', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -122,14 +129,24 @@ test('list refuses --search with --similar, and --limit without --similar or bel
   const alpha = await gitRepository(home, 'alpha');
 
   const both = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--search',
+    '--query',
     'docker',
     '--similar',
     'docker',
   ]);
-  const limitAlone = agentBacklog(home, alpha, ['list', '--limit', '3']);
+  add(home, alpha, 'first of two');
+  add(home, alpha, 'second of two');
+  const limitAlone = agentBacklog(home, alpha, [
+    'items',
+    'list',
+    '-n',
+    '1',
+    '--json',
+  ]);
   const zero = agentBacklog(home, alpha, [
+    'items',
     'list',
     '--similar',
     'docker',
@@ -138,14 +155,14 @@ test('list refuses --search with --similar, and --limit without --similar or bel
   ]);
 
   assert.equal(both.status, 2);
-  assert.match(both.stderr, /Use either --search or --similar, not both\./);
-  assert.equal(limitAlone.status, 2);
-  assert.match(limitAlone.stderr, /--limit counts the items of --similar/);
+  assert.match(both.stderr, /Use either --query or --similar, not both\./);
+  assert.equal(limitAlone.status, 0, limitAlone.stderr);
+  assert.equal(JSON.parse(limitAlone.stdout).items.length, 1);
   assert.equal(zero.status, 2);
   assert.match(zero.stderr, /--limit takes a positive whole number; got "0"\./);
 });
 
-test('list --search lists the best match first', async () => {
+test('items list --query lists the best match first', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -160,19 +177,20 @@ test('list --search lists the best match first', async () => {
   );
 
   const found = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--search',
+    '--query',
     'docker',
     '--json',
   ]);
 
   assert.deepEqual(
-    JSON.parse(found.stdout).map((item: { id: number }) => item.id),
+    JSON.parse(found.stdout).items.map((item: { id: number }) => item.id),
     [best, medium, worst],
   );
 });
 
-test('list --ids lists the items of the ids in any repository and status, as list --json prints them, and leaves out ids that do not exist', async () => {
+test('items list --item lists the items of the ids in any repository and status, as items list --json prints them, and leaves out ids that do not exist', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -182,23 +200,30 @@ test('list --ids lists the items of the ids in any repository and status, as lis
   const inAlpha = add(home, alpha, 'flaky reaper on CI');
   const inBeta = add(home, beta, 'docker build fails on arm64');
   const unasked = add(home, alpha, 'slow typecheck');
-  const done = agentBacklog(home, beta, ['done', String(inBeta), '--json']);
+  const done = agentBacklog(home, beta, [
+    'items',
+    'complete',
+    String(inBeta),
+    '--json',
+  ]);
   assert.equal(done.status, 0, done.stderr);
 
   const listed = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--ids',
+    '--item',
     `${inAlpha},${inBeta},99999`,
     '--json',
   ]);
   const everything = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--all-repos',
+    '--all',
     '--json',
   ]);
 
   assert.equal(listed.status, 0, listed.stderr);
-  const items: { id: number }[] = JSON.parse(listed.stdout);
+  const items: { id: number }[] = JSON.parse(listed.stdout).items;
   assert.deepEqual(
     items.map((item) => item.id).sort(),
     [inAlpha, inBeta].sort(),
@@ -206,14 +231,49 @@ test('list --ids lists the items of the ids in any repository and status, as lis
   assert.deepEqual(
     items.toSorted((left, right) => left.id - right.id),
     JSON.parse(everything.stdout)
-      .filter((item: { id: number }) => item.id !== unasked)
+      .items.filter((item: { id: number }) => item.id !== unasked)
       .toSorted(
         (left: { id: number }, right: { id: number }) => left.id - right.id,
       ),
   );
 });
 
-test('list --ids keeps only the ids within --repo and --status', async () => {
+test('items list --item with an existing and a missing ID exits 0 and lists only the existing item, as a consumer that reads a missing ID as not found expects', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-search-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const existing = add(home, alpha, 'an item that exists');
+
+  const listed = agentBacklog(home, alpha, [
+    'items',
+    'list',
+    '--item',
+    `${existing},99999`,
+    '--json',
+  ]);
+
+  const result = JSON.parse(listed.stdout);
+  assert.deepEqual(
+    {
+      status: listed.status,
+      stderr: listed.stderr,
+      keys: Object.keys(result),
+      ids: result.items.map((item: { id: number }) => item.id),
+      pagination: result.pagination,
+    },
+    {
+      status: 0,
+      stderr: '',
+      keys: ['items', 'pagination'],
+      ids: [existing],
+      pagination: { next: null },
+    },
+  );
+});
+
+test('items list --item keeps only the ids within --repository and --status', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -224,7 +284,8 @@ test('list --ids keeps only the ids within --repo and --status', async () => {
   const doneInAlpha = add(home, alpha, 'slow typecheck');
   const openInBeta = add(home, beta, 'docker build fails on arm64');
   const done = agentBacklog(home, alpha, [
-    'done',
+    'items',
+    'complete',
     String(doneInAlpha),
     '--json',
   ]);
@@ -232,16 +293,18 @@ test('list --ids keeps only the ids within --repo and --status', async () => {
   const ids = `${openInAlpha},${doneInAlpha},${openInBeta}`;
 
   const inBeta = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--ids',
+    '--item',
     ids,
-    '--repo',
+    '--repository',
     'beta',
     '--json',
   ]);
   const open = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--ids',
+    '--item',
     ids,
     '--status',
     'open',
@@ -249,18 +312,18 @@ test('list --ids keeps only the ids within --repo and --status', async () => {
   ]);
 
   assert.deepEqual(
-    JSON.parse(inBeta.stdout).map((item: { id: number }) => item.id),
+    JSON.parse(inBeta.stdout).items.map((item: { id: number }) => item.id),
     [openInBeta],
   );
   assert.deepEqual(
     JSON.parse(open.stdout)
-      .map((item: { id: number }) => item.id)
+      .items.map((item: { id: number }) => item.id)
       .sort(),
     [openInAlpha, openInBeta].sort(),
   );
 });
 
-test('list --ids with an id that is no positive whole number, a search or --session fails with one invalid_arguments line on stderr', async () => {
+test('items list --item with an id that is no positive whole number, a search or --session fails with one invalid_arguments line on stderr', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -268,23 +331,32 @@ test('list --ids with an id that is no positive whole number, a search or --sess
   const alpha = await gitRepository(home, 'alpha');
 
   const notAnId = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--ids',
+    '--item',
     '12,#13',
     '--json',
   ]);
-  const zero = agentBacklog(home, alpha, ['list', '--ids', '0', '--json']);
-  const withSearch = agentBacklog(home, alpha, [
+  const zero = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--ids',
+    '--item',
+    '0',
+    '--json',
+  ]);
+  const withSearch = agentBacklog(home, alpha, [
+    'items',
+    'list',
+    '--item',
     '12',
-    '--search',
+    '--query',
     'docker',
     '--json',
   ]);
   const withSession = agentBacklog(home, alpha, [
+    'items',
     'list',
-    '--ids',
+    '--item',
     '12',
     '--session',
     'a-session',
@@ -294,23 +366,23 @@ test('list --ids with an id that is no positive whole number, a search or --sess
   for (const [run, message, fields] of [
     [
       notAnId,
-      '--ids takes positive item ids separated by commas; got "12,#13".',
-      ['--ids'],
+      '--item takes positive item IDs separated by commas; got "12,#13".',
+      ['--item'],
     ],
     [
       zero,
-      '--ids takes positive item ids separated by commas; got "0".',
-      ['--ids'],
+      '--item takes positive item IDs separated by commas; got "0".',
+      ['--item'],
     ],
     [
       withSearch,
-      'Use either --ids or a search, not both.',
-      ['--ids', '--search'],
+      'Use either --item or a search, not both.',
+      ['--item', '--query'],
     ],
     [
       withSession,
-      'Use either --session or --ids, not both.',
-      ['--session', '--ids'],
+      'Use either --session or --item, not both.',
+      ['--session', '--item'],
     ],
   ] as const) {
     assert.deepEqual(
@@ -330,7 +402,7 @@ test('list --ids with an id that is no positive whole number, a search or --sess
   }
 });
 
-test('list --json exits quietly with 141 when its reader closes the pipe early', async () => {
+test('items list --json exits quietly with 141 when its reader closes the pipe early', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-epipe-',
   );
@@ -340,7 +412,7 @@ test('list --json exits quietly with 141 when its reader closes the pipe early',
 
   const child = spawn(
     process.execPath,
-    ['--no-warnings', CLI, 'list', '--all-repos', '--json'],
+    ['--no-warnings', CLI, 'items', 'list', '--all', '--json'],
     {
       cwd: alpha,
       env: { ...process.env, HOME: home, AGENT_BACKLOG_URL: undefined },

@@ -68,17 +68,27 @@ const typed = {
 
 /** agent-backlog as the engine's process answers it: ticket 7194 alone exists. */
 const backlog = (argv: readonly string[]) => {
-  const [, command, ...rest] = argv;
+  const [, noun, verb, ...rest] = argv;
   const ran = { isStdoutTruncated: false, isStderrTruncated: false };
-  if (command === 'list' && rest[0] === '--ids') {
-    const found = rest[1]
+  if (noun === 'items' && verb === 'list' && rest[0] === '--item') {
+    const items = rest[1]
       ?.split(',')
       .filter((id) => id === '7194')
       .map(() => TICKET);
-    return { ...ran, exitCode: 0, stdout: JSON.stringify(found), stderr: '' };
+    return {
+      ...ran,
+      exitCode: 0,
+      stdout: JSON.stringify({ items, pagination: { next: null } }),
+      stderr: '',
+    };
   }
-  if (command === 'show' && rest[0] === '7194')
-    return { ...ran, exitCode: 0, stdout: JSON.stringify(TICKET), stderr: '' };
+  if (noun === 'items' && verb === 'inspect' && rest[0] === '7194')
+    return {
+      ...ran,
+      exitCode: 0,
+      stdout: JSON.stringify({ item: TICKET }),
+      stderr: '',
+    };
   return {
     ...ran,
     exitCode: 1,
@@ -170,7 +180,9 @@ test('a ticket id inside code is not linked', async ($, on) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true });
 
   const ui = await $.ui.mount(
-    reply('Run `agent-backlog show #7194`:\n```\n#7194\n```'),
+    reply(
+      'Run `agent-backlog items inspect 7194` for `#7194`:\n```\n#7194\n```',
+    ),
   );
   expect(await ui.find({ type: 'Markdown' })).toBeUndefined();
   expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe(
@@ -182,7 +194,7 @@ test('a ticket id inside code is not linked', async ($, on) => {
 test("a ticket gone by the click opens the view with agent-backlog's answer", async ($, on) => {
   on('process.run', (_, e) => ({
     value:
-      e.argv[1] === 'show'
+      e.argv[2] === 'inspect'
         ? {
             isStdoutTruncated: false,
             isStderrTruncated: false,
@@ -224,7 +236,7 @@ test("a reply's ids are asked of agent-backlog once, however often it is drawn",
   );
 
   expect(asked).toEqual([
-    ['agent-backlog', 'list', '--ids', '7194,123', '--json'],
+    ['agent-backlog', 'items', 'list', '--item', '7194,123', '--json'],
   ]);
   expect((await again.find({ type: 'Markdown' }))?.props.text).toBe(
     `See [#7194](${HREF}), not #123; [#7194](${HREF}) again.`,
@@ -414,13 +426,13 @@ test('each kind of condition shows its own line', async ($, on) => {
   ];
   on('process.run', (_, e) => ({
     value:
-      e.argv[1] === 'list'
+      e.argv[2] === 'list'
         ? backlog(e.argv)
         : {
             isStdoutTruncated: false,
             isStderrTruncated: false,
             exitCode: 0,
-            stdout: JSON.stringify({ ...TICKET, conditions }),
+            stdout: JSON.stringify({ item: { ...TICKET, conditions } }),
             stderr: '',
           },
   }));
@@ -452,13 +464,13 @@ test('the band keeps a long title whole and its status before it, for the termin
   const title = `${'claude-pool: #forward and #askProfile repeat the upstream send '.repeat(3)}end`;
   on('process.run', (_, e) => ({
     value:
-      e.argv[1] === 'list'
+      e.argv[2] === 'list'
         ? backlog(e.argv)
         : {
             isStdoutTruncated: false,
             isStderrTruncated: false,
             exitCode: 0,
-            stdout: JSON.stringify({ ...TICKET, title }),
+            stdout: JSON.stringify({ item: { ...TICKET, title } }),
             stderr: '',
           },
   }));

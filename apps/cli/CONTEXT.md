@@ -7,12 +7,12 @@ these words with these meanings. Use no other word for the same thing.
 
 **Item**: one unit of work in the backlog. An item belongs to one repository.
 
-**Item ID**: the number of an item. The tool never gives the ID of a removed
+**Item ID**: the number of an item. The tool never gives the ID of a deleted
 item to a new item.
 
 **Repository**: a Git repository that the tool knows. The tool identifies it by
 its Git common directory. A checkout that moves or is cloned again has a new
-one; `repos move` points the repository at it and keeps its id and items.
+one; `repos relink` points the repository at it and keeps its ID and items.
 
 **Kind**: what an item is: `feature`, `defect`, `risk` or `debt`.
 
@@ -21,6 +21,12 @@ one; `repos move` points the repository at it and keeps its id and items.
 
 **Open** and **done**: the two statuses of an item. An item is done when it has
 a completion time.
+
+**Complete**: to mark an item done (`items complete`). **Reopen**: to mark a
+done item open again (`items reopen`).
+
+**Delete**: to destroy an item with its conditions (`items delete`). Its session
+events stay. No later item gets its ID.
 
 ## Readiness
 
@@ -32,9 +38,17 @@ item has zero or more conditions.
 **Condition ID**: the number of a condition. Two conditions never have the same
 ID, also when they are of different kinds.
 
+**Remove**: to take a condition out of its item by its ID
+(`conditions remove`). The item stays. Remove is not delete: delete destroys an
+item, remove takes out a condition.
+
 **Removed condition**: a condition that was removed by its ID. It no longer
 holds its item back. The tool keeps it as it was, with its check, note or
 answer, in a tombstone (ADR 0003). No later condition gets its ID.
+
+**Resolve**: to mark an until condition met with a note, or to answer a
+decision (`conditions resolve <condition> --message`). A resolved condition is
+met. The tool resolves the other kinds by its own checks.
 
 **Met**: a condition is met when its fact is true.
 
@@ -63,7 +77,7 @@ holds those files.
 
 **Until**: an event or a judgement that the tool cannot check, for example "a
 third copy appears" or "the test fails on CI". A person or an agent marks it
-met, with a note.
+met, with a note. The option that adds it is `--event`.
 
 **Decision**: a question for the user. It is met when the user answers. The
 tool keeps the answer in the user's own words. An item waits on one decision at
@@ -71,11 +85,15 @@ a time: the tool refuses a second question while the first has no answer.
 
 ## Words to avoid
 
-| Avoid      | Use                                              |
-| ---------- | ------------------------------------------------ |
-| trigger    | condition (or until, for an event)               |
-| dependency | blocked by                                       |
-| blocker    | condition that is not met                        |
-| gate       | condition                                        |
-| unblocked  | ready                                            |
-| pending    | waiting (for an item), not met (for a condition) |
+| Avoid                    | Use                                              |
+| ------------------------ | ------------------------------------------------ |
+| trigger                  | condition (or until, for an event)               |
+| dependency               | blocked by                                       |
+| blocker                  | condition that is not met                        |
+| gate                     | condition                                        |
+| unblocked                | ready                                            |
+| pending                  | waiting (for an item), not met (for a condition) |
+| remove (an item)         | delete                                           |
+| delete (a condition)     | remove                                           |
+| close, done (as a verb)  | complete                                         |
+| decide, meet (as a verb) | resolve                                          |

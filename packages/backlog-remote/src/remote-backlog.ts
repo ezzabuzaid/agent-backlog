@@ -306,6 +306,12 @@ class RemoteConditions implements BacklogConditions {
     ]);
   }
 
+  get(conditionId: number): Promise<StoredCondition> {
+    return this.#call('conditions/get', OPERATIONS['conditions/get'].answer, [
+      conditionId,
+    ]);
+  }
+
   remove(conditionId: number, by?: SessionWrite): Promise<RemovedCondition> {
     return this.#call(
       'conditions/remove',

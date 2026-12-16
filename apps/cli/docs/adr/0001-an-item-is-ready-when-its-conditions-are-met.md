@@ -1,5 +1,12 @@
 # 1. An item is ready when its conditions are met
 
+Superseded in part on 2026-12-17 (#8815) for the command names. The decision
+stays; the commands are now `conditions list --kind decision --state not-met`
+(was `decisions`), `conditions add` (was `wait` and `ask`, with `--event` for an
+until condition), `conditions resolve --message` (was `met` and `decide`),
+`items create` (was `add`) and `items list` (was `list`); `ready` and `doctor`
+keep their names ([ADR 0004](./0004-the-cli-follows-the-vercel-cli-grammar.md)).
+
 Status: accepted, 2026-11-10. Tracked in #4203.
 
 ## Context

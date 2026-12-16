@@ -1,7 +1,14 @@
 import { atom, read, update } from 'claude-code';
 import type { EngineInterface, Register } from 'claude-code';
 
-import type { Condition, Shown, Ticket, View } from '../types';
+import type {
+  Condition,
+  Inspected,
+  Listed,
+  Shown,
+  Ticket,
+  View,
+} from '../types';
 
 const PANE = 'backlog-ticket';
 // A reserved TLD (RFC 2606): a ctrl or cmd click, which bypasses the mod, opens nothing real.
@@ -59,12 +66,12 @@ const known = new Map<string, readonly string[] | 'asking'>();
 async function ask($: EngineInterface, key: string): Promise<void> {
   known.set(key, 'asking');
   const tickets = await $.process
-    .run(['agent-backlog', 'list', '--ids', key, '--json'], {
+    .run(['agent-backlog', 'items', 'list', '--item', key, '--json'], {
       timeoutMs: 15_000,
     })
     .then((run) =>
       run.exitCode === 0
-        ? (JSON.parse(run.stdout) as Pick<Ticket, 'id'>[]).map((ticket) =>
+        ? (JSON.parse(run.stdout) as Listed).items.map((ticket) =>
             String(ticket.id),
           )
         : [],
@@ -98,9 +105,10 @@ async function load(
       placement: 'full',
       closeOnEscape: true,
     });
-  const run = await $.process.run(['agent-backlog', 'show', id, '--json'], {
-    timeoutMs: 15_000,
-  });
+  const run = await $.process.run(
+    ['agent-backlog', 'items', 'inspect', id, '--json'],
+    { timeoutMs: 15_000 },
+  );
   const next: Shown =
     run.exitCode === 0
       ? {
@@ -108,7 +116,7 @@ async function load(
           view,
           reply,
           state: 'loaded',
-          ticket: JSON.parse(run.stdout) as Ticket,
+          ticket: (JSON.parse(run.stdout) as Inspected).item,
         }
       : {
           id,

@@ -1,6 +1,6 @@
 /**
- * One condition of a ticket, as `agent-backlog show <id> --json` prints it: the fields the views
- * read of `Condition` in agent-backlog's `src/domain/condition.ts`.
+ * One condition of a ticket, as `agent-backlog items inspect <id> --json` prints it: the fields
+ * the views read of `Condition` in agent-backlog's `packages/backlog/src/domain/condition.ts`.
  */
 export type Condition = { state: 'met' | 'not-met' | 'unknown' } & (
   | { kind: 'blocked-by'; blockingItemId: number }
@@ -22,6 +22,12 @@ export type Ticket = {
   repositoryName: string;
   conditions: Condition[];
 };
+
+/** What `agent-backlog items list --item <ids> --json` prints: the tickets of the ids that exist. */
+export type Listed = { items: Pick<Ticket, 'id'>[] };
+
+/** What `agent-backlog items inspect <id> --json` prints. */
+export type Inspected = { item: Ticket };
 
 /** Where a clicked ticket opens, chosen with /ticket-view. */
 export type View = 'pane' | 'full' | 'inline' | 'band';

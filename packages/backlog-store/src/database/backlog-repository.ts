@@ -2,7 +2,11 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
-import { open, sqliteResultCode } from '@zukhruf/sqlite-open';
+import {
+  SQLITE_CONSTRAINT_TRIGGER,
+  open,
+  sqliteResultCode,
+} from '@zukhruf/sqlite-open';
 import { transaction } from '@zukhruf/sqlite-transaction';
 
 import {
@@ -43,10 +47,6 @@ import { SCHEMA_SQL, SCHEMA_UPGRADES, SCHEMA_VERSION } from './schema.ts';
 import { recordSessionWrite } from './session-writes.ts';
 
 const DATABASE_FILENAME = 'backlog.sqlite';
-// The extended code of a RESTRICT foreign key that refuses a delete;
-// @zukhruf/sqlite-open names 787, the code of a deferred or plain check, but
-// not this one.
-const SQLITE_CONSTRAINT_TRIGGER = 1811;
 
 /** An item as the search index reads it, with the version of its last write. */
 export interface BacklogIndexRow {

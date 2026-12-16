@@ -1,7 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import {
@@ -13,6 +12,7 @@ import {
   type ProgramCommand,
   ShellParser,
   ShellSyntaxError,
+  type Word,
 } from '@zukhruf/shell';
 import { formatISO, subDays } from 'date-fns';
 
@@ -20,12 +20,8 @@ import { COMMANDS, type Command } from './commands.ts';
 
 const DAYS = 14;
 
-// Once per process: the bench compiles sh-syntax's main.wasm and keeps one parser.
-const shell = new ShellParser(
-  await WebAssembly.compile(
-    await readFile(fileURLToPath(import.meta.resolve('sh-syntax/main.wasm'))),
-  ),
-);
+// Once per process: the bench compiles the installed sh-syntax main.wasm and keeps one parser.
+const shell = await ShellParser.load();
 
 /** A list call the capture leaves out: --similar asks the embedding model. */
 type Uncaptured = 'list --similar';
@@ -43,7 +39,7 @@ function backlogCommands(line: string): ProgramCommand[] {
     for (const item of shell.parse(line, 'bash').walk({
       cwd: null,
       home: null,
-      environment: new Map(),
+      environment: { variables: new Map(), rest: 'unknown' },
     })) {
       if (item.kind === 'program' && item.name === 'agent-backlog')
         commands.push(item);
@@ -54,23 +50,91 @@ function backlogCommands(line: string): ProgramCommand[] {
   return commands;
 }
 
+/**
+ * The bench's command for each command of the noun-verb grammar (#8815) that
+ * runs one; the commands before it keep their names.
+ */
+const RENAMED = new Map<string, Command>([
+  ['items inspect', 'show'],
+  ['items create', 'add'],
+  ['items update', 'update'],
+  ['items complete', 'done'],
+]);
+
 /** The subcommand of one agent-backlog command, if the bench counts it. */
 function subcommandOf({
   args,
 }: ProgramCommand): Command | Uncaptured | undefined {
-  const [command, ...rest] = args;
-  if (command?.kind !== 'known') return undefined;
-  if (command.value === 'list') {
-    const has = (flag: string) =>
-      rest.some((word) => {
-        const written = word.kind === 'known' ? word.value : word.text;
-        return written === flag || written.startsWith(`${flag}=`);
-      });
-    if (has('--search')) return 'list --search';
-    if (has('--similar')) return 'list --similar';
-    return 'list';
+  const called = commandOf(args);
+  if (!called) return undefined;
+  const { name, rest } = called;
+  const has = (flag: string) =>
+    rest.some((word) => {
+      const written = word.kind === 'known' ? word.value : word.text;
+      return written === flag || written.startsWith(`${flag}=`);
+    });
+  switch (name) {
+    case 'list':
+      if (has('--search')) return 'list --search';
+      if (has('--similar')) return 'list --similar';
+      return 'list';
+    case 'items list':
+      if (has('--query') || has('-q')) return 'list --search';
+      if (has('--similar')) return 'list --similar';
+      return 'list';
+    case 'conditions list':
+      return flagValue(rest, '--kind') === 'decision' ? 'decisions' : undefined;
   }
-  return COMMANDS.find((known) => known === command.value);
+  return RENAMED.get(name) ?? COMMANDS.find((known) => known === name);
+}
+
+/** The nouns of the noun-verb grammar; each runs its list verb when no verb follows. */
+const NOUNS = new Set(['items', 'conditions', 'repos']);
+
+/**
+ * The command an agent-backlog call ran and the words after it: the verb of
+ * the grammar before #8815 (`list`, `show`), or the noun and verb of its
+ * noun-verb grammar (`items list`), where a noun with no verb, or with an
+ * option next, runs `<noun> list`. None when the command is not known.
+ * Copied from apps/eval/dataset/src/agent-searches.ts (docs/copied-code.md
+ * C12); mirror a fix of either copy in the other.
+ */
+function commandOf(
+  args: readonly Word[],
+): { readonly name: string; readonly rest: readonly Word[] } | undefined {
+  const [first, second] = args;
+  if (first?.kind !== 'known') return undefined;
+  if (!NOUNS.has(first.value))
+    return { name: first.value, rest: args.slice(1) };
+  if (
+    second === undefined ||
+    (second.kind === 'known' && second.value.startsWith('-'))
+  )
+    return { name: `${first.value} list`, rest: args.slice(1) };
+  if (second.kind !== 'known') return undefined;
+  return { name: `${first.value} ${second.value}`, rest: args.slice(2) };
+}
+
+/**
+ * The value of `--flag <value>` or `--flag=<value>` among the words; none when
+ * the flag is missing or its value holds an expansion the transcript does not
+ * know. Copied from apps/eval/dataset/src/agent-searches.ts (docs/copied-code.md
+ * C12); mirror a fix of either copy in the other.
+ */
+function flagValue(words: readonly Word[], flag: string): string | undefined {
+  for (const [index, word] of words.entries()) {
+    if (word.kind === 'unknown') {
+      if (word.text.startsWith(`${flag}=`)) return undefined;
+      continue;
+    }
+    if (word.value === flag) {
+      const value = words[index + 1];
+      return value?.kind === 'known' ? value.value : undefined;
+    }
+    if (word.value.startsWith(`${flag}=`))
+      return word.value.slice(flag.length + 1);
+  }
+  return undefined;
 }
 
 /** The Bash command lines of an agent's steps since the day. */

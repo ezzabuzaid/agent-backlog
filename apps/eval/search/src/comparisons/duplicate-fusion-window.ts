@@ -2,7 +2,7 @@ import type { Comparison } from '@capricious/cli';
 
 import evaluation from '../evaluations/duplicate.ts';
 
-// Does a fusion window of 100 rank the duplicate higher than list --similar's
+// Does a fusion window of 100 rank the duplicate higher than items list --similar's
 // window of 10?
 export default {
   evaluation,

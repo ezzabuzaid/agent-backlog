@@ -97,6 +97,8 @@ export interface BacklogConditions {
     by?: SessionWrite,
   ): MaybePromise<void>;
   list(itemIds?: readonly number[]): MaybePromise<StoredCondition[]>;
+  /** The condition of any kind with the id, of an open or a done item. */
+  get(conditionId: number): MaybePromise<StoredCondition>;
   /** Removes a condition of any kind by its id and answers it as it was. */
   remove(
     conditionId: number,

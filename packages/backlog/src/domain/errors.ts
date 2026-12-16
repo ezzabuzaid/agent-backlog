@@ -47,7 +47,7 @@ export class RepositoryNotEmptyError extends Error {
     const where = `repository "${repository.name}" (#${repository.id}) at ${repository.gitCommonDirectory}`;
     super(
       itemCount > 0
-        ? `The folder is already ${where}, which holds ${itemCount} item${itemCount === 1 ? '' : 's'}; move or remove them first.`
+        ? `The folder is already ${where}, which holds ${itemCount} item${itemCount === 1 ? '' : 's'}; move or delete them first.`
         : `The folder is already ${where}, which ${cleanConditionCount} clean condition${cleanConditionCount === 1 ? '' : 's'} name${cleanConditionCount === 1 ? 's' : ''}; remove them first.`,
     );
     this.name = 'RepositoryNotEmptyError';
@@ -75,7 +75,7 @@ export class BlockingItemRemovalError extends Error {
       .map((condition) => `#${condition.itemId} (condition ${condition.id})`)
       .join(', ');
     super(
-      `#${id} is a blocked-by condition of ${waiting}; mark it done instead of removing it.`,
+      `#${id} is a blocked-by condition of ${waiting}; complete it with agent-backlog items complete ${id} instead of deleting it.`,
     );
     this.name = 'BlockingItemRemovalError';
     this.conditions = conditions;
@@ -109,11 +109,14 @@ export class ConditionAlreadyMetError extends Error {
 }
 
 export class OpenDecisionExistsError extends Error {
-  constructor(itemId: number, question: string) {
+  readonly condition: number;
+
+  constructor(itemId: number, question: string, condition: number) {
     super(
-      `#${itemId} already waits on the question "${question}". Record its answer with decide first.`,
+      `#${itemId} already waits on the question "${question}" (condition ${condition}). Answer it first with agent-backlog conditions resolve ${condition} --message <TEXT>.`,
     );
     this.name = 'OpenDecisionExistsError';
+    this.condition = condition;
   }
 }
 

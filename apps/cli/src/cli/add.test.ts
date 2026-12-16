@@ -42,6 +42,31 @@ function agentBacklog(
   return { status, stdout, stderr };
 }
 
+// A read registers no repository, so an item filed and deleted there leaves
+// the repository registered with no item.
+function register(root: string, cwd: string) {
+  const created = agentBacklog(root, cwd, [
+    'items',
+    'create',
+    '--title',
+    'registers the repository',
+    '--kind',
+    'debt',
+    '--work-type',
+    'internal',
+    '--json',
+  ]);
+  assert.equal(created.status, 0, created.stderr);
+  const deleted = agentBacklog(root, cwd, [
+    'items',
+    'delete',
+    String(JSON.parse(created.stdout).item.id),
+    '--yes',
+    '--json',
+  ]);
+  assert.equal(deleted.status, 0, deleted.stderr);
+}
+
 async function gitRepository(root: string, name: string) {
   const directory = join(root, name);
   await mkdir(directory);
@@ -49,7 +74,7 @@ async function gitRepository(root: string, name: string) {
   return directory;
 }
 
-test('add --repo with an unknown repository fails and files nothing', async () => {
+test('items create --repository with an unknown repository fails and files nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -57,9 +82,11 @@ test('add --repo with an unknown repository fails and files nothing', async () =
   const beta = await gitRepository(root, 'beta');
 
   const added = agentBacklog(root, beta, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'meant for alpha',
-    '--repo',
+    '--repository',
     'alpha',
     '--kind',
     'defect',
@@ -78,27 +105,31 @@ test('add --repo with an unknown repository fails and files nothing', async () =
         reason: 'repository_not_found',
         message: 'Repository "alpha" was not found.',
         data: {},
-        next: [{ command: 'agent-backlog repos', argv: ['repos'] }],
+        next: [
+          { command: 'agent-backlog repos list', argv: ['repos', 'list'] },
+        ],
       },
     },
   );
-  const items = agentBacklog(root, beta, ['list', '--all-repos', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout), []);
+  const items = agentBacklog(root, beta, ['items', 'list', '--all', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout).items, []);
 });
 
-test('add --repo files the item under the named repository, not the working directory', async () => {
+test('items create --repository files the item under the named repository, not the working directory', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
   const root = folder.path;
   const alpha = await gitRepository(root, 'alpha');
   const beta = await gitRepository(root, 'beta');
-  agentBacklog(root, alpha, ['list', '--json']);
+  register(root, alpha);
 
   const added = agentBacklog(root, beta, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'meant for alpha',
-    '--repo',
+    '--repository',
     'alpha',
     '--kind',
     'defect',
@@ -108,10 +139,10 @@ test('add --repo files the item under the named repository, not the working dire
   ]);
 
   assert.equal(added.status, 0);
-  assert.equal(JSON.parse(added.stdout).repositoryName, 'alpha');
-  const items = agentBacklog(root, beta, ['list', '--all-repos', '--json']);
+  assert.equal(JSON.parse(added.stdout).item.repositoryName, 'alpha');
+  const items = agentBacklog(root, beta, ['items', 'list', '--all', '--json']);
   assert.deepEqual(
-    JSON.parse(items.stdout).map(
+    JSON.parse(items.stdout).items.map(
       (item: { repositoryName: string; title: string }) => [
         item.repositoryName,
         item.title,
@@ -121,65 +152,71 @@ test('add --repo files the item under the named repository, not the working dire
   );
 });
 
-test('update --repo moves the item to the named repository', async () => {
+test('items update --repository moves the item to the named repository', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
   const root = folder.path;
   const alpha = await gitRepository(root, 'alpha');
   const beta = await gitRepository(root, 'beta');
-  agentBacklog(root, alpha, ['list', '--json']);
+  register(root, alpha);
   const added = agentBacklog(root, beta, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'belongs in alpha',
-    '-k',
+    '--kind',
     'debt',
-    '-w',
+    '--work-type',
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout);
+  const { id } = JSON.parse(added.stdout).item;
 
   const moved = agentBacklog(root, beta, [
+    'items',
     'update',
     String(id),
-    '--repo',
+    '--repository',
     'alpha',
     '--json',
   ]);
 
   assert.equal(moved.status, 0);
-  assert.equal(JSON.parse(moved.stdout).repositoryName, 'alpha');
-  const inBeta = agentBacklog(root, beta, ['list', '--json']);
-  assert.deepEqual(JSON.parse(inBeta.stdout), []);
-  const inAlpha = agentBacklog(root, alpha, ['list', '--json']);
+  assert.equal(JSON.parse(moved.stdout).item.repositoryName, 'alpha');
+  const inBeta = agentBacklog(root, beta, ['items', 'list', '--json']);
+  assert.deepEqual(JSON.parse(inBeta.stdout).items, []);
+  const inAlpha = agentBacklog(root, alpha, ['items', 'list', '--json']);
   assert.deepEqual(
-    JSON.parse(inAlpha.stdout).map((item: { id: number }) => item.id),
+    JSON.parse(inAlpha.stdout).items.map((item: { id: number }) => item.id),
     [id],
   );
 });
 
-test('update --repo with an unknown repository fails and leaves the item where it was', async () => {
+test('items update --repository with an unknown repository fails and leaves the item where it was', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
   const root = folder.path;
   const beta = await gitRepository(root, 'beta');
   const added = agentBacklog(root, beta, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'stays in beta',
-    '-k',
+    '--kind',
     'debt',
-    '-w',
+    '--work-type',
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout);
+  const { id } = JSON.parse(added.stdout).item;
 
   const moved = agentBacklog(root, beta, [
+    'items',
     'update',
     String(id),
-    '--repo',
+    '--repository',
     'gamma',
     '--json',
   ]);
@@ -194,95 +231,130 @@ test('update --repo with an unknown repository fails and leaves the item where i
         reason: 'repository_not_found',
         message: 'Repository "gamma" was not found.',
         data: {},
-        next: [{ command: 'agent-backlog repos', argv: ['repos'] }],
+        next: [
+          { command: 'agent-backlog repos list', argv: ['repos', 'list'] },
+        ],
       },
     },
   );
-  const shown = agentBacklog(root, beta, ['show', String(id), '--json']);
-  assert.equal(JSON.parse(shown.stdout).repositoryName, 'beta');
+  const shown = agentBacklog(root, beta, [
+    'items',
+    'inspect',
+    String(id),
+    '--json',
+  ]);
+  assert.equal(JSON.parse(shown.stdout).item.repositoryName, 'beta');
 });
 
-test('repos move points a repository at its moved folder, keeping its id and items', async () => {
+test('repos relink points a repository at its moved folder, keeping its id and items', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
   const root = folder.path;
   const alpha = await gitRepository(root, 'alpha');
   const added = agentBacklog(root, alpha, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'survives the move',
-    '-k',
+    '--kind',
     'debt',
-    '-w',
+    '--work-type',
     'internal',
     '--json',
   ]);
-  const { id, repositoryId } = JSON.parse(added.stdout);
+  const { id, repositoryId } = JSON.parse(added.stdout).item;
   const moved = join(root, 'alpha-moved');
   await rename(alpha, moved);
-  agentBacklog(root, moved, ['list', '--json']);
+  register(root, moved);
 
-  const result = agentBacklog(root, moved, [
+  const unconfirmed = agentBacklog(root, moved, [
     'repos',
-    'move',
+    'relink',
     'alpha',
+    '--path',
     moved,
     '--json',
   ]);
+  const result = agentBacklog(root, moved, [
+    'repos',
+    'relink',
+    'alpha',
+    '--path',
+    moved,
+    '--yes',
+    '--json',
+  ]);
 
+  // The relink deletes the empty repository registered at the moved folder,
+  // so it needs --yes.
+  assert.equal(JSON.parse(unconfirmed.stderr).reason, 'confirmation_required');
   assert.equal(result.status, 0, result.stderr);
-  const summary = JSON.parse(result.stdout);
+  const {
+    repository: summary,
+    deletedRepository,
+    outcome,
+  } = JSON.parse(result.stdout);
   assert.deepEqual(
     [summary.id, summary.name, summary.gitCommonDirectory, summary.totalCount],
     [repositoryId, 'alpha-moved', await realpath(join(moved, '.git')), 1],
   );
-  const listed = agentBacklog(root, moved, ['list', '--json']);
   assert.deepEqual(
-    JSON.parse(listed.stdout).map((item: { id: number }) => item.id),
+    [outcome, deletedRepository.name, deletedRepository.totalCount],
+    ['relinked', 'alpha-moved', 0],
+  );
+  const listed = agentBacklog(root, moved, ['items', 'list', '--json']);
+  assert.deepEqual(
+    JSON.parse(listed.stdout).items.map((item: { id: number }) => item.id),
     [id],
   );
   const repos = agentBacklog(root, moved, ['repos', '--json']);
   assert.deepEqual(
-    JSON.parse(repos.stdout).map((repo: { id: number }) => repo.id),
+    JSON.parse(repos.stdout).repositories.map(
+      (repo: { id: number }) => repo.id,
+    ),
     [repositoryId],
   );
 });
 
-test('repos move to a re-cloned folder that never ran a command keeps the items', async () => {
+test('repos relink to a re-cloned folder that never ran a command keeps the items', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
   const root = folder.path;
   const alpha = await gitRepository(root, 'alpha');
   const added = agentBacklog(root, alpha, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'survives the clone',
-    '-k',
+    '--kind',
     'debt',
-    '-w',
+    '--work-type',
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout);
+  const { id } = JSON.parse(added.stdout).item;
   const clone = await gitRepository(root, 'alpha-clone');
 
   const result = agentBacklog(root, root, [
     'repos',
-    'move',
+    'relink',
     'alpha',
+    '--path',
     'alpha-clone',
     '--json',
   ]);
 
   assert.equal(result.status, 0, result.stderr);
-  const listed = agentBacklog(root, clone, ['list', '--json']);
+  const listed = agentBacklog(root, clone, ['items', 'list', '--json']);
   assert.deepEqual(
-    JSON.parse(listed.stdout).map((item: { id: number }) => item.id),
+    JSON.parse(listed.stdout).items.map((item: { id: number }) => item.id),
     [id],
   );
 });
 
-test('repos move refuses a folder whose repository holds items, and changes nothing', async () => {
+test('repos relink refuses a folder whose repository holds items, and changes nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -294,24 +366,27 @@ test('repos move refuses a folder whose repository holds items, and changes noth
     [beta, 'in beta'],
   ] as const) {
     agentBacklog(root, directory, [
-      'add',
+      'items',
+      'create',
+      '--title',
       title,
-      '-k',
+      '--kind',
       'debt',
-      '-w',
+      '--work-type',
       'internal',
       '--json',
     ]);
   }
   const before = agentBacklog(root, root, ['repos', '--json']).stdout;
-  const betaId = JSON.parse(before).find(
+  const betaId = JSON.parse(before).repositories.find(
     (repo: { name: string }) => repo.name === 'beta',
   ).id;
 
   const result = agentBacklog(root, root, [
     'repos',
-    'move',
+    'relink',
     'alpha',
+    '--path',
     beta,
     '--json',
   ]);
@@ -325,7 +400,7 @@ test('repos move refuses a folder whose repository holds items, and changes noth
       stderr: {
         status: 'error',
         reason: 'repository_not_empty',
-        message: `The folder is already repository "beta" (#${betaId}) at ${gitCommonDirectory}, which holds 1 item; move or remove them first.`,
+        message: `The folder is already repository "beta" (#${betaId}) at ${gitCommonDirectory}, which holds 1 item; move or delete them first.`,
         data: {
           repository: { id: betaId, name: 'beta', gitCommonDirectory },
           itemCount: 1,
@@ -333,8 +408,8 @@ test('repos move refuses a folder whose repository holds items, and changes noth
         },
         next: [
           {
-            command: `agent-backlog list --repo ${betaId}`,
-            argv: ['list', '--repo', String(betaId)],
+            command: `agent-backlog items list --repository ${betaId}`,
+            argv: ['items', 'list', '--repository', String(betaId)],
           },
         ],
       },
@@ -343,21 +418,22 @@ test('repos move refuses a folder whose repository holds items, and changes noth
   assert.equal(agentBacklog(root, root, ['repos', '--json']).stdout, before);
 });
 
-test('repos move to a folder that is no Git checkout fails and changes nothing', async () => {
+test('repos relink to a folder that is no Git checkout fails and changes nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
   const root = folder.path;
   const alpha = await gitRepository(root, 'alpha');
-  agentBacklog(root, alpha, ['list', '--json']);
+  register(root, alpha);
   const plain = join(root, 'plain');
   await mkdir(plain);
   const before = agentBacklog(root, root, ['repos', '--json']).stdout;
 
   const result = agentBacklog(root, root, [
     'repos',
-    'move',
+    'relink',
     'alpha',
+    '--path',
     plain,
     '--json',
   ]);
@@ -371,7 +447,7 @@ test('repos move to a folder that is no Git checkout fails and changes nothing',
         status: 'error',
         reason: 'invalid_arguments',
         message: `"${plain}" is not a Git checkout.`,
-        data: { fields: ['<new folder>'] },
+        data: { fields: ['--path'] },
         next: [],
       },
     },
@@ -379,7 +455,7 @@ test('repos move to a folder that is no Git checkout fails and changes nothing',
   assert.equal(agentBacklog(root, root, ['repos', '--json']).stdout, before);
 });
 
-test('add without --repo files the item under the working directory repository', async () => {
+test('items create without --repository files the item under the working directory repository', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -387,7 +463,9 @@ test('add without --repo files the item under the working directory repository',
   const beta = await gitRepository(root, 'beta');
 
   const added = agentBacklog(root, beta, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'found in beta',
     '--kind',
     'debt',
@@ -397,18 +475,18 @@ test('add without --repo files the item under the working directory repository',
   ]);
 
   assert.equal(added.status, 0);
-  assert.equal(JSON.parse(added.stdout).repositoryName, 'beta');
+  assert.equal(JSON.parse(added.stdout).item.repositoryName, 'beta');
 });
 
 const writes = (stdout: string) =>
-  JSON.parse(stdout).map(
+  JSON.parse(stdout).items.map(
     (item: { id: number; sessionEvents: { action: string }[] }) => [
       item.id,
       item.sessionEvents.map((event) => event.action),
     ],
   );
 
-test('add in a Claude Code session records an add event, and list --session lists the item with it', async () => {
+test('add in a Claude Code session records an add event, and items list --session lists the item with it', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -418,7 +496,17 @@ test('add in a Claude Code session records an add event, and list --session list
   const added = agentBacklog(
     root,
     beta,
-    ['add', 'found by session A', '-k', 'debt', '-w', 'internal', '--json'],
+    [
+      'items',
+      'create',
+      '--title',
+      'found by session A',
+      '--kind',
+      'debt',
+      '--work-type',
+      'internal',
+      '--json',
+    ],
     'session-a',
   );
 
@@ -426,14 +514,14 @@ test('add in a Claude Code session records an add event, and list --session list
   const listed = agentBacklog(
     root,
     beta,
-    ['list', '--session', 'session-a', '--all-repos', '--json'],
+    ['items', 'list', '--session', 'session-a', '--all', '--json'],
     'session-a',
   );
   assert.equal(listed.status, 0);
-  const [item] = JSON.parse(listed.stdout);
+  const [item] = JSON.parse(listed.stdout).items;
   assert.equal(item.title, 'found by session A');
   assert.deepEqual(writes(listed.stdout), [
-    [JSON.parse(added.stdout).id, ['add']],
+    [JSON.parse(added.stdout).item.id, ['add']],
   ]);
   assert.equal(typeof item.sessionEvents[0].atMs, 'number');
 });
@@ -447,25 +535,63 @@ test('each write command in a session records its event, in the order they ran',
   const run = (args: string[]) => agentBacklog(root, beta, args, 'session-a');
   const { id } = JSON.parse(
     run([
-      'add',
+      'items',
+      'create',
+      '--title',
       'worked on by session A',
-      '-k',
+      '--kind',
       'debt',
-      '-w',
+      '--work-type',
       'internal',
       '--json',
     ]).stdout,
-  );
+  ).item;
   const item = String(id);
 
-  const updated = run(['update', item, '--title', 'renamed', '--json']);
-  const waited = run(['wait', item, '--until', 'a third consumer', '--json']);
+  const updated = run([
+    'items',
+    'update',
+    item,
+    '--title',
+    'renamed',
+    '--json',
+  ]);
+  const waited = run([
+    'conditions',
+    'add',
+    item,
+    '--event',
+    'a third consumer',
+    '--json',
+  ]);
   const [until] = JSON.parse(waited.stdout).conditions;
-  const met = run(['met', String(until.id), '--note', 'it came', '--json']);
-  const asked = run(['ask', item, 'Now or later?', '--json']);
-  const decided = run(['decide', item, 'Now', '--json']);
-  const done = run(['done', item, '--json']);
-  const reopened = run(['reopen', item, '--json']);
+  const met = run([
+    'conditions',
+    'resolve',
+    String(until.id),
+    '--message',
+    'it came',
+    '--json',
+  ]);
+  const asked = run([
+    'conditions',
+    'add',
+    item,
+    '--question',
+    'Now or later?',
+    '--json',
+  ]);
+  const [decision] = JSON.parse(asked.stdout).conditions;
+  const decided = run([
+    'conditions',
+    'resolve',
+    String(decision.id),
+    '--message',
+    'Now',
+    '--json',
+  ]);
+  const done = run(['items', 'complete', item, '--json']);
+  const reopened = run(['items', 'reopen', item, '--json']);
 
   assert.deepEqual(
     [updated, waited, met, asked, decided, done, reopened].map(
@@ -473,13 +599,13 @@ test('each write command in a session records its event, in the order they ran',
     ),
     [0, 0, 0, 0, 0, 0, 0],
   );
-  const listed = run(['list', '--session', 'session-a', '--json']);
+  const listed = run(['items', 'list', '--session', 'session-a', '--json']);
   assert.deepEqual(writes(listed.stdout), [
     [id, ['add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen']],
   ]);
 });
 
-test('remove in a session removes an item that has events, and list --session no longer lists it', async () => {
+test('items delete in a session deletes an item that has events, and items list --session no longer lists it', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -487,22 +613,40 @@ test('remove in a session removes an item that has events, and list --session no
   const beta = await gitRepository(root, 'beta');
   const run = (args: string[]) => agentBacklog(root, beta, args, 'session-a');
   const { id: removed } = JSON.parse(
-    run(['add', 'filed by mistake', '-k', 'debt', '-w', 'internal', '--json'])
-      .stdout,
-  );
+    run([
+      'items',
+      'create',
+      '--title',
+      'filed by mistake',
+      '--kind',
+      'debt',
+      '--work-type',
+      'internal',
+      '--json',
+    ]).stdout,
+  ).item;
   const { id: kept } = JSON.parse(
-    run(['add', 'still wanted', '-k', 'debt', '-w', 'internal', '--json'])
-      .stdout,
-  );
+    run([
+      'items',
+      'create',
+      '--title',
+      'still wanted',
+      '--kind',
+      'debt',
+      '--work-type',
+      'internal',
+      '--json',
+    ]).stdout,
+  ).item;
 
-  const result = run(['remove', String(removed), '--yes', '--json']);
+  const result = run(['items', 'delete', String(removed), '--yes', '--json']);
 
   assert.equal(result.status, 0, result.stdout);
-  const listed = run(['list', '--session', 'session-a', '--json']);
+  const listed = run(['items', 'list', '--session', 'session-a', '--json']);
   assert.deepEqual(writes(listed.stdout), [[kept, ['add']]]);
 });
 
-test('writes outside a Claude Code session record no event, and list --session lists nothing', async () => {
+test('writes outside a Claude Code session record no event, and items list --session lists nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -510,27 +654,37 @@ test('writes outside a Claude Code session record no event, and list --session l
   const beta = await gitRepository(root, 'beta');
 
   const added = agentBacklog(root, beta, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'filed by a person',
-    '-k',
+    '--kind',
     'debt',
-    '-w',
+    '--work-type',
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout);
-  agentBacklog(root, beta, ['update', String(id), '--title', 'x', '--json']);
-  agentBacklog(root, beta, ['done', String(id), '--json']);
+  const { id } = JSON.parse(added.stdout).item;
+  agentBacklog(root, beta, [
+    'items',
+    'update',
+    String(id),
+    '--title',
+    'x',
+    '--json',
+  ]);
+  agentBacklog(root, beta, ['items', 'complete', String(id), '--json']);
 
   const listed = agentBacklog(root, beta, [
+    'items',
     'list',
     '--session',
     'session-a',
-    '--all-repos',
+    '--all',
     '--json',
   ]);
   assert.equal(listed.status, 0);
-  assert.deepEqual(JSON.parse(listed.stdout), []);
+  assert.deepEqual(JSON.parse(listed.stdout).items, []);
   // No command lists the events of every session, so the test reads the
   // table: a write without the variable must leave no event under any name.
   using database = open(join(root, '.agent-backlog', 'backlog.sqlite'), {
@@ -554,27 +708,52 @@ test("an item that two sessions write is listed for each, with only that session
     agentBacklog(
       root,
       beta,
-      ['add', 'shared item', '-k', 'debt', '-w', 'internal', '--json'],
+      [
+        'items',
+        'create',
+        '--title',
+        'shared item',
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ],
       'session-a',
     ).stdout,
-  );
+  ).item;
   const { id: own } = JSON.parse(
     agentBacklog(
       root,
       beta,
-      ['add', 'only session A', '-k', 'debt', '-w', 'internal', '--json'],
+      [
+        'items',
+        'create',
+        '--title',
+        'only session A',
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ],
       'session-a',
     ).stdout,
-  );
+  ).item;
 
-  agentBacklog(root, beta, ['done', String(shared), '--json'], 'session-b');
+  agentBacklog(
+    root,
+    beta,
+    ['items', 'complete', String(shared), '--json'],
+    'session-b',
+  );
 
   const listOf = (session: string) =>
     writes(
       agentBacklog(
         root,
         beta,
-        ['list', '--session', session, '--json'],
+        ['items', 'list', '--session', session, '--json'],
         session,
       ).stdout,
     ).sort(([a]: [number], [b]: [number]) => a - b);
@@ -592,7 +771,12 @@ test('a failed command with --json writes its error as one JSON line on stderr a
   const root = folder.path;
   const alpha = await gitRepository(root, 'alpha');
 
-  const shown = agentBacklog(root, alpha, ['show', '424242', '--json']);
+  const shown = agentBacklog(root, alpha, [
+    'items',
+    'inspect',
+    '424242',
+    '--json',
+  ]);
 
   assert.deepEqual(
     {
@@ -608,7 +792,9 @@ test('a failed command with --json writes its error as one JSON line on stderr a
           reason: 'item_not_found',
           message: 'Backlog item #424242 was not found.',
           data: {},
-          next: [{ command: 'agent-backlog list', argv: ['list'] }],
+          next: [
+            { command: 'agent-backlog items list', argv: ['items', 'list'] },
+          ],
         },
         '',
       ],
@@ -616,7 +802,7 @@ test('a failed command with --json writes its error as one JSON line on stderr a
   );
 });
 
-test('add with an unknown kind fails, names the valid kinds and files nothing', async () => {
+test('items create with an unknown kind fails, names the valid kinds and files nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -624,7 +810,9 @@ test('add with an unknown kind fails, names the valid kinds and files nothing', 
   const alpha = await gitRepository(root, 'alpha');
 
   const added = agentBacklog(root, alpha, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'a bogus kind',
     '--kind',
     'bogus',
@@ -648,11 +836,11 @@ test('add with an unknown kind fails, names the valid kinds and files nothing', 
       },
     },
   );
-  const items = agentBacklog(root, alpha, ['list', '--all-repos', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout), []);
+  const items = agentBacklog(root, alpha, ['items', 'list', '--all', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout).items, []);
 });
 
-test('add with an unknown work type fails, names the valid work types and files nothing', async () => {
+test('items create with an unknown work type fails, names the valid work types and files nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -660,7 +848,9 @@ test('add with an unknown work type fails, names the valid work types and files 
   const alpha = await gitRepository(root, 'alpha');
 
   const added = agentBacklog(root, alpha, [
-    'add',
+    'items',
+    'create',
+    '--title',
     'a bogus work type',
     '--kind',
     'feature',
@@ -684,11 +874,11 @@ test('add with an unknown work type fails, names the valid work types and files 
       },
     },
   );
-  const items = agentBacklog(root, alpha, ['list', '--all-repos', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout), []);
+  const items = agentBacklog(root, alpha, ['items', 'list', '--all', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout).items, []);
 });
 
-test('list with an unknown status fails and names the valid statuses', async () => {
+test('items list with an unknown status fails and names the valid statuses', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -696,6 +886,7 @@ test('list with an unknown status fails and names the valid statuses', async () 
   const alpha = await gitRepository(root, 'alpha');
 
   const listed = agentBacklog(root, alpha, [
+    'items',
     'list',
     '--status',
     'bogus',

@@ -8,7 +8,7 @@ import {
 
 import { indexCollection } from '../indexing/collection-index.ts';
 
-// `agent-backlog list --search` on a keyword index tokenized 'porter
+// `agent-backlog items list --query` on a keyword index tokenized 'porter
 // unicode61', not unicode61: English stemming, so 'retries' matches 'retry'.
 export default async function searchPorter(
   collection: Topics,

@@ -10,24 +10,28 @@ import type {
   ConditionState,
   DoctorReport,
   ItemWithReadiness,
-  OpenDecision,
   Readiness,
   ReadyEntry,
   RepositorySummary,
   SessionItem,
+  StoredCondition,
 } from '@agent-backlog/backlog';
+
+// The human output of each command. The --json result of each is built by
+// the command and written by printJson.
 
 const BAR_CELL_COUNT = 10;
 const BAR_FILLED_CELL = '█';
 const BAR_EMPTY_CELL = '░';
 const PERCENT_WIDTH = 4;
 
-export function printItem(item: BacklogItem, json: boolean): void {
-  if (json) {
-    printJson(item);
-    return;
-  }
+/** A condition as `conditions list` gives it: with its item's title and repository. */
+export type ListedCondition = Condition & {
+  itemTitle: string;
+  itemRepositoryName: string;
+};
 
+export function printItem(item: BacklogItem): void {
   clack.note(formatItem(item), `#${item.id} · ${item.kind} · ${item.workType}`);
 }
 
@@ -35,13 +39,7 @@ export function printItemWithConditions(
   item: BacklogItem,
   readiness: Readiness,
   conditions: Condition[],
-  json: boolean,
 ): void {
-  if (json) {
-    printJson({ ...item, readiness, conditions });
-    return;
-  }
-
   const lines = [formatItem(item)];
   if (conditions.length > 0) {
     lines.push('', 'Conditions', ...conditions.map(formatCondition));
@@ -52,12 +50,7 @@ export function printItemWithConditions(
   );
 }
 
-export function printReady(entries: ReadyEntry[], json: boolean): void {
-  if (json) {
-    printJson(entries);
-    return;
-  }
-
+export function printReady(entries: ReadyEntry[]): void {
   const ready = entries.filter((entry) => entry.readiness === 'ready');
   const unknown = entries.filter((entry) => entry.readiness === 'unknown');
   if (ready.length === 0 && unknown.length === 0) {
@@ -87,30 +80,20 @@ export function printReady(entries: ReadyEntry[], json: boolean): void {
   }
 }
 
-export function printDecisions(decisions: OpenDecision[], json: boolean): void {
-  if (json) {
-    printJson(decisions);
+export function printConditions(conditions: ListedCondition[]): void {
+  if (conditions.length === 0) {
+    clack.log.info('No condition matches.');
     return;
   }
 
-  if (decisions.length === 0) {
-    clack.log.info('No question waits for an answer.');
-    return;
-  }
-
-  for (const decision of decisions) {
+  for (const condition of conditions) {
     clack.log.message(
-      `#${decision.itemId}  ${decision.question}\n    ${decision.itemTitle}\n    ${decision.repositoryName} · asked ${formatAge(decision.createdAtMs)}`,
+      `${formatCondition(condition).trim()}\n    #${condition.itemId}  ${condition.itemTitle} · ${condition.itemRepositoryName} · added ${formatAge(condition.createdAtMs)}`,
     );
   }
 }
 
-export function printItems(items: ItemWithReadiness[], json: boolean): void {
-  if (json) {
-    printJson(items);
-    return;
-  }
-
+export function printItems(items: ItemWithReadiness[]): void {
   if (items.length === 0) {
     clack.log.info('No backlog items found.');
     return;
@@ -123,12 +106,7 @@ export function printItems(items: ItemWithReadiness[], json: boolean): void {
   }
 }
 
-export function printSessionItems(items: SessionItem[], json: boolean): void {
-  if (json) {
-    printJson(items);
-    return;
-  }
-
+export function printSessionItems(items: SessionItem[]): void {
   if (items.length === 0) {
     clack.log.info('The session wrote no backlog item.');
     return;
@@ -141,24 +119,16 @@ export function printSessionItems(items: SessionItem[], json: boolean): void {
   }
 }
 
-export function printStats(stats: BacklogStats, json: boolean): void {
-  if (json) {
-    printJson(stats);
-    return;
-  }
+/** A read in a Git checkout that no write registered yet. */
+export function printUnregistered(name: string): void {
+  clack.log.info(`No items in ${name}; agent-backlog items create files one.`);
+}
 
+export function printStats(stats: BacklogStats): void {
   clack.note(formatStats(stats), 'Work distribution');
 }
 
-export function printRepositories(
-  repositories: RepositorySummary[],
-  json: boolean,
-): void {
-  if (json) {
-    printJson(repositories);
-    return;
-  }
-
+export function printRepositories(repositories: RepositorySummary[]): void {
   if (repositories.length === 0) {
     clack.log.info('No repositories have registered a backlog yet.');
     return;
@@ -171,18 +141,15 @@ export function printRepositories(
   }
 }
 
-export function printMovedRepository(
-  repository: RepositorySummary,
-  json: boolean,
-): void {
-  if (json) {
-    printJson(repository);
-    return;
-  }
-
+export function printRelinkedRepository(repository: RepositorySummary): void {
   clack.log.success(
     `${repository.name} (#${repository.id}) now lives at ${repository.gitCommonDirectory}`,
   );
+}
+
+/** The effects a --dry-run would have, none of them done. */
+export function printPlanned(effects: readonly string[]): void {
+  clack.log.info(['Planned, nothing changed:', ...effects].join('\n'));
 }
 
 export function printDoctorReport(report: DoctorReport, json: boolean): void {
@@ -279,18 +246,35 @@ function formatCondition(condition: Condition): string {
   return `  [${STATE_LABELS[condition.state]}] ${describeCondition(condition)}`;
 }
 
-function describeCondition(condition: Condition): string {
+/** What a condition waits on, in words: `until "the release ships"`. */
+export function conditionLabel(condition: StoredCondition): string {
   switch (condition.kind) {
     case 'blocked-by':
-      return `blocked by #${condition.blockingItemId}`;
+      return `blocked by item #${condition.blockingItemId}`;
     case 'published':
-      return `published ${condition.packageName}@${condition.range}${formatCheck(condition.check)}`;
+      return `published ${condition.packageName}@${condition.range}`;
     case 'clean':
-      return `clean ${condition.repositoryName}:${condition.glob}${formatCheck(condition.check)}`;
+      return `clean ${condition.repositoryName}:${condition.glob}`;
     case 'until':
-      return `until #${condition.id} "${condition.text}"${condition.met ? ` · met ${formatAge(condition.met.metAtMs)}: ${condition.met.note}` : ''}`;
+      return `until "${condition.text}"`;
     case 'decision':
-      return `decision "${condition.question}"${condition.answer ? ` · answered ${formatAge(condition.answer.answeredAtMs)}: ${condition.answer.text}` : ''}`;
+      return `decision "${condition.question}"`;
+  }
+}
+
+/** A condition with its ID and what it holds: `#7 until "…" · met 2 days ago: …`. */
+function describeCondition(condition: StoredCondition): string {
+  const label = `#${condition.id} ${conditionLabel(condition)}`;
+  switch (condition.kind) {
+    case 'blocked-by':
+      return label;
+    case 'published':
+    case 'clean':
+      return `${label}${formatCheck(condition.check)}`;
+    case 'until':
+      return `${label}${condition.met ? ` · met ${formatAge(condition.met.metAtMs)}: ${condition.met.note}` : ''}`;
+    case 'decision':
+      return `${label}${condition.answer ? ` · answered ${formatAge(condition.answer.answeredAtMs)}: ${condition.answer.text}` : ''}`;
   }
 }
 

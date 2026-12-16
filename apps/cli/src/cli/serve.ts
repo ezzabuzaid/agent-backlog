@@ -35,7 +35,11 @@ export async function serve(port: number): Promise<void> {
   await using serving = await new HttpServer(
     serveBacklog(store, new LocalSearch(directory, store)),
   ).serve(new TcpEndpoint({ port }));
-  process.stdout.write(`agent-backlog serves ${serving.origin}\n`);
+  // stdout gets the URL as a plain value for a program that starts the
+  // server; stderr tells a person (vercel.com/design/cli, "Child processes &
+  // local servers").
+  process.stdout.write(`${serving.origin}\n`);
+  process.stderr.write(`Ready on ${serving.origin}\n`);
   // A signal that came while the server started emits no 'abort' again
   // (@zukhruf/shutdown README).
   if (!shutdown.signal.aborted) await once(shutdown.signal, 'abort');

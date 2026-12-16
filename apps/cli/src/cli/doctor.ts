@@ -118,8 +118,8 @@ async function createRepositoryCheck(
         }
       : {
           label: 'Repository',
-          status: 'fail',
-          detail: `${current.name} is not registered; run agent-backlog list`,
+          status: 'warn',
+          detail: `${current.name} is not registered; agent-backlog items create registers it`,
         };
   } catch (error) {
     if (error instanceof GitRepositoryRequiredError) {

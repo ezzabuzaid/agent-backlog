@@ -289,6 +289,11 @@ export const OPERATIONS = {
     params: z.tuple([ids.optional()]),
     answer: z.array(storedCondition),
   },
+  'conditions/get': {
+    effect: 'read',
+    params: z.tuple([id]),
+    answer: storedCondition,
+  },
   'conditions/remove': {
     effect: 'write',
     params: z.tuple([id, by]),

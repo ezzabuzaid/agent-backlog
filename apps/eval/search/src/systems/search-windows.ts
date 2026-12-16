@@ -9,7 +9,7 @@ import {
 
 import { indexCollection } from '../indexing/collection-index.ts';
 
-// `agent-backlog list --search` over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP).
+// `agent-backlog items list --query` over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP).
 export default async function searchWindows(
   collection: Topics,
   scope: AsyncDisposableStack,

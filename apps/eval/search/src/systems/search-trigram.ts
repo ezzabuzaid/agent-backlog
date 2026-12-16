@@ -8,7 +8,7 @@ import {
 
 import { indexCollection } from '../indexing/collection-index.ts';
 
-// `agent-backlog list --search` on a keyword index tokenized 'trigram', not
+// `agent-backlog items list --query` on a keyword index tokenized 'trigram', not
 // unicode61: substring matching of 3-character runs.
 export default async function searchTrigram(
   collection: Topics,

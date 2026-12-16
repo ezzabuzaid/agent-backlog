@@ -68,6 +68,12 @@ export class ConditionRepository implements BacklogConditions {
     return this.#read(scope, parameters);
   }
 
+  get(conditionId: number): StoredCondition {
+    const [condition] = this.#read('kinds.id = ?', [conditionId]);
+    if (!condition) throw new ConditionNotFoundError(conditionId);
+    return condition;
+  }
+
   /**
    * Deletes a condition of any kind by its id, with its check, met note or
    * answer, and keeps it as it was in its tombstone. The id is not given again
@@ -387,7 +393,13 @@ export class ConditionRepository implements BacklogConditions {
   /** `decide` names an item, so an item waits on one question at a time. */
   #refuseSecondOpenDecision(itemId: number): void {
     const [open] = this.openDecisionsOf(itemId);
-    if (open) throw new OpenDecisionExistsError(itemId, open.question);
+    if (open) {
+      throw new OpenDecisionExistsError(
+        itemId,
+        open.question,
+        open.conditionId,
+      );
+    }
   }
 
   #refuseCycle(itemId: number, blockingItemId: number): void {

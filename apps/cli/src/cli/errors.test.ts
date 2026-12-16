@@ -34,9 +34,11 @@ async function gitRepository(root: string, name: string) {
   return directory;
 }
 
-function add(home: string, cwd: string, title: string, ...more: string[]) {
-  const added = agentBacklog(home, cwd, [
-    'add',
+function create(home: string, cwd: string, title: string, ...more: string[]) {
+  const created = agentBacklog(home, cwd, [
+    'items',
+    'create',
+    '--title',
     title,
     '--kind',
     'debt',
@@ -45,23 +47,26 @@ function add(home: string, cwd: string, title: string, ...more: string[]) {
     ...more,
     '--json',
   ]);
-  assert.equal(added.status, 0, added.stderr);
-  const item: { id: number; conditions: { id: number }[] } = JSON.parse(
-    added.stdout,
-  );
+  assert.equal(created.status, 0, created.stderr);
+  const { item }: { item: { id: number; conditions: { id: number }[] } } =
+    JSON.parse(created.stdout);
   return item;
 }
 
-test('update with an option of another command fails with unknown_option and changes nothing', async () => {
+const NO_PAGE = { next: null };
+
+test('items update with an option of another command fails with unknown_option and changes nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-errors-',
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const { id } = add(home, alpha, 'keeps its fields');
-  const before = agentBacklog(home, alpha, ['show', String(id), '--json']);
+  const { id } = create(home, alpha, 'keeps its fields');
+  const inspect = ['items', 'inspect', String(id), '--json'];
+  const before = agentBacklog(home, alpha, inspect);
 
   const withNote = agentBacklog(home, alpha, [
+    'items',
     'update',
     String(id),
     '--note',
@@ -69,6 +74,7 @@ test('update with an option of another command fails with unknown_option and cha
     '--json',
   ]);
   const withStatus = agentBacklog(home, alpha, [
+    'items',
     'update',
     String(id),
     '--status',
@@ -92,87 +98,99 @@ test('update with an option of another command fails with unknown_option and cha
           data: { option },
           next: [
             {
-              command: 'agent-backlog update --help',
-              argv: ['update', '--help'],
+              command: 'agent-backlog items update --help',
+              argv: ['items', 'update', '--help'],
             },
           ],
         },
       },
     );
   }
-  assert.equal(
-    agentBacklog(home, alpha, ['show', String(id), '--json']).stdout,
-    before.stdout,
-  );
+  assert.equal(agentBacklog(home, alpha, inspect).stdout, before.stdout);
 });
 
-test('add without a title under --json fails with missing_value, names every missing input and files nothing', async () => {
+test('items create without a title under --json fails with missing_value, names every missing input and files nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-errors-',
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const added = agentBacklog(home, alpha, ['add', '--kind', 'debt', '--json']);
+  const created = agentBacklog(home, alpha, [
+    'items',
+    'create',
+    '--kind',
+    'debt',
+    '--json',
+  ]);
 
   assert.deepEqual(
-    { ...added, stderr: JSON.parse(added.stderr) },
+    { ...created, stderr: JSON.parse(created.stderr) },
     {
       status: 2,
       stdout: '',
       stderr: {
         status: 'action_required',
         reason: 'missing_value',
-        message: 'Missing --title <title>, --work-type <work-type>.',
-        data: { inputs: ['--title <title>', '--work-type <work-type>'] },
+        message: 'Missing --title <TEXT>, --work-type <TYPE>.',
+        data: { inputs: ['--title <TEXT>', '--work-type <TYPE>'] },
         next: [
           {
             command:
-              'agent-backlog add --kind debt --json --title <title> --work-type <work-type>',
+              'agent-backlog items create --kind debt --json --title <TEXT> --work-type <TYPE>',
             argv: [
-              'add',
+              'items',
+              'create',
               '--kind',
               'debt',
               '--json',
               '--title',
-              '<title>',
+              '<TEXT>',
               '--work-type',
-              '<work-type>',
+              '<TYPE>',
             ],
           },
         ],
       },
     },
   );
-  const items = agentBacklog(home, alpha, ['list', '--all-repos', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout), []);
+  const items = agentBacklog(home, alpha, ['items', 'list', '--all', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout), {
+    items: [],
+    pagination: NO_PAGE,
+  });
 });
 
-test('remove under --json without --yes fails with confirmation_required and keeps the item', async () => {
+test('items delete under --json without --yes fails with confirmation_required and keeps the item', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-errors-',
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const { id } = add(home, alpha, 'still here');
+  const { id } = create(home, alpha, 'still here');
 
-  const removed = agentBacklog(home, alpha, ['remove', String(id), '--json']);
+  const deleted = agentBacklog(home, alpha, [
+    'items',
+    'delete',
+    String(id),
+    '--json',
+  ]);
 
-  const effect = `Removes item #${id} "still here" and its conditions.`;
+  const effect = `Deletes item #${id} "still here" and its conditions; this cannot be undone.`;
   assert.deepEqual(
-    { ...removed, stderr: JSON.parse(removed.stderr) },
+    { ...deleted, stderr: JSON.parse(deleted.stderr) },
     {
       status: 2,
       stdout: '',
       stderr: {
         status: 'action_required',
         reason: 'confirmation_required',
-        message: 'Remove "still here"? Rerun with --yes to confirm.',
+        message: `Delete item ${id} "still here"? This cannot be undone. Rerun with --yes to confirm.`,
         data: { effects: [effect] },
         next: [
           {
-            command: `agent-backlog remove ${id} --json --yes`,
-            argv: ['remove', String(id), '--json', '--yes'],
+            command: `agent-backlog items delete ${id} --json --yes`,
+            argv: ['items', 'delete', String(id), '--json', '--yes'],
             when: `Only after a human approves: ${effect}`,
           },
         ],
@@ -180,49 +198,118 @@ test('remove under --json without --yes fails with confirmation_required and kee
       },
     },
   );
-  const shown = agentBacklog(home, alpha, ['show', String(id), '--json']);
-  assert.equal(shown.status, 0, shown.stderr);
+  const inspected = agentBacklog(home, alpha, [
+    'items',
+    'inspect',
+    String(id),
+    '--json',
+  ]);
+  assert.equal(inspected.status, 0, inspected.stderr);
 });
 
-test('remove of an item that another item waits on fails with item_has_dependents and names the condition', async () => {
+test('items delete --dry-run plans the deletion and changes nothing; --yes deletes it and points at items list', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-errors-',
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const first = add(home, alpha, 'waited on');
-  const second = add(home, alpha, 'waits', '--after', String(first.id));
+  const { id } = create(home, alpha, 'filed by mistake');
+
+  const planned = agentBacklog(home, alpha, [
+    'items',
+    'delete',
+    String(id),
+    '--dry-run',
+    '--json',
+  ]);
+  const kept = agentBacklog(home, alpha, ['items', 'list', '--json']);
+  const deleted = agentBacklog(home, alpha, [
+    'items',
+    'delete',
+    String(id),
+    '--yes',
+    '--json',
+  ]);
+  const gone = agentBacklog(home, alpha, ['items', 'list', '--json']);
+
+  const plan = JSON.parse(planned.stdout);
+  assert.deepEqual(
+    {
+      status: planned.status,
+      id: plan.item.id,
+      outcome: plan.outcome,
+      effects: plan.effects,
+    },
+    {
+      status: 0,
+      id,
+      outcome: 'planned',
+      effects: [
+        `Deletes item #${id} "filed by mistake" and its conditions; this cannot be undone.`,
+      ],
+    },
+  );
+  assert.deepEqual(
+    JSON.parse(kept.stdout).items.map((item: { id: number }) => item.id),
+    [id],
+  );
+  const result = JSON.parse(deleted.stdout);
+  assert.deepEqual(
+    { status: deleted.status, outcome: result.outcome, next: result.next },
+    {
+      status: 0,
+      outcome: 'deleted',
+      next: [{ command: 'agent-backlog items list', argv: ['items', 'list'] }],
+    },
+  );
+  assert.deepEqual(JSON.parse(gone.stdout), { items: [], pagination: NO_PAGE });
+});
+
+test('items delete of an item that another item waits on fails with item_has_dependents and names the condition to remove', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-errors-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const first = create(home, alpha, 'waited on');
+  const second = create(home, alpha, 'waits', '--blocked-by', String(first.id));
   const [condition] = second.conditions;
   assert.ok(condition);
 
-  const removed = agentBacklog(home, alpha, [
-    'remove',
+  const deleted = agentBacklog(home, alpha, [
+    'items',
+    'delete',
     String(first.id),
     '--yes',
     '--json',
   ]);
 
   assert.deepEqual(
-    { ...removed, stderr: JSON.parse(removed.stderr) },
+    { ...deleted, stderr: JSON.parse(deleted.stderr) },
     {
       status: 1,
       stdout: '',
       stderr: {
         status: 'error',
         reason: 'item_has_dependents',
-        message: `#${first.id} is a blocked-by condition of #${second.id} (condition ${condition.id}); mark it done instead of removing it.`,
+        message: `#${first.id} is a blocked-by condition of #${second.id} (condition ${condition.id}); complete it with agent-backlog items complete ${first.id} instead of deleting it.`,
         data: { conditions: [{ id: condition.id, itemId: second.id }] },
         next: [
           {
-            command: `agent-backlog show ${second.id}`,
-            argv: ['show', String(second.id)],
+            command: `agent-backlog conditions remove ${condition.id}`,
+            argv: ['conditions', 'remove', String(condition.id)],
           },
         ],
       },
     },
   );
-  const shown = agentBacklog(home, alpha, ['show', String(first.id), '--json']);
-  assert.equal(shown.status, 0, shown.stderr);
+  const inspected = agentBacklog(home, alpha, [
+    'items',
+    'inspect',
+    String(first.id),
+    '--json',
+  ]);
+  assert.equal(inspected.status, 0, inspected.stderr);
 });
 
 test('an unknown command fails with unknown_command and exit 2', async () => {
@@ -232,10 +319,11 @@ test('an unknown command fails with unknown_command and exit 2', async () => {
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const run = agentBacklog(home, alpha, ['bogus', '--json']);
+  const atRoot = agentBacklog(home, alpha, ['bogus', '--json']);
+  const inGroup = agentBacklog(home, alpha, ['items', 'bogus', '--json']);
 
   assert.deepEqual(
-    { ...run, stderr: JSON.parse(run.stderr) },
+    { ...atRoot, stderr: JSON.parse(atRoot.stderr) },
     {
       status: 2,
       stdout: '',
@@ -248,6 +336,242 @@ test('an unknown command fails with unknown_command and exit 2', async () => {
       },
     },
   );
+  assert.deepEqual(
+    { ...inGroup, stderr: JSON.parse(inGroup.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'unknown_command',
+        message: 'Unknown command "bogus".',
+        data: { segment: 'bogus' },
+        next: [
+          { command: 'agent-backlog items --help', argv: ['items', '--help'] },
+        ],
+      },
+    },
+  );
+});
+
+test('a command of the old grammar fails with unknown_command, runs nothing, and names the command that replaced it', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-errors-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const { id } = create(home, alpha, 'stays open');
+
+  const done = agentBacklog(home, alpha, ['done', String(id), '--json']);
+  const moved = agentBacklog(home, alpha, [
+    'repos',
+    'move',
+    'alpha',
+    alpha,
+    '--json',
+  ]);
+
+  assert.deepEqual(
+    { ...done, stderr: JSON.parse(done.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'unknown_command',
+        message:
+          'Unknown command "done". It is now "agent-backlog items complete".',
+        data: { segment: 'done', suggestion: 'items complete' },
+        next: [
+          {
+            command: 'agent-backlog items complete --help',
+            argv: ['items', 'complete', '--help'],
+          },
+        ],
+      },
+    },
+  );
+  assert.deepEqual(
+    { ...moved, stderr: JSON.parse(moved.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'unknown_command',
+        message:
+          'Unknown command "repos move". It is now "agent-backlog repos relink".',
+        data: { segment: 'move', suggestion: 'repos relink' },
+        next: [
+          {
+            command: 'agent-backlog repos relink --help',
+            argv: ['repos', 'relink', '--help'],
+          },
+        ],
+      },
+    },
+  );
+  const inspected = agentBacklog(home, alpha, [
+    'items',
+    'inspect',
+    String(id),
+    '--json',
+  ]);
+  assert.equal(JSON.parse(inspected.stdout).item.status, 'open');
+});
+
+test('help --json lists every command with its operands, options, consent and result', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-errors-',
+  );
+  const home = folder.path;
+
+  const all = agentBacklog(home, home, ['help', '--json']);
+  const one = agentBacklog(home, home, [
+    'conditions',
+    'remove',
+    '--help',
+    '--json',
+  ]);
+
+  assert.equal(all.status, 0, all.stderr);
+  assert.deepEqual(
+    JSON.parse(all.stdout).commands.map(
+      (command: { path: string }) => command.path,
+    ),
+    [
+      'items list',
+      'items inspect',
+      'items create',
+      'items update',
+      'items complete',
+      'items reopen',
+      'items delete',
+      'items stats',
+      'conditions list',
+      'conditions add',
+      'conditions remove',
+      'conditions resolve',
+      'repos list',
+      'repos relink',
+      'ready',
+      'doctor',
+      'explore',
+      'serve',
+    ],
+  );
+  const help = JSON.parse(one.stdout);
+  assert.deepEqual(
+    {
+      status: one.status,
+      path: help.path,
+      operands: help.operands,
+      consent: help.consent,
+      context: help.context,
+      options: help.options.map((option: { flags: string }) => option.flags),
+    },
+    {
+      status: 0,
+      path: 'conditions remove',
+      operands: [
+        { name: 'condition', required: true, description: 'Condition ID' },
+      ],
+      consent: 'destructive',
+      context: 'condition',
+      options: [
+        '--dry-run',
+        '-y, --yes',
+        '-v, --version',
+        '--json',
+        '--non-interactive',
+        '--no-color',
+      ],
+    },
+  );
+});
+
+test('reads in a Git checkout that no write registered list nothing and register nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-errors-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const createNext = {
+    command:
+      'agent-backlog items create --title <TEXT> --kind <KIND> --work-type <TYPE>',
+    argv: [
+      'items',
+      'create',
+      '--title',
+      '<TEXT>',
+      '--kind',
+      '<KIND>',
+      '--work-type',
+      '<TYPE>',
+    ],
+  };
+
+  const items = agentBacklog(home, alpha, ['items', '--json']);
+  const ready = agentBacklog(home, alpha, ['ready', '--json']);
+  const conditions = agentBacklog(home, alpha, ['conditions', '--json']);
+  const stats = agentBacklog(home, alpha, ['items', 'stats', '--json']);
+  const repositories = agentBacklog(home, alpha, ['repos', '--json']);
+
+  assert.deepEqual(
+    [items, ready, conditions].map((run) => ({
+      status: run.status,
+      result: JSON.parse(run.stdout),
+    })),
+    [
+      {
+        status: 0,
+        result: { items: [], pagination: NO_PAGE, next: [createNext] },
+      },
+      {
+        status: 0,
+        result: { items: [], pagination: NO_PAGE, next: [createNext] },
+      },
+      {
+        status: 0,
+        result: { conditions: [], pagination: NO_PAGE, next: [createNext] },
+      },
+    ],
+  );
+  assert.equal(stats.status, 0, stats.stderr);
+  assert.equal(JSON.parse(stats.stdout).stats.openTotal, 0);
+  assert.deepEqual(JSON.parse(repositories.stdout), {
+    repositories: [],
+    pagination: NO_PAGE,
+  });
+});
+
+test('a read outside a Git checkout without --repository fails with missing_repository', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-errors-',
+  );
+  const home = folder.path;
+  const plain = join(home, 'plain');
+  await mkdir(plain);
+
+  const listed = agentBacklog(home, plain, ['items', 'list', '--json']);
+
+  const { status, reason, next } = JSON.parse(listed.stderr);
+  assert.deepEqual(
+    { exit: listed.status, stdout: listed.stdout, status, reason, next },
+    {
+      exit: 2,
+      stdout: '',
+      status: 'action_required',
+      reason: 'missing_repository',
+      next: [
+        {
+          command: 'agent-backlog items list --json --repository <REPOSITORY>',
+          argv: ['items', 'list', '--json', '--repository', '<REPOSITORY>'],
+        },
+        { command: 'agent-backlog repos list', argv: ['repos', 'list'] },
+      ],
+    },
+  );
 });
 
 test('an option of a command before the command name fails with unknown_option, while --json there runs the command', async () => {
@@ -256,15 +580,16 @@ test('an option of a command before the command name fails with unknown_option, 
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const { id } = add(home, alpha, 'listed');
+  const { id } = create(home, alpha, 'listed');
 
   const before = agentBacklog(home, alpha, [
-    '--repo',
+    '--repository',
     'alpha',
+    'items',
     'list',
     '--json',
   ]);
-  const global = agentBacklog(home, alpha, ['--json', 'list']);
+  const global = agentBacklog(home, alpha, ['--json', 'items', 'list']);
 
   assert.deepEqual(
     { ...before, stderr: JSON.parse(before.stderr) },
@@ -274,8 +599,8 @@ test('an option of a command before the command name fails with unknown_option, 
       stderr: {
         status: 'error',
         reason: 'unknown_option',
-        message: "unknown option '--repo'",
-        data: { option: '--repo' },
+        message: "unknown option '--repository'",
+        data: { option: '--repository' },
         next: [{ command: 'agent-backlog --help', argv: ['--help'] }],
       },
     },
@@ -283,7 +608,9 @@ test('an option of a command before the command name fails with unknown_option, 
   assert.deepEqual(
     {
       status: global.status,
-      ids: JSON.parse(global.stdout).map((item: { id: number }) => item.id),
+      ids: JSON.parse(global.stdout).items.map(
+        (item: { id: number }) => item.id,
+      ),
     },
     { status: 0, ids: [id] },
   );
@@ -296,27 +623,50 @@ test('an option without its value fails with missing_value, names the option and
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const added = agentBacklog(home, alpha, ['add', 'x', '--kind', '--json']);
+  const created = agentBacklog(home, alpha, [
+    'items',
+    'create',
+    '--title',
+    'x',
+    '--kind',
+    '--json',
+  ]);
 
   assert.deepEqual(
-    { ...added, stderr: JSON.parse(added.stderr) },
+    { ...created, stderr: JSON.parse(created.stderr) },
     {
       status: 2,
       stdout: '',
       stderr: {
         status: 'action_required',
         reason: 'missing_value',
-        message: "option '-k, --kind <kind>' argument missing",
-        data: { inputs: ['--kind <kind>'] },
+        message: "option '--kind <KIND>' argument missing",
+        data: { inputs: ['--kind <KIND>'] },
         next: [
           {
-            command: 'agent-backlog add x --json --kind <kind>',
-            argv: ['add', 'x', '--json', '--kind', '<kind>'],
+            command:
+              'agent-backlog items create --title x --json --kind <KIND>',
+            argv: [
+              'items',
+              'create',
+              '--title',
+              'x',
+              '--json',
+              '--kind',
+              '<KIND>',
+            ],
           },
-          { command: 'agent-backlog add --help', argv: ['add', '--help'] },
+          {
+            command: 'agent-backlog items create --help',
+            argv: ['items', 'create', '--help'],
+          },
         ],
       },
     },
   );
-  assert.equal(agentBacklog(home, alpha, ['list', '--json']).stdout, '[]\n');
+  const items = agentBacklog(home, alpha, ['items', 'list', '--all', '--json']);
+  assert.deepEqual(JSON.parse(items.stdout), {
+    items: [],
+    pagination: NO_PAGE,
+  });
 });

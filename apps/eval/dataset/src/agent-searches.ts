@@ -1,8 +1,6 @@
 import { hash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import {
   ClaudeCodeStore,
@@ -20,14 +18,13 @@ import { subDays } from 'date-fns';
 
 import type { Item, Pair } from './backlog.ts';
 
-// Once per process: the eval compiles sh-syntax's main.wasm and keeps one parser.
-const shell = new ShellParser(
-  await WebAssembly.compile(
-    await readFile(fileURLToPath(import.meta.resolve('sh-syntax/main.wasm'))),
-  ),
-);
+// Once per process: the eval compiles the installed sh-syntax main.wasm and keeps one parser.
+const shell = await ShellParser.load();
 
-/** The flag a backlog search ran with. */
+/**
+ * The kind of a backlog search: `search` by keywords (`list --search` before
+ * #8815, `items list -q|--query` since), `similar` by meaning (`--similar`).
+ */
 export type Flag = 'search' | 'similar';
 
 /**
@@ -48,6 +45,7 @@ export type SearchPair = Pair & SearchContext & { readonly flag: Flag };
 
 /**
  * The searches agents ran in the Claude Code transcripts of the last days:
+ * `agent-backlog items list -q|--query|--similar <query>` and, before #8815,
  * `agent-backlog list --search|--similar <query>`, each paired with the item
  * the agent then picked from its printed list. A pick of an item the search
  * did not print tells nothing of the query: the agent found it some other
@@ -183,8 +181,11 @@ type BacklogCall =
   | { readonly kind: 'list' }
   | { readonly kind: 'pick'; readonly id: number; readonly line: BashCall };
 
-// Every command that takes the id of the item it acts on; met takes a
-// condition id, so it is no pick.
+/**
+ * Every command that takes the id of the item it acts on, in the grammar the
+ * transcripts before #8815 hold and in its noun-verb grammar; `met` and
+ * `conditions resolve` take a condition id, so they are no pick.
+ */
 const PICKS = new Set([
   'show',
   'update',
@@ -194,7 +195,38 @@ const PICKS = new Set([
   'wait',
   'ask',
   'decide',
+  'items inspect',
+  'items update',
+  'items complete',
+  'items reopen',
+  'items delete',
+  'conditions add',
 ]);
+
+/**
+ * The flags of a keyword or meaning search, by the list command that takes
+ * them: `list` before #8815, `items list` since.
+ */
+const SEARCHES = new Map<string, readonly (readonly [string, Flag])[]>([
+  [
+    'list',
+    [
+      ['--search', 'search'],
+      ['--similar', 'similar'],
+    ],
+  ],
+  [
+    'items list',
+    [
+      ['--query', 'search'],
+      ['-q', 'search'],
+      ['--similar', 'similar'],
+    ],
+  ],
+]);
+
+/** The nouns of the noun-verb grammar; each runs its list verb when no verb follows. */
+const NOUNS = new Set(['items', 'conditions', 'repos']);
 
 /**
  * The Bash calls of each transcript, main and subagent, in order: every call
@@ -235,9 +267,8 @@ function text(content: ObservationResult['content']): string {
 
 /**
  * The lookups among the Bash calls of one transcript, in order: a search is
- * paired with the first pick of an item id (`show`, `update`, `done`,
- * `reopen`, `remove`, `wait`, `ask` or `decide <id>`) that runs after it and
- * before the next `agent-backlog list`, and the pair is shown when the
+ * paired with the first pick of an item id (`PICKS`) that runs after it and
+ * before the next list, and the pair is shown when the
  * search's output printed that id. A pick in the search's own command line
  * was chosen before the agent saw the list, and its own output can print the
  * id, so it is no shown pick. A search no such call follows gives none.
@@ -320,7 +351,7 @@ function backlogCommands(line: string): ProgramCommand[] {
     for (const item of shell.parse(line, 'bash').walk({
       cwd: null,
       home: null,
-      environment: new Map(),
+      environment: { variables: new Map(), rest: 'unknown' },
     })) {
       if (item.kind === 'program' && item.name === 'agent-backlog')
         commands.push(item);
@@ -339,21 +370,46 @@ function backlogCall(
   { args }: ProgramCommand,
   line: BashCall,
 ): BacklogCall | undefined {
-  const [command, target] = args;
-  if (command?.kind !== 'known') return undefined;
-  if (command.value === 'list') {
-    for (const flag of ['search', 'similar'] as const) {
-      const query = flagValue(args.slice(1), `--${flag}`)?.trim();
+  const called = commandOf(args);
+  if (!called) return undefined;
+  const { name, rest } = called;
+  const searches = SEARCHES.get(name);
+  if (searches) {
+    for (const [option, flag] of searches) {
+      const query = flagValue(rest, option)?.trim();
       if (query) return { kind: 'search', search: { query, flag }, line };
     }
     // A search whose query holds a variable is a list call of unknown text.
     return { kind: 'list' };
   }
-  if (PICKS.has(command.value) && target?.kind === 'known') {
+  const [target] = rest;
+  if (PICKS.has(name) && target?.kind === 'known') {
     const id = target.value.replace(/^#/, '');
     if (/^\d+$/.test(id)) return { kind: 'pick', id: Number(id), line };
   }
   return undefined;
+}
+
+/**
+ * The command an agent-backlog call ran and the words after it: the verb of
+ * the grammar before #8815 (`list`, `show`), or the noun and verb of its
+ * noun-verb grammar (`items list`), where a noun with no verb, or with an
+ * option next, runs `<noun> list`. None when the command is not known.
+ */
+function commandOf(
+  args: readonly Word[],
+): { readonly name: string; readonly rest: readonly Word[] } | undefined {
+  const [first, second] = args;
+  if (first?.kind !== 'known') return undefined;
+  if (!NOUNS.has(first.value))
+    return { name: first.value, rest: args.slice(1) };
+  if (
+    second === undefined ||
+    (second.kind === 'known' && second.value.startsWith('-'))
+  )
+    return { name: `${first.value} list`, rest: args.slice(1) };
+  if (second.kind !== 'known') return undefined;
+  return { name: `${first.value} ${second.value}`, rest: args.slice(2) };
 }
 
 /**

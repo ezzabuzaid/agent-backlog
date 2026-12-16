@@ -174,7 +174,7 @@ function BacklogWorkspace() {
             filteredItems.length === 0 ? (
               <InlineMessage
                 title="No matching items"
-                detail="Adjust the filters or use agent-backlog add from the terminal."
+                detail="Adjust the filters or use agent-backlog items create from the terminal."
               />
             ) : null}
             {filteredItems.map((item) => (

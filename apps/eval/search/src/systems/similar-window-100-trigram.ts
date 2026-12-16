@@ -17,7 +17,7 @@ import { indexCollection } from '../indexing/collection-index.ts';
 const QUERY_INSTRUCTION =
   'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
 
-// `agent-backlog list --similar` with a fusion window of 100 over a keyword index tokenized 'trigram'.
+// `agent-backlog items list --similar` with a fusion window of 100 over a keyword index tokenized 'trigram'.
 export default async function similarWindow100Trigram(
   collection: Topics,
   scope: AsyncDisposableStack,
