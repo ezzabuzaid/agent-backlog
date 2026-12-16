@@ -20,7 +20,7 @@ Commit `fa8776b` gives each judged lookup the time and session of its search, fo
 
 ## Publish
 
-A builder's last line is the command that publishes its folder with the `hf` CLI (`uv tool install huggingface_hub`, which puts `hf` in `~/.local/bin`, on the PATH). Two Nx targets run it with `HF_TOKEN` from the repo's `.env`, and each needs `--folder` and `--message`:
+A builder's last line is the command that publishes its folder with the `hf` CLI (`uv tool install huggingface_hub`, which puts `hf` in `~/.local/bin`, on the PATH). Two Nx targets run it with the devbox's Hugging Face login, and each needs `--folder` and `--message`:
 
 ```sh
 # A whole snapshot (build-collections.ts): the commit also deletes every file of the dataset that the folder lacks.
