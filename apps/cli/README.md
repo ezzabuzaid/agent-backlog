@@ -221,7 +221,7 @@ Delete the file
 and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.
 
-A file at schema 4, 5 or 6 upgrades step by step to the current schema when it
+A file at schema 4 to 8 upgrades step by step to the current schema when it
 opens; any other version fails with an explicit error. The v2 → v3 one-off migration (single-axis
 `bug`/`improvement`/`guardrail` to the two-axis model, with
 `work_type = 'internal'` backfill) and the per-repo → global consolidation were
