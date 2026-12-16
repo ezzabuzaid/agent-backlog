@@ -13,6 +13,7 @@ Every command reads `HF_TOKEN`, a token of the dataset, from the repo's `.env`. 
 
 ```sh
 npx capricious plan --root apps/eval --env-file .env
+npx capricious plan --check --root apps/eval --env-file .env
 npx capricious run lookup-search --root apps/eval --env-file .env
 ```
 
@@ -119,22 +120,22 @@ The best single winner by Success@5, `touched-0.5`, is matched by `mix-title-phr
 
 ### Graded pools (#8281 step B)
 
-The shown-pick labels count only the item the agent picked, from the output of the command it ran, so a system that puts a different but useful item first gets no credit. The judge `umbrela-haiku` (the UMBRELA prompt, `claude-haiku-5-5` through Anthropic's batch API) graded the 2,859 pairs of the `lookup-search@dev` pool that had no label (each system's top 10) from 0 to 3, for $0.38: 1,037 at 0, 1,402 at 1, 415 at 2 and 5 at 3. capricious makes a pair relevant at grade 2 or more, UMBRELA's cut, and keeps each shown pick relevant: 516 of the 2,955 pairs, a median of 4 per lookup, where the shown picks give 1. `capricious judge-check` ($0.01) graded the 83 shown picks of the pool with the same request: the judge grades 39.8% of them 2 or more and 91.6% 1 or more, so at UMBRELA's cut it calls most of the items agents picked related but not answering, and it ranks the 44 systems as the shown picks do with a Kendall tau of 0.77 on Success@5 and 0.64 on RR@10 (`output/agreements/lookup-search/dev/umbrela-haiku.json`).
+The shown-pick labels count only the item the agent picked, from the output of the command it ran, so a system that puts a different but useful item first gets no credit. The judge `umbrela-haiku` (the UMBRELA prompt, `claude-haiku-5-5` at low effort through Anthropic's batch API, fixed sampling as the model takes no temperature, each grade with its rationale) graded the 2,859 pairs of the `lookup-search@dev` pool that had no label (each system's top 10) from 0 to 3 on 2026-12-16, for $0.51: 553 at 0, 1,638 at 1, 658 at 2 and 10 at 3, none failed. capricious makes a pair relevant at grade 2 or more, UMBRELA's cut, and keeps each shown pick relevant: 764 of the 2,955 pairs, a median of 7 per lookup, where the shown picks give 1. `capricious judge-check` ($0.02) graded the 83 shown picks of the pool with the same request: the judge grades 67.5% of them 2 or more and 97.6% 1 or more, and it ranks the 44 systems as the shown picks do with a Kendall tau of 0.78 on Success@5 and 0.60 on RR@10 (`output/agreements/lookup-search/dev/umbrela-haiku.json`). The grading of 2026-12-15 (bb25bc9), under the provider's default sampling and without rationales, graded only 39.8% of the shown picks 2 or more and is replaced; capricious 0.1.29 refuses its file. `lookup-similar@dev` is graded the same way: 780 pairs for $0.16 (140 at 0, 469 at 1, 151 at 2, 20 at 3), and the judge grades 95% of its 20 shown picks 2 or more, with a tau of 0.92 on Success@5.
 
 | system               | Success@5 | RR@10  | nDCG@10 |
 | -------------------- | --------- | ------ | ------- |
-| `any-word-windows`   | 0.9271    | 0.7418 | 0.6036  |
-| `title-weight-2`     | 0.9479    | 0.7691 | 0.6093  |
-| `phrase-boost`       | 0.9271    | 0.7360 | 0.6072  |
-| `touched-0.5`        | 0.9375    | 0.7260 | 0.6025  |
-| `mix-title-phrase`   | 0.9375    | 0.7688 | 0.6154  |
-| `mix-title-touched`  | 0.9375    | 0.7373 | 0.6043  |
-| `mix-phrase-touched` | 0.9375    | 0.7249 | 0.6071  |
-| `mix-all`            | 0.9271    | 0.7301 | 0.6054  |
+| `any-word-windows`   | 0.9688    | 0.8305 | 0.6446  |
+| `title-weight-2`     | 0.9688    | 0.8242 | 0.6505  |
+| `phrase-boost`       | 0.9792    | 0.8340 | 0.6499  |
+| `touched-0.5`        | 0.9688    | 0.8039 | 0.6384  |
+| `mix-title-phrase`   | 0.9688    | 0.8320 | 0.6549  |
+| `mix-title-touched`  | 0.9688    | 0.7941 | 0.6429  |
+| `mix-phrase-touched` | 0.9792    | 0.8074 | 0.6400  |
+| `mix-all`            | 0.9688    | 0.7984 | 0.6428  |
 
-The screens' rule on the graded pools: fields passes (`title-weight-2`, Success@5 +0.0208 [-0.0208, 0.0625]), touched passes (`touched-0.5`, +0.0104 [-0.0208, 0.0521]), phrase fails (`phrase-boost`, +0.0000), recency fails (`recency-7d`, -0.1458), and the combined screen fails: the three best mixes gain +0.0104 each, and the lower end of each interval is -0.0313. `any-word-windows` already has a relevant item in its top 5 for 92.7% of the lookups, so the differences are one or two lookups. By RR@10, `title-weight-2` and `mix-title-phrase` gain +0.027, and `mix-phrase-touched` loses 0.017.
+The screens' rule on the graded pools: fields fails (`title-weight-2`, Success@5 +0.0000 [-0.0313, 0.0313]), touched fails (`touched-0.5`, +0.0000), phrase passes (`phrase-boost`, +0.0104 [0.0000, 0.0313]), recency fails (`recency-7d`, -0.1250), and the combined screen passes with `mix-phrase-touched` (+0.0104 [0.0000, 0.0313]), the candidate of the shown-pick screen. `any-word-windows` already has a relevant item in its top 5 for 96.9% of the lookups, so each difference is one lookup. By RR@10, `phrase-boost` gains +0.0035 and `mix-phrase-touched` loses 0.023.
 
-A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias, and the judge's low agreement with the picks keeps them a check. Their gains shrink here, and do not grow. The confirmation's candidate is picked again on both views when the confirmation starts.
+A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias. The two views now name the same candidate, `mix-phrase-touched`, by one lookup on each. The confirmation's candidate is picked again on both views when the confirmation starts.
 
 ## Why duplicate queries are titles
 
