@@ -12,9 +12,10 @@ import z from 'zod';
 
 import type {
   Backlog,
+  BacklogViews,
   GitRepository,
   ItemSearch,
-  RepositorySummary,
+  ViewScope,
 } from '@agent-backlog/backlog';
 import { RemoteBacklog } from '@agent-backlog/backlog-remote';
 import {
@@ -25,6 +26,7 @@ import {
   GitRepositoryRequiredError,
   resolveCurrentGitRepository,
 } from '@agent-backlog/git-repository';
+import { StoredViews } from '@agent-backlog/readiness';
 
 import {
   CliError,
@@ -72,15 +74,6 @@ type Bare = Command<[], Record<never, never>, GlobalOptions>;
 export type Consent = 'ordinary' | 'destructive' | 'severe';
 
 /**
- * Where a repository context comes from: `--repository`, every repository,
- * or the Git checkout of the working directory, which a read never registers.
- */
-export type RepositoryScope =
-  | { readonly kind: 'all' }
-  | { readonly kind: 'registered'; readonly repository: RepositorySummary }
-  | { readonly kind: 'unregistered'; readonly checkout: GitRepository };
-
-/**
  * What a command needs resolved before it acts (vercel.com/design/cli,
  * "Resolve context before effects"): none; the repository of a read; the
  * repository a write files under, which it registers (setup); or an item or
@@ -90,7 +83,7 @@ interface Contexts {
   none: undefined;
   item: undefined;
   condition: undefined;
-  repository: RepositoryScope;
+  repository: ViewScope;
   setup: GitRepository;
 }
 
@@ -136,6 +129,8 @@ interface BacklogInvocation<
   readonly repository: Backlog;
   /** The searches of the same backlog's index. */
   readonly search: ItemSearch;
+  /** The reads that answer a command in one call of the same backlog. */
+  readonly views: BacklogViews;
   readonly context: Contexts[C];
 }
 
@@ -276,14 +271,13 @@ const CONTEXT_RESOLVERS: {
 /**
  * `--repository`, else every repository with `--all` or an item selector
  * (an item ID names an item of any repository), else the checkout of the
- * working directory as it is registered, or unregistered: a read never
- * registers it.
+ * working directory; the backlog resolves it when the command reads, and a
+ * read never registers it.
  */
 async function resolveRepositoryScope({
   command,
-  repository,
   argv,
-}: ContextInput): Promise<RepositoryScope> {
+}: ContextInput): Promise<ViewScope> {
   const selector = stringOption(command, 'repository');
   const all = command.getOptionValue('all') === true;
   if (selector !== undefined && all) {
@@ -293,22 +287,11 @@ async function resolveRepositoryScope({
       '--repository',
     );
   }
-  if (selector !== undefined) {
-    return {
-      kind: 'registered',
-      repository: await repository.getRepository(selector),
-    };
-  }
+  if (selector !== undefined) return { kind: 'repository', selector };
   if (all || command.getOptionValue('item') !== undefined) {
     return { kind: 'all' };
   }
-  const checkout = currentCheckout(argv);
-  const registered = await repository.findRepositoryByGitCommonDirectory(
-    checkout.gitCommonDirectory,
-  );
-  return registered === null
-    ? { kind: 'unregistered', checkout }
-    : { kind: 'registered', repository: registered };
+  return { kind: 'checkout', checkout: currentCheckout(argv) };
 }
 
 function currentCheckout(argv: readonly string[]): GitRepository {
@@ -678,20 +661,29 @@ function commandPath(command: CommandUnknownOpts): string[] {
  * machine. A set URL never falls back to the local database: a server that
  * does not answer fails the command.
  */
-function openBacklog(
-  access: 'read-write' | 'read-only',
-): { repository: Backlog; search: ItemSearch } & Disposable {
+function openBacklog(access: 'read-write' | 'read-only'): {
+  repository: Backlog;
+  search: ItemSearch;
+  views: BacklogViews;
+} & Disposable {
   if (process.env.AGENT_BACKLOG_URL) {
     const remote = new RemoteBacklog(process.env.AGENT_BACKLOG_URL);
-    return { repository: remote, search: remote.search, [Symbol.dispose]() {} };
+    return {
+      repository: remote,
+      search: remote.search,
+      views: remote.views,
+      [Symbol.dispose]() {},
+    };
   }
   const directory = getBacklogDirectory();
   const store = new BacklogRepository(directory, {
     readOnly: access === 'read-only',
   });
+  const search = new LocalSearch(directory, store);
   return {
     repository: store,
-    search: new LocalSearch(directory, store),
+    search,
+    views: new StoredViews(store, search),
     [Symbol.dispose]: () => store.close(),
   };
 }

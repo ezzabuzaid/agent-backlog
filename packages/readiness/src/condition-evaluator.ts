@@ -2,12 +2,10 @@ import type {
   BacklogConditions,
   CheckedCondition,
   Condition,
-  ConditionCheck,
   StoredCondition,
 } from '@agent-backlog/backlog';
 
-import { GitWorkingTree } from './git-working-tree.ts';
-import { type CheckResult, NpmRegistry } from './npm-registry.ts';
+import { runChecks } from './condition-checks.ts';
 
 // A version on npm stays published, so a met published check is final. A
 // release can land any minute after a not-met answer, and a network call per
@@ -26,8 +24,6 @@ const CLEAN_RECHECK_MS = 60_000;
 export class ConditionEvaluator {
   readonly #conditions: BacklogConditions;
   readonly #refresh: boolean;
-  readonly #npm = new NpmRegistry();
-  readonly #git = new GitWorkingTree();
 
   constructor(conditions: BacklogConditions, options: { refresh: boolean }) {
     this.#conditions = conditions;
@@ -39,47 +35,31 @@ export class ConditionEvaluator {
     itemIds?: readonly number[],
   ): Promise<Map<number, Condition[]>> {
     const nowMs = await this.#conditions.nowMs();
-    const runs = new Map<string, Promise<CheckResult>>();
+    const stored = await this.#conditions.list(itemIds);
+    const ran = this.#refresh
+      ? await runChecks(
+          stored.flatMap((condition) =>
+            (condition.kind === 'published' || condition.kind === 'clean') &&
+            isStale(condition, nowMs)
+              ? [condition]
+              : [],
+          ),
+        )
+      : [];
+    const results = new Map(ran.map((check) => [check.condition.id, check]));
     const evaluated = await Promise.all(
-      (await this.#conditions.list(itemIds)).map((condition) =>
-        this.#evaluate(condition, nowMs, runs),
-      ),
+      stored.map(async (condition): Promise<Condition> => {
+        const fresh = results.get(condition.id);
+        if (fresh === undefined) return storedState(condition);
+        const check = await this.#conditions.saveCheck(
+          fresh.condition,
+          fresh.result,
+        );
+        return { ...fresh.condition, check, state: check.state };
+      }),
     );
 
     return Map.groupBy(evaluated, (condition) => condition.itemId);
-  }
-
-  async #evaluate(
-    condition: StoredCondition,
-    nowMs: number,
-    runs: Map<string, Promise<CheckResult>>,
-  ): Promise<Condition> {
-    if (
-      !this.#refresh ||
-      (condition.kind !== 'published' && condition.kind !== 'clean') ||
-      !isStale(condition, nowMs)
-    ) {
-      return storedState(condition);
-    }
-    const check = await this.#check(condition, runs);
-    return { ...condition, check, state: check.state };
-  }
-
-  async #check(
-    condition: CheckedCondition,
-    runs: Map<string, Promise<CheckResult>>,
-  ): Promise<ConditionCheck> {
-    const key =
-      condition.kind === 'published'
-        ? `published ${condition.packageName}@${condition.range}`
-        : `clean ${condition.gitCommonDirectory} ${condition.glob}`;
-    const result =
-      runs.get(key) ??
-      (condition.kind === 'published'
-        ? this.#npm.check(condition.packageName, condition.range)
-        : this.#git.checkClean(condition.gitCommonDirectory, condition.glob));
-    runs.set(key, result);
-    return await this.#conditions.saveCheck(condition, await result);
   }
 }
 

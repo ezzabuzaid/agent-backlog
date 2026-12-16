@@ -113,7 +113,11 @@ export class ConditionRepository implements BacklogConditions {
     );
   }
 
-  /** The conditions of every kind whose kind row matches `scope`, oldest first. */
+  /**
+   * The conditions of every kind whose kind row matches `scope`, oldest
+   * first: by id, which AUTOINCREMENT gives in the order of creation, since
+   * the conditions that one command adds can share a millisecond.
+   */
   #read(scope: string, parameters: SQLInputValue[]): StoredCondition[] {
     return [
       ...this.#all(
@@ -168,7 +172,7 @@ export class ConditionRepository implements BacklogConditions {
          WHERE ${scope}`,
         parameters,
       ).map(toDecision),
-    ].sort((first, second) => first.createdAtMs - second.createdAtMs);
+    ].sort((first, second) => first.id - second.id);
   }
 
   saveCheck(

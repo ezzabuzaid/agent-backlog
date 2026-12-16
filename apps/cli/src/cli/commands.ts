@@ -10,34 +10,37 @@ import type {
   BacklogKind,
   BacklogStats,
   BacklogStatus,
-  Condition,
+  BacklogViews,
+  CheckedCondition,
   ConditionInput,
+  EvaluatedItem,
   GitRepository,
   ItemAction,
   ItemSearch,
+  ItemSelection,
+  RanCheck,
   Readiness,
-  ReadyEntry,
+  ReadyAnswer,
   SessionWrite,
   StoredCondition,
   UpdateBacklogItem,
+  ViewScope,
   WorkType,
 } from '@agent-backlog/backlog';
 import {
   ConditionAlreadyMetError,
   STATS_WINDOW_DAYS,
-  readinessOf,
 } from '@agent-backlog/backlog';
 import {
   GitRepositoryRequiredError,
   resolveCurrentGitRepository,
 } from '@agent-backlog/git-repository';
-import { ConditionEvaluator } from '@agent-backlog/readiness';
+import { runChecks } from '@agent-backlog/readiness';
 
 import {
   type CommandNode,
   type GlobalOptions,
   type Renamed,
-  type RepositoryScope,
   backlogCommand,
   commandGroup,
   standaloneCommand,
@@ -88,6 +91,7 @@ const SIMILAR_LIMIT = 10;
 interface Session {
   readonly repository: Backlog;
   readonly search: ItemSearch;
+  readonly views: BacklogViews;
   readonly modes: { readonly json: boolean };
   readonly session: string | undefined;
 }
@@ -216,40 +220,44 @@ export const COMMANDS: readonly CommandNode[] = [
               parseLimit,
             ),
         async run(invocation) {
-          const { options, context, modes } = invocation;
+          const { options, context, modes, views } = invocation;
           // The options are checked before the scope can end the run.
-          const selection = selectionOf(options);
-          if (context.kind === 'unregistered') {
-            listUnregistered(invocation, context.checkout, 'items');
+          const select = selectionOf(options);
+          const snapshot = await views.snapshot({
+            scope: context,
+            select,
+            filters: filtersOf(options),
+          });
+          if (snapshot.scope === 'unregistered') {
+            listUnregistered(invocation, snapshot.checkout, 'items');
             return;
           }
-          const filters = {
-            ...filtersOf(options),
-            repositoryId: scopeId(context),
-          };
-          if (selection.kind === 'session') {
-            await listSessionItems(
-              invocation,
-              selection.session,
-              options,
-              filters,
+          if (snapshot.select === 'session') {
+            const listed = (
+              await checked(views, snapshot.items, snapshot.staleChecks)
+            )
+              .map(withoutConditions)
+              .filter((item) => inReadiness(options.readiness, item.readiness))
+              .slice(0, options.limit);
+            if (modes.json) printJson(list('items', listed));
+            else printSessionItems(listed);
+            return;
+          }
+          if (snapshot.select === 'similar' && snapshot.warning !== undefined) {
+            const { warning } = snapshot;
+            process.stderr.write(
+              `${warning.name} [${warning.code}]: ${warning.message}\n`,
             );
-            return;
           }
-          const items = await matchingItems(invocation, selection, filters)();
-          const conditions = await evaluateConditions(
-            invocation.repository,
-            items
-              .filter((item) => item.status === 'open')
-              .map((item) => item.id),
-          );
-          const listed = items
-            .map((item) => ({
-              ...item,
-              readiness: readinessOf(item, conditions.get(item.id) ?? []),
-            }))
+          const listed = (
+            await checked(views, snapshot.items, snapshot.staleChecks)
+          )
+            .map(withoutConditions)
             .filter((item) => inReadiness(options.readiness, item.readiness))
-            .slice(0, selection.kind === 'similar' ? undefined : options.limit);
+            .slice(
+              0,
+              snapshot.select === 'similar' ? undefined : options.limit,
+            );
           if (modes.json) printJson(list('items', listed));
           else printItems(listed);
         },
@@ -264,12 +272,9 @@ export const COMMANDS: readonly CommandNode[] = [
         declare: (command) =>
           command.argument('<item>', 'Item ID', parseItemId),
         async run(invocation) {
-          const view = await itemView(
-            invocation.repository,
-            invocation.operands[0],
-          );
-          if (invocation.modes.json) printJson({ item: view.json });
-          else view.print();
+          const item = await itemView(invocation.views, invocation.operands[0]);
+          if (invocation.modes.json) printJson({ item });
+          else printEvaluatedItem(item);
         },
       }),
       backlogCommand({
@@ -293,7 +298,7 @@ export const COMMANDS: readonly CommandNode[] = [
               .option('--source <TEXT>', 'Agent, task, or session reference'),
           ),
         async run(invocation) {
-          const { options, prompts, repository, context } = invocation;
+          const { options, prompts, repository, views, context } = invocation;
           prompts.requireInputs([
             [
               ['--title', '<TEXT>'],
@@ -315,14 +320,14 @@ export const COMMANDS: readonly CommandNode[] = [
             await resolveConditions(options, repository),
             writtenBy(invocation, 'add'),
           );
-          const view = await itemView(repository, created.id);
+          const view = await itemView(views, created.id);
           if (invocation.modes.json) {
             printJson({
-              item: view.json,
+              item: view,
               outcome: 'created',
               next: [inspectItem(created.id)],
             });
-          } else view.print();
+          } else printEvaluatedItem(view);
         },
       }),
       backlogCommand({
@@ -455,10 +460,11 @@ export const COMMANDS: readonly CommandNode[] = [
         declare: (command) => command,
         async run({ context, repository, modes }) {
           const sinceMs = subDays(new Date(), STATS_WINDOW_DAYS).getTime();
+          const scope = await resolveScope(repository, context);
           const stats =
-            context.kind === 'unregistered'
+            scope.kind === 'unregistered'
               ? noStats(sinceMs)
-              : await repository.stats(scopeId(context), sinceMs);
+              : await repository.stats(scope.repositoryId, sinceMs);
           if (modes.json) printJson({ stats });
           else printStats(stats);
         },
@@ -496,35 +502,35 @@ export const COMMANDS: readonly CommandNode[] = [
             )
             .option('-n, --limit <NUMBER>', 'How many conditions', parseLimit),
         async run(invocation) {
-          const { options, context, repository, modes } = invocation;
-          if (context.kind === 'unregistered') {
-            listUnregistered(invocation, context.checkout, 'conditions');
+          const { options, context, views, modes } = invocation;
+          const snapshot = await views.snapshot({
+            scope: context,
+            select:
+              options.item === undefined
+                ? { kind: 'filters' }
+                : { kind: 'ids', ids: options.item },
+            filters: options.item === undefined ? { status: 'open' } : {},
+          });
+          if (snapshot.scope === 'unregistered') {
+            listUnregistered(invocation, snapshot.checkout, 'conditions');
             return;
           }
-          const repositoryId = scopeId(context);
-          const items =
-            options.item === undefined
-              ? await repository.list({ repositoryId, status: 'open' })
-              : await repository.listIds(options.item, { repositoryId });
           const { kind, state } = options;
           // Only published and clean conditions are checked by npm or Git.
           const refresh =
             kind === undefined || kind === 'published' || kind === 'clean';
-          const evaluated = await new ConditionEvaluator(
-            repository.conditions,
-            {
-              refresh,
-            },
-          ).evaluate(items.map((item) => item.id));
+          const items = await checked(
+            views,
+            snapshot.items,
+            refresh ? snapshot.staleChecks : [],
+          );
           const listed = items
             .flatMap((item) =>
-              (evaluated.get(item.id) ?? []).map(
-                (condition): ListedCondition => ({
-                  ...condition,
-                  itemTitle: item.title,
-                  itemRepositoryName: item.repositoryName,
-                }),
-              ),
+              item.conditions.map((condition): ListedCondition => ({
+                ...condition,
+                itemTitle: item.title,
+                itemRepositoryName: item.repositoryName,
+              })),
             )
             .filter(
               (condition) =>
@@ -547,9 +553,13 @@ export const COMMANDS: readonly CommandNode[] = [
         declare: (command) =>
           conditionOptions(command.argument('<item>', 'Item ID', parseItemId)),
         async run(invocation) {
-          const { operands, options, repository, modes } = invocation;
+          const { operands, options, repository, views, modes } = invocation;
           const [id] = operands;
-          await repository.get(id);
+          const before = new Set(
+            (await views.item(id)).item.conditions.map(
+              (condition) => condition.id,
+            ),
+          );
           const conditions = await resolveConditions(options, repository);
           if (conditions.length === 0) {
             const inputs = [
@@ -566,11 +576,6 @@ export const COMMANDS: readonly CommandNode[] = [
               next: [nextCommand(['conditions', 'add', '--help'])],
             });
           }
-          const before = new Set(
-            (await repository.conditions.list([id])).map(
-              (condition) => condition.id,
-            ),
-          );
           await repository.conditions.add(
             id,
             conditions,
@@ -579,18 +584,18 @@ export const COMMANDS: readonly CommandNode[] = [
               conditions.some((c) => c.kind === 'decision') ? 'ask' : 'wait',
             ),
           );
-          const view = await itemView(repository, id);
+          const view = await itemView(views, id);
           const added = view.conditions.filter(
             (condition) => !before.has(condition.id),
           );
           if (modes.json) {
             printJson({
-              item: view.json,
+              item: view,
               conditions: added,
               outcome: added.length > 0 ? 'added' : 'unchanged',
               next: [inspectItem(id)],
             });
-          } else view.print();
+          } else printEvaluatedItem(view);
         },
       }),
       backlogCommand({
@@ -605,7 +610,8 @@ export const COMMANDS: readonly CommandNode[] = [
             .argument('<condition>', 'Condition ID', parseConditionId)
             .option('--dry-run', 'Show what it would remove; change nothing'),
         async run(invocation) {
-          const { operands, options, repository, modes, confirm } = invocation;
+          const { operands, options, repository, views, modes, confirm } =
+            invocation;
           const [id] = operands;
           const condition = await repository.conditions.get(id);
           const words = recordedWords(condition);
@@ -640,7 +646,7 @@ export const COMMANDS: readonly CommandNode[] = [
             });
             return;
           }
-          (await itemView(repository, removed.itemId)).print();
+          printEvaluatedItem(await itemView(views, removed.itemId));
         },
       }),
       backlogCommand({
@@ -658,20 +664,21 @@ export const COMMANDS: readonly CommandNode[] = [
               'The note of an until condition, or the answer of a decision',
             ),
         async run(invocation) {
-          const { operands, options, prompts, repository, modes } = invocation;
+          const { operands, options, prompts, repository, views, modes } =
+            invocation;
           const [id] = operands;
           const condition = await repository.conditions.get(id);
           const resolved = await resolveCondition(invocation, condition, () =>
             prompts.text(options.message, 'A message', ['--message', '<TEXT>']),
           );
-          const view = await itemView(repository, condition.itemId);
+          const view = await itemView(views, condition.itemId);
           if (modes.json) {
             printJson({
               condition: view.conditions.find((each) => each.id === id),
               outcome: resolved ? 'resolved' : 'unchanged',
               next: [inspectItem(condition.itemId)],
             });
-          } else view.print();
+          } else printEvaluatedItem(view);
         },
       }),
     ],
@@ -778,12 +785,14 @@ export const COMMANDS: readonly CommandNode[] = [
     result: LIST_RESULT('items'),
     declare: (command) => command,
     async run(invocation) {
-      const { context } = invocation;
-      if (context.kind === 'unregistered') {
-        listUnregistered(invocation, context.checkout, 'items');
+      const { context, views, modes } = invocation;
+      const answer = await ready(views, context);
+      if (answer.kind === 'unregistered') {
+        listUnregistered(invocation, answer.checkout, 'items');
         return;
       }
-      await listReady(invocation, scopeId(context));
+      if (modes.json) printJson(list('items', answer.items));
+      else printReady(answer.items);
     },
   }),
   backlogCommand({
@@ -893,11 +902,34 @@ function listUnregistered(
   });
 }
 
-/** The repository ID of a resolved scope; none for every repository. */
-function scopeId(
-  scope: Exclude<RepositoryScope, { kind: 'unregistered' }>,
-): number | undefined {
-  return scope.kind === 'all' ? undefined : scope.repository.id;
+/**
+ * The repository of a scope, by its ID, as `items stats` reads it: none for
+ * every repository, and a checkout that is not registered stays so.
+ */
+async function resolveScope(
+  repository: Backlog,
+  scope: ViewScope,
+): Promise<
+  | { kind: 'unregistered' }
+  | { kind: 'resolved'; repositoryId: number | undefined }
+> {
+  switch (scope.kind) {
+    case 'all':
+      return { kind: 'resolved', repositoryId: undefined };
+    case 'repository':
+      return {
+        kind: 'resolved',
+        repositoryId: (await repository.getRepository(scope.selector)).id,
+      };
+    case 'checkout': {
+      const registered = await repository.findRepositoryByGitCommonDirectory(
+        scope.checkout.gitCommonDirectory,
+      );
+      return registered === null
+        ? { kind: 'unregistered' }
+        : { kind: 'resolved', repositoryId: registered.id };
+    }
+  }
 }
 
 /** The result of a --dry-run: what it read, and the effects it would have. */
@@ -1030,53 +1062,41 @@ async function resolveCondition(
   }
 }
 
-async function listReady(
-  invocation: Session,
-  repositoryId: number | undefined,
-) {
-  const { repository, modes } = invocation;
-  const items = await repository.list({ repositoryId, status: 'open' });
-  const conditions = await evaluateConditions(
-    repository,
-    items.map((item) => item.id),
-  );
-  const evaluated = items.map((item) => {
-    const itemConditions = conditions.get(item.id) ?? [];
-    return {
-      item,
-      conditions: itemConditions,
-      readiness: readinessOf(item, itemConditions),
-    };
-  });
-  const newlyReady = await repository.conditions.markReady(
-    items.map((item) => item.id),
-    evaluated
-      .filter((entry) => entry.readiness === 'ready')
-      .map((entry) => entry.item.id),
-  );
-  const entries = evaluated.flatMap(
-    ({ item, conditions: itemConditions, readiness }): ReadyEntry[] => {
-      if (readiness === 'ready') {
-        return [
-          { ...item, readiness, newlyReady: newlyReady.includes(item.id) },
-        ];
-      }
-      if (readiness === 'unknown') {
-        return [
-          {
-            ...item,
-            readiness,
-            unknownConditions: itemConditions.filter(
-              (condition) => condition.state === 'unknown',
-            ),
-          },
-        ];
-      }
-      return [];
+// A check saved by the second call can only be stale again when a condition
+// came between the calls; past this many calls the rest are unknown.
+const READY_CALLS = 2;
+
+/**
+ * The entries of `ready` for the scope: when the backlog answers that checks
+ * are stale, it runs them here and calls again with their results. The
+ * checks still stale after `READY_CALLS` calls are saved as unknown, so
+ * the calls end.
+ */
+async function ready(
+  views: BacklogViews,
+  scope: ViewScope,
+): Promise<Exclude<ReadyAnswer, { kind: 'checks-needed' }>> {
+  let answer = await views.ready(scope);
+  for (let call = 1; answer.kind === 'checks-needed'; call++) {
+    answer = await views.ready(
+      scope,
+      call < READY_CALLS
+        ? await runChecks(answer.staleChecks)
+        : notChecked(answer.staleChecks),
+    );
+  }
+  return answer;
+}
+
+/** Each check as unknown: `ready` gave up running it. */
+function notChecked(conditions: readonly CheckedCondition[]): RanCheck[] {
+  return conditions.map((condition) => ({
+    condition,
+    result: {
+      state: 'unknown',
+      detail: 'Not checked: it became stale while ready ran its checks.',
     },
-  );
-  if (modes.json) printJson(list('items', entries));
-  else printReady(entries);
+  }));
 }
 
 interface FilterOptions {
@@ -1100,23 +1120,11 @@ function filtersOf(options: FilterOptions): BacklogFilters {
   };
 }
 
-/**
- * What `items list` selects: the items a session wrote, the items of IDs,
- * the best matches of words or of a text's meaning, or the items of the
- * filters. Each takes one, so options of two fail before any work.
- */
-type Selection =
-  | { readonly kind: 'session'; readonly session: string }
-  | { readonly kind: 'ids'; readonly ids: readonly number[] }
-  | { readonly kind: 'keywords'; readonly words: string }
-  | { readonly kind: 'similar'; readonly text: string; readonly limit: number }
-  | { readonly kind: 'filters' };
-
-type Search = Exclude<Selection, { kind: 'session' }>;
+type Search = Exclude<ItemSelection, { kind: 'session' }>;
 
 function selectionOf(
   options: SearchOptions & { readonly session?: string },
-): Selection {
+): ItemSelection {
   if (options.session !== undefined) {
     if (!options.session.trim()) {
       throw invalidArguments('--session takes a session ID.', '--session');
@@ -1171,34 +1179,6 @@ function searchOf(options: SearchOptions): Search {
   return { kind: 'filters' };
 }
 
-/** The items that a session wrote, each with the session's writes to it. */
-async function listSessionItems(
-  { repository, modes }: Session,
-  session: string,
-  options: { readonly readiness?: Readiness[]; readonly limit?: number },
-  filters: BacklogFilters,
-) {
-  const items = await repository.listWrittenBy(session, filters);
-  const conditions = await evaluateConditions(
-    repository,
-    items.filter((item) => item.status === 'open').map((item) => item.id),
-  );
-  const events = await repository.eventsOf(
-    session,
-    items.map((item) => item.id),
-  );
-  const listed = items
-    .map((item) => ({
-      ...item,
-      readiness: readinessOf(item, conditions.get(item.id) ?? []),
-      sessionEvents: events[item.id] ?? [],
-    }))
-    .filter((item) => inReadiness(options.readiness, item.readiness))
-    .slice(0, options.limit);
-  if (modes.json) printJson(list('items', listed));
-  else printSessionItems(listed);
-}
-
 /**
  * The items of a selection within the filters; a search gives them best
  * match first. Each call searches again, so it sees every write before it.
@@ -1243,18 +1223,48 @@ function resolveCheckout(folder: string): GitRepository {
   }
 }
 
-/** An item with its readiness and evaluated conditions, for a result or a note. */
-async function itemView(repository: Backlog, id: number) {
-  const item = await repository.get(id);
-  const conditions = (await evaluateConditions(repository, [id])).get(id) ?? [];
-  const readiness = readinessOf(item, conditions);
-  return {
-    conditions,
-    json: { ...item, readiness, conditions },
-    print: () => {
-      printItemWithConditions(item, readiness, conditions);
-    },
-  };
+/**
+ * The item with its readiness and conditions, after the checks of its
+ * conditions that were stale ran here.
+ */
+async function itemView(
+  views: BacklogViews,
+  id: number,
+): Promise<EvaluatedItem> {
+  const { item, staleChecks } = await views.item(id);
+  const [checkedItem = item] = await checked(views, [item], staleChecks);
+  return checkedItem;
+}
+
+function printEvaluatedItem(item: EvaluatedItem) {
+  printItemWithConditions(item, item.readiness, item.conditions);
+}
+
+/**
+ * The items, after the stale checks of their conditions ran here: each item
+ * of a saved check as the save answers it, with one call for every check.
+ */
+async function checked<Item extends EvaluatedItem>(
+  views: BacklogViews,
+  items: readonly Item[],
+  staleChecks: readonly CheckedCondition[],
+): Promise<Item[]> {
+  if (staleChecks.length === 0) return [...items];
+  const saved = new Map(
+    (await views.saveChecks(await runChecks(staleChecks))).map((item) => [
+      item.id,
+      item,
+    ]),
+  );
+  return items.map((item) => ({ ...item, ...saved.get(item.id) }));
+}
+
+/** An item as a list shows it: its readiness without its conditions. */
+function withoutConditions<Item extends EvaluatedItem>({
+  conditions: _conditions,
+  ...item
+}: Item): Omit<Item, 'conditions'> {
+  return item;
 }
 
 async function setItemStatus(
@@ -1279,15 +1289,6 @@ async function setItemStatus(
   } else printItem(item);
 }
 
-function evaluateConditions(
-  repository: Backlog,
-  itemIds: readonly number[],
-): Promise<Map<number, Condition[]>> {
-  return new ConditionEvaluator(repository.conditions, {
-    refresh: true,
-  }).evaluate(itemIds);
-}
-
 interface ConditionOptions {
   readonly blockedBy: readonly number[];
   readonly published: readonly string[];
@@ -1298,19 +1299,17 @@ interface ConditionOptions {
 
 /**
  * The conditions of --blocked-by, --published, --clean, --event and
- * --question: an item of --blocked-by and a repository of --clean must
- * exist.
+ * --question: a repository of --clean must exist, and the backlog refuses
+ * an item of --blocked-by that does not.
  */
 async function resolveConditions(
   options: ConditionOptions,
   repository: Backlog,
 ): Promise<ConditionInput[]> {
-  const blockedBy = await Promise.all(
-    options.blockedBy.map(async (blockingItemId): Promise<ConditionInput> => {
-      await repository.get(blockingItemId);
-      return { kind: 'blocked-by', blockingItemId };
-    }),
-  );
+  const blockedBy = options.blockedBy.map((blockingItemId): ConditionInput => ({
+    kind: 'blocked-by',
+    blockingItemId,
+  }));
   const published = options.published.map((value): ConditionInput => {
     const separator = value.lastIndexOf('@');
     if (separator <= 0 || separator === value.length - 1) {

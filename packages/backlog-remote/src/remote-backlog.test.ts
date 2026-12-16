@@ -788,8 +788,8 @@ test('an item view answers the item with its conditions evaluated from the store
     ]),
     [
       ['blocked-by', 'not-met'],
-      ['published', 'unknown'],
       ['until', 'not-met'],
+      ['published', 'unknown'],
     ],
   );
   assert.deepEqual(
