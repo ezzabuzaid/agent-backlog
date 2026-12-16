@@ -51,6 +51,7 @@ export {
   ConditionNotFoundError,
   NoOpenDecisionError,
   OpenDecisionExistsError,
+  RepositoryNotEmptyError,
   RepositoryNotFoundError,
 } from './domain/errors.ts';
 export type {

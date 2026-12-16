@@ -453,10 +453,13 @@ test('an until condition marked met a second time is refused and keeps the first
 
   assert.equal(again.status, 1);
   assert.equal(again.stdout, '');
-  assert.equal(
-    again.stderr,
-    `Until condition #${conditionId} is already met.\n`,
-  );
+  assert.deepEqual(JSON.parse(again.stderr), {
+    status: 'error',
+    reason: 'condition_already_met',
+    message: `Until condition #${conditionId} is already met.`,
+    data: {},
+    next: [],
+  });
   const shown = (
     await agentBacklog(root, repo, ['show', String(item.id)])
   ).json();

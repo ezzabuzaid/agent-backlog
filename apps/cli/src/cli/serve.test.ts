@@ -40,7 +40,7 @@ async function gitRepository(root: string, name: string) {
  */
 const SILENT_ORIGIN = 'http://127.0.0.1:1';
 
-test('a command with AGENT_BACKLOG_URL where no server answers fails with one plain line, and opens no local database', async () => {
+test('a command with AGENT_BACKLOG_URL where no server answers fails with one network_error line, and opens no local database', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-serve-',
   );
@@ -52,7 +52,13 @@ test('a command with AGENT_BACKLOG_URL where no server answers fails with one pl
   assert.deepEqual(listed, {
     status: 1,
     stdout: '',
-    stderr: `agent-backlog server at ${SILENT_ORIGIN} does not answer\n`,
+    stderr: `${JSON.stringify({
+      status: 'error',
+      reason: 'network_error',
+      message: `agent-backlog server at ${SILENT_ORIGIN} does not answer`,
+      data: {},
+      next: [{ command: 'agent-backlog doctor', argv: ['doctor'] }],
+    })}\n`,
   });
   await assert.rejects(access(join(home, '.agent-backlog')), {
     code: 'ENOENT',

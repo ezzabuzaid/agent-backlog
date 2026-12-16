@@ -68,11 +68,20 @@ test('add --repo with an unknown repository fails and files nothing', async () =
     '--json',
   ]);
 
-  assert.deepEqual(added, {
-    status: 1,
-    stdout: '',
-    stderr: 'Repository "alpha" was not found.\n',
-  });
+  assert.deepEqual(
+    { ...added, stderr: JSON.parse(added.stderr) },
+    {
+      status: 1,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'repository_not_found',
+        message: 'Repository "alpha" was not found.',
+        data: {},
+        next: [{ command: 'agent-backlog repos', argv: ['repos'] }],
+      },
+    },
+  );
   const items = agentBacklog(root, beta, ['list', '--all-repos', '--json']);
   assert.deepEqual(JSON.parse(items.stdout), []);
 });
@@ -175,11 +184,20 @@ test('update --repo with an unknown repository fails and leaves the item where i
     '--json',
   ]);
 
-  assert.deepEqual(moved, {
-    status: 1,
-    stdout: '',
-    stderr: 'Repository "gamma" was not found.\n',
-  });
+  assert.deepEqual(
+    { ...moved, stderr: JSON.parse(moved.stderr) },
+    {
+      status: 1,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'repository_not_found',
+        message: 'Repository "gamma" was not found.',
+        data: {},
+        next: [{ command: 'agent-backlog repos', argv: ['repos'] }],
+      },
+    },
+  );
   const shown = agentBacklog(root, beta, ['show', String(id), '--json']);
   assert.equal(JSON.parse(shown.stdout).repositoryName, 'beta');
 });
@@ -298,11 +316,30 @@ test('repos move refuses a folder whose repository holds items, and changes noth
     '--json',
   ]);
 
-  assert.deepEqual(result, {
-    status: 1,
-    stdout: '',
-    stderr: `The folder is already repository "beta" (#${betaId}) at ${await realpath(join(beta, '.git'))}, which holds 1 item; move or remove them first.\n`,
-  });
+  const gitCommonDirectory = await realpath(join(beta, '.git'));
+  assert.deepEqual(
+    { ...result, stderr: JSON.parse(result.stderr) },
+    {
+      status: 1,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'repository_not_empty',
+        message: `The folder is already repository "beta" (#${betaId}) at ${gitCommonDirectory}, which holds 1 item; move or remove them first.`,
+        data: {
+          repository: { id: betaId, name: 'beta', gitCommonDirectory },
+          itemCount: 1,
+          cleanConditionCount: 0,
+        },
+        next: [
+          {
+            command: `agent-backlog list --repo ${betaId}`,
+            argv: ['list', '--repo', String(betaId)],
+          },
+        ],
+      },
+    },
+  );
   assert.equal(agentBacklog(root, root, ['repos', '--json']).stdout, before);
 });
 
@@ -325,11 +362,20 @@ test('repos move to a folder that is no Git checkout fails and changes nothing',
     '--json',
   ]);
 
-  assert.deepEqual(result, {
-    status: 1,
-    stdout: '',
-    stderr: `"${plain}" is not a Git checkout.\n`,
-  });
+  assert.deepEqual(
+    { ...result, stderr: JSON.parse(result.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'invalid_arguments',
+        message: `"${plain}" is not a Git checkout.`,
+        data: { fields: ['<new folder>'] },
+        next: [],
+      },
+    },
+  );
   assert.equal(agentBacklog(root, root, ['repos', '--json']).stdout, before);
 });
 
@@ -539,7 +585,7 @@ test("an item that two sessions write is listed for each, with only that session
   assert.deepEqual(listOf('session-b'), [[shared, ['done']]]);
 });
 
-test('a failed command with --json writes its error as one plain line on stderr and nothing on stdout', async () => {
+test('a failed command with --json writes its error as one JSON line on stderr and nothing on stdout', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
   );
@@ -548,11 +594,26 @@ test('a failed command with --json writes its error as one plain line on stderr 
 
   const shown = agentBacklog(root, alpha, ['show', '424242', '--json']);
 
-  assert.deepEqual(shown, {
-    status: 1,
-    stdout: '',
-    stderr: 'Backlog item #424242 was not found.\n',
-  });
+  assert.deepEqual(
+    {
+      ...shown,
+      stderr: shown.stderr.split('\n').map((line) => line && JSON.parse(line)),
+    },
+    {
+      status: 1,
+      stdout: '',
+      stderr: [
+        {
+          status: 'error',
+          reason: 'item_not_found',
+          message: 'Backlog item #424242 was not found.',
+          data: {},
+          next: [{ command: 'agent-backlog list', argv: ['list'] }],
+        },
+        '',
+      ],
+    },
+  );
 });
 
 test('add with an unknown kind fails, names the valid kinds and files nothing', async () => {
@@ -572,11 +633,21 @@ test('add with an unknown kind fails, names the valid kinds and files nothing', 
     '--json',
   ]);
 
-  assert.deepEqual(added, {
-    status: 1,
-    stdout: '',
-    stderr: 'Unknown kind "bogus". Valid kinds: feature, defect, risk, debt.\n',
-  });
+  assert.deepEqual(
+    { ...added, stderr: JSON.parse(added.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'invalid_arguments',
+        message:
+          'Unknown kind "bogus". Valid kinds: feature, defect, risk, debt.',
+        data: { fields: ['--kind'] },
+        next: [],
+      },
+    },
+  );
   const items = agentBacklog(root, alpha, ['list', '--all-repos', '--json']);
   assert.deepEqual(JSON.parse(items.stdout), []);
 });
@@ -598,12 +669,21 @@ test('add with an unknown work type fails, names the valid work types and files 
     '--json',
   ]);
 
-  assert.deepEqual(added, {
-    status: 1,
-    stdout: '',
-    stderr:
-      'Unknown work type "bogus". Valid work types: business, internal, change, unplanned.\n',
-  });
+  assert.deepEqual(
+    { ...added, stderr: JSON.parse(added.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'invalid_arguments',
+        message:
+          'Unknown work type "bogus". Valid work types: business, internal, change, unplanned.',
+        data: { fields: ['--work-type'] },
+        next: [],
+      },
+    },
+  );
   const items = agentBacklog(root, alpha, ['list', '--all-repos', '--json']);
   assert.deepEqual(JSON.parse(items.stdout), []);
 });
@@ -622,11 +702,20 @@ test('list with an unknown status fails and names the valid statuses', async () 
     '--json',
   ]);
 
-  assert.deepEqual(listed, {
-    status: 1,
-    stdout: '',
-    stderr: 'Unknown status "bogus". Valid statuses: open, done.\n',
-  });
+  assert.deepEqual(
+    { ...listed, stderr: JSON.parse(listed.stderr) },
+    {
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'invalid_arguments',
+        message: 'Unknown status "bogus". Valid statuses: open, done.',
+        data: { fields: ['--status'] },
+        next: [],
+      },
+    },
+  );
 });
 
 test('a run stores the compiled code of its modules in the compile cache of its temporary folder', async () => {

@@ -3,7 +3,6 @@ import * as clack from '@clack/prompts';
 import type { Backlog, BacklogItem } from '@agent-backlog/backlog';
 
 import { printItem } from './presentation.ts';
-import { requireInteractive } from './prompts.ts';
 
 const EXIT_ID = 0;
 
@@ -11,8 +10,6 @@ export async function exploreBacklog(
   repository: Backlog,
   matching: () => Promise<BacklogItem[]>,
 ): Promise<void> {
-  requireInteractive('The explore command requires an interactive terminal.');
-
   while (true) {
     const items = await matching();
     if (items.length === 0) {

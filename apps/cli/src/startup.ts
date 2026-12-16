@@ -11,6 +11,13 @@ const env = z.object({
   // The OpenAI-compatible base URL of the llama.cpp server of --similar, such
   // as http://127.0.0.1:8080/v1; unset, --similar fails and keywords work.
   AGENT_BACKLOG_EMBEDDING_URL: z.url({ protocol: /^https?$/ }).optional(),
+  // Set by a CI runner or an agent: a run with any of them never prompts
+  // (vercel.com/design/cli, "Resolve modes independently"). Claude Code sets
+  // CLAUDECODE and CLAUDE_CODE_ENTRYPOINT; AI_AGENT is the cross-vendor name.
+  CI: z.string().optional(),
+  CLAUDECODE: z.string().optional(),
+  CLAUDE_CODE_ENTRYPOINT: z.string().optional(),
+  AI_AGENT: z.string().optional(),
 });
 
 const result = env.safeParse(process.env);

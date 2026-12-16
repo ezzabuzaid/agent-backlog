@@ -38,9 +38,9 @@ the machine of the command. Unset, the command opens the local database, as
 before. A request that gets no answer is sent again, up to 4 sends within
 10 s: a read always, a write only when its connection never opened, so a write
 is never applied twice. A set URL never falls back to the local database: when
-the server still does not answer, the command fails with one line,
-`agent-backlog server at <url> does not answer` (on stderr under `--json`,
-with exit code 1 and nothing on stdout). The explorer reads the same variable.
+the server still does not answer, the command fails with
+`agent-backlog server at <url> does not answer`, reason `network_error` and
+exit code 1. The explorer reads the same variable.
 
 ## Install the global command
 
@@ -80,8 +80,19 @@ agent-backlog list --kind defect --json
 agent-backlog done 1
 ```
 
-With `--json`, a failed command writes its error as one plain line to stderr, nothing to stdout,
-and exits 1.
+A failed command writes its message and next command to stderr. With `--json`
+it writes nothing to stdout and one single-line JSON document to stderr:
+`{status, reason, message, data, next, userActionRequired?}`, where `status` is
+`action_required` when an input or a human's approval would let it run. Exit
+codes: 2 for a usage error or a missing input, 1 for any other failure, 130 for
+a cancel. With `--json`, `--non-interactive`, `CI`, an agent (`CLAUDECODE`,
+`CLAUDE_CODE_ENTRYPOINT`, `AI_AGENT`) or no terminal, nothing prompts: a
+missing input fails with `missing_value`, and `remove` without `--yes` with
+`confirmation_required`. `agent-backlog <command> --help` shows each command's
+own options; an option of another command fails with `unknown_option`.
+A command's options come after its name: only `--json` and
+`--non-interactive` may come before it, so `agent-backlog --repo x list` fails
+with `unknown_option` where `agent-backlog list --repo x` runs.
 
 Every item is classified on two axes:
 

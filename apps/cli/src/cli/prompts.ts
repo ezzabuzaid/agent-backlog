@@ -1,232 +1,210 @@
 import * as clack from '@clack/prompts';
 
-import {
-  BACKLOG_KINDS,
-  type BacklogKind,
-  type BacklogStatus,
-  WORK_TYPES,
-  type WorkType,
-  isBacklogKind,
-  isBacklogStatus,
-  isWorkType,
-} from '@agent-backlog/backlog';
+import type { BacklogKind, WorkType } from '@agent-backlog/backlog';
 
-import { type CliCommand, isCliCommand } from './arguments.ts';
+import { CliError, nextCommand } from './errors.ts';
 
-export class CliCancelledError extends Error {
-  constructor() {
-    super('Cancelled.');
-    this.name = 'CliCancelledError';
-  }
+/** An input a run lacks, as the words that would give it: `--kind <kind>`, `<question>`. */
+export type Input = readonly string[];
+
+/** A write that needs consent: the question and its effects. */
+export interface Confirmation {
+  readonly message: string;
+  readonly effects: readonly string[];
 }
 
-export async function resolveCommand(value?: string): Promise<CliCommand> {
-  if (value !== undefined) {
-    if (!isCliCommand(value)) {
-      throw new Error(`Unknown command "${value}". Run agent-backlog --help.`);
-    }
-    return value;
-  }
+/**
+ * The prompts of one run. Interactively they ask for a missing input or a
+ * confirmation; non-interactively they fail with `missing_value` or
+ * `confirmation_required`, whose next command is the run's own words with
+ * the missing ones as placeholders.
+ */
+export class Prompts {
+  readonly #interactive: boolean;
+  readonly #argv: readonly string[];
 
-  requireInteractive('A command is required. Run agent-backlog --help.');
-  const command = await clack.select<CliCommand>({
-    message: 'What would you like to do?',
-    options: [
-      { value: 'add', label: 'Add an item' },
-      { value: 'doctor', label: 'Check the installation' },
-      { value: 'explore', label: 'Explore all repositories' },
-      { value: 'list', label: 'List the backlog' },
-      { value: 'repos', label: 'List repositories' },
-      { value: 'show', label: 'Show an item' },
-      { value: 'stats', label: 'Show work distribution stats' },
-      { value: 'update', label: 'Update an item' },
-      { value: 'done', label: 'Mark an item done' },
-      { value: 'reopen', label: 'Reopen an item' },
-      { value: 'remove', label: 'Remove an item' },
-      { value: 'ready', label: 'List the items that are ready' },
-      { value: 'wait', label: 'Add a condition to an item' },
-      { value: 'ask', label: 'Ask the user a question about an item' },
-      { value: 'decide', label: 'Answer a question' },
-      { value: 'met', label: 'Mark an until condition met' },
-      { value: 'decisions', label: 'List the questions for the user' },
-    ],
-  });
-
-  return unwrapPrompt(command);
-}
-
-export async function resolveTitle(value?: string): Promise<string> {
-  if (value?.trim()) return value.trim();
-
-  requireInteractive('A title is required.');
-  const title = await clack.text({
-    message: 'Title',
-    placeholder: 'Describe the backlog item',
-    validate: (input) => (input?.trim() ? undefined : 'A title is required.'),
-  });
-
-  return unwrapPrompt(title).trim();
-}
-
-export async function resolveKind(value?: string): Promise<BacklogKind> {
-  if (value !== undefined) {
-    if (!isBacklogKind(value)) {
-      throw new Error(
-        `Unknown kind "${value}". Valid kinds: ${BACKLOG_KINDS.join(', ')}.`,
-      );
-    }
-    return value;
+  constructor(interactive: boolean, argv: readonly string[]) {
+    this.#interactive = interactive;
+    this.#argv = argv;
   }
 
-  requireInteractive(
-    'A kind is required. Use --kind feature|defect|risk|debt.',
-  );
-  const kind = await clack.select<BacklogKind>({
-    message: 'Kind',
-    options: [
-      {
-        value: 'feature',
-        label: 'Feature',
-        hint: 'New capability or value',
-      },
-      {
-        value: 'defect',
-        label: 'Defect',
-        hint: 'Existing behavior is incorrect',
-      },
-      {
-        value: 'risk',
-        label: 'Risk',
-        hint: 'Security, reliability, or recurring-failure exposure',
-      },
-      {
-        value: 'debt',
-        label: 'Debt',
-        hint: 'Friction that slows future work',
-      },
-    ],
-  });
-
-  return unwrapPrompt(kind);
-}
-
-export async function resolveWorkType(value?: string): Promise<WorkType> {
-  if (value !== undefined) {
-    if (!isWorkType(value)) {
-      throw new Error(
-        `Unknown work type "${value}". Valid work types: ${WORK_TYPES.join(', ')}.`,
-      );
-    }
-    return value;
+  /**
+   * Non-interactively, fails at once with every input that has no value, so
+   * one retry can give all of them; interactively, the prompts ask later.
+   */
+  requireInputs(inputs: readonly (readonly [Input, unknown])[]): void {
+    if (this.#interactive) return;
+    const missing = inputs
+      .filter(([, value]) => value === undefined)
+      .map(([input]) => input);
+    if (missing.length > 0) throw this.#missing(missing);
   }
 
-  requireInteractive(
-    'A work type is required. Use --work-type business|internal|change|unplanned.',
-  );
-  const workType = await clack.select<WorkType>({
-    message: 'Work type',
-    options: [
-      {
-        value: 'business',
-        label: 'Business',
-        hint: 'Creates direct customer or business value',
-      },
-      {
-        value: 'internal',
-        label: 'Internal',
-        hint: 'Improves our own capability or tooling',
-      },
-      {
-        value: 'change',
-        label: 'Change',
-        hint: 'Scheduled modification to existing behavior',
-      },
-      {
-        value: 'unplanned',
-        label: 'Unplanned',
-        hint: 'Interrupt or incident — arrived outside planning',
-      },
-    ],
-  });
+  async title(value: string | undefined): Promise<string> {
+    if (value?.trim()) return value.trim();
+    this.#requireInteractive(['--title', '<title>']);
+    const title = await clack.text({
+      message: 'Title',
+      placeholder: 'Describe the backlog item',
+      validate: (input) => (input?.trim() ? undefined : 'A title is required.'),
+    });
+    return unwrapPrompt(title).trim();
+  }
 
-  return unwrapPrompt(workType);
-}
-
-export function resolveOptionalWorkType(value?: string): WorkType | undefined {
-  if (value === undefined) return undefined;
-  if (!isWorkType(value)) {
-    throw new Error(
-      `Unknown work type "${value}". Valid work types: ${WORK_TYPES.join(', ')}.`,
+  async kind(value: BacklogKind | undefined): Promise<BacklogKind> {
+    if (value !== undefined) return value;
+    this.#requireInteractive(['--kind', '<kind>']);
+    return unwrapPrompt(
+      await clack.select<BacklogKind>({
+        message: 'Kind',
+        options: [
+          {
+            value: 'feature',
+            label: 'Feature',
+            hint: 'New capability or value',
+          },
+          {
+            value: 'defect',
+            label: 'Defect',
+            hint: 'Existing behavior is incorrect',
+          },
+          {
+            value: 'risk',
+            label: 'Risk',
+            hint: 'Security, reliability, or recurring-failure exposure',
+          },
+          {
+            value: 'debt',
+            label: 'Debt',
+            hint: 'Friction that slows future work',
+          },
+        ],
+      }),
     );
   }
-  return value;
-}
 
-export function resolveOptionalKind(value?: string): BacklogKind | undefined {
-  if (value === undefined) return undefined;
-  if (!isBacklogKind(value)) {
-    throw new Error(
-      `Unknown kind "${value}". Valid kinds: ${BACKLOG_KINDS.join(', ')}.`,
+  async workType(value: WorkType | undefined): Promise<WorkType> {
+    if (value !== undefined) return value;
+    this.#requireInteractive(['--work-type', '<work-type>']);
+    return unwrapPrompt(
+      await clack.select<WorkType>({
+        message: 'Work type',
+        options: [
+          {
+            value: 'business',
+            label: 'Business',
+            hint: 'Creates direct customer or business value',
+          },
+          {
+            value: 'internal',
+            label: 'Internal',
+            hint: 'Improves our own capability or tooling',
+          },
+          {
+            value: 'change',
+            label: 'Change',
+            hint: 'Scheduled modification to existing behavior',
+          },
+          {
+            value: 'unplanned',
+            label: 'Unplanned',
+            hint: 'Interrupt or incident — arrived outside planning',
+          },
+        ],
+      }),
     );
   }
-  return value;
-}
 
-export function resolveOptionalStatus(
-  value?: string,
-): BacklogStatus | undefined {
-  if (value === undefined) return undefined;
-  if (!isBacklogStatus(value)) {
-    throw new Error(`Unknown status "${value}". Valid statuses: open, done.`);
+  /** Free text that the tool keeps exactly as given: a question, an answer, a note. */
+  async text(
+    value: string | undefined,
+    label: string,
+    input: Input,
+  ): Promise<string> {
+    if (value?.trim()) return value;
+    this.#requireInteractive(input);
+    const text = await clack.text({
+      message: label,
+      validate: (entered) =>
+        entered?.trim() ? undefined : `${label} is required.`,
+    });
+    return unwrapPrompt(text);
   }
-  return value;
-}
 
-export function resolveId(value?: string): number {
-  const id = Number(value);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new Error('A positive backlog item ID is required.');
+  /** The command to run when none is given. */
+  async command(
+    choices: readonly { value: string; label: string }[],
+  ): Promise<string> {
+    this.#requireInteractive(['<command>']);
+    return unwrapPrompt(
+      await clack.select<string>({
+        message: 'What would you like to do?',
+        options: [...choices],
+      }),
+    );
   }
-  return id;
-}
 
-/** Free text that the tool keeps exactly as given: a question, an answer, a note. */
-export async function resolveText(
-  value: string | undefined,
-  label: string,
-): Promise<string> {
-  if (value?.trim()) return value;
-
-  requireInteractive(`${label} is required.`);
-  const text = await clack.text({
-    message: label,
-    validate: (input) => (input?.trim() ? undefined : `${label} is required.`),
-  });
-
-  return unwrapPrompt(text);
-}
-
-export async function confirmRemoval(title: string): Promise<boolean> {
-  requireInteractive('Removal requires --yes in non-interactive mode.');
-  const confirmed = await clack.confirm({
-    message: `Remove "${title}"?`,
-    active: 'Remove',
-    inactive: 'Keep',
-    initialValue: false,
-  });
-
-  return unwrapPrompt(confirmed);
-}
-
-export function requireInteractive(message: string): void {
-  if (!process.stdin.isTTY) {
-    throw new Error(message);
+  /**
+   * Consent for a destructive write: `--yes` gives it; else it asks yes or
+   * no. A refusal cancels.
+   */
+  async confirm(request: Confirmation, yes: boolean): Promise<void> {
+    if (yes) return;
+    if (!this.#interactive) {
+      throw new CliError({
+        reason: 'confirmation_required',
+        message: `${request.message} Rerun with --yes to confirm.`,
+        data: { effects: [...request.effects] },
+        next: [
+          nextCommand(
+            [...this.#argv, '--yes'],
+            `Only after a human approves: ${request.effects.join(' ')}`,
+          ),
+        ],
+      });
+    }
+    const confirmed = unwrapPrompt(
+      await clack.confirm({
+        message: request.message,
+        active: 'Remove',
+        inactive: 'Keep',
+        initialValue: false,
+      }),
+    );
+    if (!confirmed) throw cancelled();
   }
+
+  /** Fails unless a person at a terminal can answer prompts. */
+  requireTerminal(next: readonly string[]): void {
+    if (this.#interactive) return;
+    throw new CliError({
+      reason: 'terminal_required',
+      message: 'This command requires an interactive terminal.',
+      data: {},
+      next: [nextCommand(next)],
+    });
+  }
+
+  #requireInteractive(input: Input): void {
+    if (!this.#interactive) throw this.#missing([input]);
+  }
+
+  #missing(inputs: readonly Input[]): CliError {
+    const named = inputs.map((input) => input.join(' '));
+    return new CliError({
+      reason: 'missing_value',
+      message: `Missing ${named.join(', ')}.`,
+      data: { inputs: named },
+      next: [nextCommand([...this.#argv, ...inputs.flat()])],
+    });
+  }
+}
+
+function cancelled(): CliError {
+  return new CliError({ reason: 'canceled', message: 'Cancelled.', data: {} });
 }
 
 function unwrapPrompt<Value>(value: Value | typeof clack.CANCEL_SYMBOL): Value {
-  if (clack.isCancel(value)) {
-    throw new CliCancelledError();
-  }
+  if (clack.isCancel(value)) throw cancelled();
   return value;
 }

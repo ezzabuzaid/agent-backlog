@@ -26,12 +26,59 @@ export class AmbiguousRepositoryError extends Error {
   }
 }
 
-export class BlockingItemRemovalError extends Error {
-  constructor(id: number) {
+/**
+ * A repository that a move would delete to take over its folder still holds
+ * items, or clean conditions name it; either has to go first.
+ */
+export class RepositoryNotEmptyError extends Error {
+  readonly repository: {
+    readonly id: number;
+    readonly name: string;
+    readonly gitCommonDirectory: string;
+  };
+  readonly itemCount: number;
+  readonly cleanConditionCount: number;
+
+  constructor(
+    repository: RepositoryNotEmptyError['repository'],
+    itemCount: number,
+    cleanConditionCount: number,
+  ) {
+    const where = `repository "${repository.name}" (#${repository.id}) at ${repository.gitCommonDirectory}`;
     super(
-      `#${id} is a blocked-by condition of another item; mark it done instead of removing it.`,
+      itemCount > 0
+        ? `The folder is already ${where}, which holds ${itemCount} item${itemCount === 1 ? '' : 's'}; move or remove them first.`
+        : `The folder is already ${where}, which ${cleanConditionCount} clean condition${cleanConditionCount === 1 ? '' : 's'} name${cleanConditionCount === 1 ? 's' : ''}; remove them first.`,
+    );
+    this.name = 'RepositoryNotEmptyError';
+    this.repository = {
+      id: repository.id,
+      name: repository.name,
+      gitCommonDirectory: repository.gitCommonDirectory,
+    };
+    this.itemCount = itemCount;
+    this.cleanConditionCount = cleanConditionCount;
+  }
+}
+
+/** A blocked-by condition that waits on the item a removal would delete. */
+export interface BlockingCondition {
+  readonly id: number;
+  readonly itemId: number;
+}
+
+export class BlockingItemRemovalError extends Error {
+  readonly conditions: readonly BlockingCondition[];
+
+  constructor(id: number, conditions: readonly BlockingCondition[]) {
+    const waiting = conditions
+      .map((condition) => `#${condition.itemId} (condition ${condition.id})`)
+      .join(', ');
+    super(
+      `#${id} is a blocked-by condition of ${waiting}; mark it done instead of removing it.`,
     );
     this.name = 'BlockingItemRemovalError';
+    this.conditions = conditions;
   }
 }
 

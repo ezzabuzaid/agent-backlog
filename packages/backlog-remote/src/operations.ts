@@ -16,6 +16,7 @@ import {
   type ItemSearch,
   NoOpenDecisionError,
   OpenDecisionExistsError,
+  RepositoryNotEmptyError,
   RepositoryNotFoundError,
   WORK_TYPES,
 } from '@agent-backlog/backlog';
@@ -377,5 +378,6 @@ export const backlogErrors = new ErrorCodec([
   ConditionNotFoundError,
   NoOpenDecisionError,
   OpenDecisionExistsError,
+  RepositoryNotEmptyError,
   RepositoryNotFoundError,
 ]);

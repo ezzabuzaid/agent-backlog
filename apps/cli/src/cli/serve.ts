@@ -47,13 +47,3 @@ export async function serve(port: number): Promise<void> {
     if (error !== grace.reason) throw error;
   }
 }
-
-/** The port of --port: a whole number from 0, any free port, to 65535. */
-export function resolvePort(value?: string): number {
-  if (value === undefined) return DEFAULT_PORT;
-  const port = Number(value);
-  if (!Number.isInteger(port) || port < 0 || port > 65_535 || !value.trim()) {
-    throw new Error(`--port takes a port from 0 to 65535; got "${value}".`);
-  }
-  return port;
-}

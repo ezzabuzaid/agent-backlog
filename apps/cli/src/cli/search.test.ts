@@ -105,8 +105,9 @@ test('list --similar with no embedding server fails and names AGENT_BACKLOG_EMBE
     '--json',
   ]);
 
-  assert.equal(similar.status, 1);
+  assert.equal(similar.status, 2);
   assert.equal(similar.stdout, '');
+  assert.equal(JSON.parse(similar.stderr).reason, 'embedding_server_required');
   assert.match(
     similar.stderr,
     /--similar needs AGENT_BACKLOG_EMBEDDING_URL: the OpenAI-compatible base URL, such as http:\/\/127\.0\.0\.1:8080\/v1, of a llama\.cpp server that serves Qwen\/Qwen3-Embedding-0\.6B-GGUF:Q8_0 with --embeddings --pooling last\./,
@@ -136,12 +137,12 @@ test('list refuses --search with --similar, and --limit without --similar or bel
     '0',
   ]);
 
-  assert.equal(both.status, 1);
-  assert.match(both.stdout, /Use either --search or --similar, not both\./);
-  assert.equal(limitAlone.status, 1);
-  assert.match(limitAlone.stdout, /--limit counts the items of --similar/);
-  assert.equal(zero.status, 1);
-  assert.match(zero.stdout, /--limit takes a positive whole number; got "0"\./);
+  assert.equal(both.status, 2);
+  assert.match(both.stderr, /Use either --search or --similar, not both\./);
+  assert.equal(limitAlone.status, 2);
+  assert.match(limitAlone.stderr, /--limit counts the items of --similar/);
+  assert.equal(zero.status, 2);
+  assert.match(zero.stderr, /--limit takes a positive whole number; got "0"\./);
 });
 
 test('list --search lists the best match first', async () => {
@@ -259,7 +260,7 @@ test('list --ids keeps only the ids within --repo and --status', async () => {
   );
 });
 
-test('list --ids with an id that is no positive whole number, a search or --session fails with one plain line on stderr', async () => {
+test('list --ids with an id that is no positive whole number, a search or --session fails with one invalid_arguments line on stderr', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
@@ -290,18 +291,41 @@ test('list --ids with an id that is no positive whole number, a search or --sess
     '--json',
   ]);
 
-  for (const [run, message] of [
+  for (const [run, message, fields] of [
     [
       notAnId,
-      '--ids takes positive item ids separated by commas; got "12,#13".\n',
+      '--ids takes positive item ids separated by commas; got "12,#13".',
+      ['--ids'],
     ],
-    [zero, '--ids takes positive item ids separated by commas; got "0".\n'],
-    [withSearch, 'Use either --ids or a search, not both.\n'],
-    [withSession, 'Use either --session or --ids, not both.\n'],
+    [
+      zero,
+      '--ids takes positive item ids separated by commas; got "0".',
+      ['--ids'],
+    ],
+    [
+      withSearch,
+      'Use either --ids or a search, not both.',
+      ['--ids', '--search'],
+    ],
+    [
+      withSession,
+      'Use either --session or --ids, not both.',
+      ['--session', '--ids'],
+    ],
   ] as const) {
     assert.deepEqual(
       { status: run.status, stdout: run.stdout, stderr: run.stderr },
-      { status: 1, stdout: '', stderr: message },
+      {
+        status: 2,
+        stdout: '',
+        stderr: `${JSON.stringify({
+          status: 'error',
+          reason: 'invalid_arguments',
+          message,
+          data: { fields },
+          next: [],
+        })}\n`,
+      },
     );
   }
 });

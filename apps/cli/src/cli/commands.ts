@@ -1,11 +1,14 @@
 import { resolve } from 'node:path';
 
+import type { Command, OptionValues } from '@commander-js/extra-typings';
 import { subDays } from 'date-fns';
 
 import type {
   Backlog,
   BacklogFilters,
   BacklogItem,
+  BacklogKind,
+  BacklogStatus,
   Condition,
   ConditionInput,
   GitRepository,
@@ -14,6 +17,7 @@ import type {
   ReadyEntry,
   SessionWrite,
   UpdateBacklogItem,
+  WorkType,
 } from '@agent-backlog/backlog';
 import { STATS_WINDOW_DAYS, readinessOf } from '@agent-backlog/backlog';
 import {
@@ -22,8 +26,14 @@ import {
 } from '@agent-backlog/git-repository';
 import { ConditionEvaluator } from '@agent-backlog/readiness';
 
-import type { CliCommand, parseCliArguments } from './arguments.ts';
+import {
+  type CommandNode,
+  type GlobalOptions,
+  backlogCommand,
+  standaloneCommand,
+} from './command-layer.ts';
 import { runDoctor } from './doctor.ts';
+import { invalidArguments } from './errors.ts';
 import { exploreBacklog } from './explorer.ts';
 import {
   printDecisions,
@@ -36,182 +46,504 @@ import {
   printSessionItems,
   printStats,
 } from './presentation.ts';
+import { DEFAULT_PORT, serve } from './serve.ts';
 import {
-  confirmRemoval,
-  resolveId,
-  resolveKind,
-  resolveOptionalKind,
-  resolveOptionalStatus,
-  resolveOptionalWorkType,
-  resolveText,
-  resolveTitle,
-  resolveWorkType,
-} from './prompts.ts';
-
-interface CommandContext {
-  arguments: ReturnType<typeof parseCliArguments>;
-  command: Exclude<CliCommand, 'serve'>;
-  /** The local database, or the server of AGENT_BACKLOG_URL. */
-  repository: Backlog;
-  /** The searches of the same backlog's index. */
-  search: ItemSearch;
-}
-
-interface SessionContext extends CommandContext {
-  /** The Claude Code session that runs the CLI; none outside Claude Code. */
-  session: string | undefined;
-}
+  collect,
+  parseConditionId,
+  parseIds,
+  parseItemId,
+  parseKind,
+  parseLimit,
+  parsePort,
+  parseStatus,
+  parseWorkType,
+} from './values.ts';
 
 const SIMILAR_LIMIT = 10;
 
-export async function runCommand(
-  commandContext: CommandContext,
-): Promise<void> {
-  const context: SessionContext = {
-    ...commandContext,
-    session: process.env.CLAUDE_CODE_SESSION_ID || undefined,
-  };
-  switch (context.command) {
-    case 'add':
-      await addItem(context);
-      return;
-    case 'doctor':
-      if (
-        !(await runDoctor(context.repository, context.arguments.values.json))
-      ) {
-        process.exitCode = 1;
-      }
-      return;
-    case 'explore':
-      await exploreItems(context);
-      return;
-    case 'list':
-      await listItems(context);
-      return;
-    case 'repos':
-      await runRepositoriesCommand(context);
-      return;
-    case 'show':
-      await showItem(context, resolveId(context.arguments.operands[0]));
-      return;
-    case 'stats':
-      await showStats(context);
-      return;
-    case 'update':
-      await updateItem(context);
-      return;
-    case 'done':
-      await setItemStatus(context, 'done');
-      return;
-    case 'reopen':
-      await setItemStatus(context, 'reopen');
-      return;
-    case 'remove':
-      await removeItem(context);
-      return;
-    case 'wait':
-      await addConditions(context);
-      return;
-    case 'ask':
-      await askQuestion(context);
-      return;
-    case 'decide':
-      await recordDecision(context);
-      return;
-    case 'met':
-      await markMet(context);
-      return;
-    case 'ready':
-      await listReady(context);
-      return;
-    case 'decisions':
-      await listDecisions(context);
-  }
+/** What a handler reads of its run: the backlog, the --json mode, the session. */
+interface Session {
+  readonly repository: Backlog;
+  readonly search: ItemSearch;
+  readonly modes: { readonly json: boolean };
+  readonly session: string | undefined;
 }
+
+// The option groups that several commands declare, each with today's
+// spellings.
+
+function withScope<Args extends unknown[], Opts extends OptionValues>(
+  command: Command<Args, Opts, GlobalOptions>,
+) {
+  return command
+    .option('-r, --repo <name|id>', 'Select a registered repository')
+    .option('--all-repos', 'Include every registered repository');
+}
+
+function withFilters<Args extends unknown[], Opts extends OptionValues>(
+  command: Command<Args, Opts, GlobalOptions>,
+) {
+  return withScope(command)
+    .option('-k, --kind <kind>', 'Item kind', parseKind)
+    .option(
+      '-w, --work-type <type>',
+      'How the work entered the system',
+      parseWorkType,
+    )
+    .option('--status <status>', 'open | done', parseStatus);
+}
+
+function withSearch<Args extends unknown[], Opts extends OptionValues>(
+  command: Command<Args, Opts, GlobalOptions>,
+) {
+  return command
+    .option('--search <query>', 'Items containing every word')
+    .option(
+      '--similar <text>',
+      'Items most like the text, by meaning and words',
+    )
+    .option(
+      '--limit <n>',
+      `How many --similar items (default ${SIMILAR_LIMIT})`,
+      parseLimit,
+    )
+    .option(
+      '--ids <id,...>',
+      'Only the items of these ids that exist, any repository unless --repo',
+      parseIds,
+    );
+}
+
+function withConditions<Args extends unknown[], Opts extends OptionValues>(
+  command: Command<Args, Opts, GlobalOptions>,
+) {
+  const none: string[] = [];
+  return command
+    .option('--after <id>', 'Another item must be done', collect, none)
+    .option(
+      '--published <pkg@range>',
+      'npm must have a version in the range',
+      collect,
+      none,
+    )
+    .option(
+      '--clean <repo:glob>',
+      'The repository has no uncommitted file there',
+      collect,
+      none,
+    )
+    .option(
+      '--until <text>',
+      'An event; mark it met with met --note',
+      collect,
+      none,
+    );
+}
+
+/**
+ * The commands of agent-backlog. Each declares its operands, its own options
+ * (any other option is unknown to it) and its consent; the
+ * command layer gives each the same modes, prompts, errors and output.
+ */
+export const COMMANDS: readonly CommandNode[] = [
+  backlogCommand({
+    name: 'add',
+    summary: 'Add an item',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      withConditions(
+        command
+          .argument('[title]', 'The title of the item')
+          .option('-t, --title <text>', 'The title of the item')
+          .option('-k, --kind <kind>', 'Item kind', parseKind)
+          .option(
+            '-w, --work-type <type>',
+            'How the work entered the system',
+            parseWorkType,
+          )
+          .option('-d, --description <text>', 'Full context')
+          .option('-s, --source <text>', 'Agent, task, or session reference')
+          .option(
+            '-r, --repo <name|id>',
+            'File it under a registered repository',
+          ),
+      ),
+    async run(invocation) {
+      const { operands, options, prompts, repository } = invocation;
+      const title = operands[0] ?? options.title;
+      prompts.requireInputs([
+        [['--title', '<title>'], title?.trim() ? title : undefined],
+        [['--kind', '<kind>'], options.kind],
+        [['--work-type', '<work-type>'], options.workType],
+      ]);
+      const item = {
+        title: await prompts.title(title),
+        kind: await prompts.kind(options.kind),
+        workType: await prompts.workType(options.workType),
+        description: options.description,
+        source: options.source,
+      };
+      const target = options.repo
+        ? await repository.getRepository(options.repo)
+        : resolveCurrentGitRepository();
+      const created = await repository.create(
+        target,
+        item,
+        await resolveConditions(options, repository),
+        writtenBy(invocation, 'add'),
+      );
+      await showItem(invocation, created.id);
+    },
+  }),
+  backlogCommand({
+    name: 'doctor',
+    summary: 'Check the installation',
+    consent: 'ordinary',
+    access: 'read-only',
+    declare: (command) => command,
+    async run({ repository, modes }) {
+      if (!(await runDoctor(repository, modes.json))) process.exitCode = 1;
+    },
+  }),
+  backlogCommand({
+    name: 'explore',
+    summary: 'Explore all repositories',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => withSearch(withFilters(command)),
+    async run(invocation) {
+      const { options, prompts, repository } = invocation;
+      prompts.requireTerminal(['list']);
+      await exploreBacklog(
+        repository,
+        matchingItems(
+          invocation,
+          options,
+          await resolveFilters(options, repository, true),
+        ),
+      );
+    },
+  }),
+  backlogCommand({
+    name: 'list',
+    summary: 'List the backlog',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      withSearch(withFilters(command)).option(
+        '--session <id>',
+        'Items a Claude Code session wrote, any status, with its writes (sessionEvents in --json)',
+      ),
+    async run(invocation) {
+      const { options, repository, modes } = invocation;
+      if (options.session !== undefined) {
+        await listSessionItems(invocation, options, options.session);
+        return;
+      }
+      // --ids names items of any repository, so the current one is no default scope.
+      const items = await matchingItems(
+        invocation,
+        options,
+        await resolveFilters(options, repository, options.ids !== undefined),
+      )();
+      const conditions = await evaluateConditions(
+        repository,
+        items.filter((item) => item.status === 'open').map((item) => item.id),
+      );
+      printItems(
+        items.map((item) => ({
+          ...item,
+          readiness: readinessOf(item, conditions.get(item.id) ?? []),
+        })),
+        modes.json,
+      );
+    },
+  }),
+  backlogCommand({
+    name: 'repos',
+    summary: 'List repositories',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => command,
+    async run({ repository, modes }) {
+      printRepositories(await repository.listRepositories(), modes.json);
+    },
+    commands: [
+      backlogCommand({
+        name: 'move',
+        summary: 'Point a repository at its new folder',
+        consent: 'ordinary',
+        access: 'read-write',
+        declare: (command) =>
+          command
+            .argument('<name|id>', 'The repository')
+            .argument('<new folder>', 'Its Git checkout now'),
+        async run({ operands: [selector, folder], repository, modes }) {
+          const moved = await repository.moveRepository(
+            selector,
+            resolveCheckout(folder),
+          );
+          printMovedRepository(moved, modes.json);
+        },
+      }),
+    ],
+  }),
+  backlogCommand({
+    name: 'show',
+    summary: 'Show an item',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => command.argument('<id>', 'Item ID', parseItemId),
+    async run(invocation) {
+      await showItem(invocation, invocation.operands[0]);
+    },
+  }),
+  backlogCommand({
+    name: 'stats',
+    summary: 'Show work distribution stats',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => withScope(command),
+    async run({ options, repository, modes }) {
+      const sinceMs = subDays(new Date(), STATS_WINDOW_DAYS).getTime();
+      const stats = await repository.stats(
+        await resolveRepositoryScope(options, repository),
+        sinceMs,
+      );
+      printStats(stats, modes.json);
+    },
+  }),
+  backlogCommand({
+    name: 'update',
+    summary: 'Update an item',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      command
+        .argument('<id>', 'Item ID', parseItemId)
+        .option('-t, --title <text>', 'Updated title')
+        .option('-d, --description <text>', 'Full context')
+        .option('-s, --source <text>', 'Agent, task, or session reference')
+        .option('-k, --kind <kind>', 'Item kind', parseKind)
+        .option(
+          '-w, --work-type <type>',
+          'How the work entered the system',
+          parseWorkType,
+        )
+        .option('-r, --repo <name|id>', 'Move the item to this repository'),
+    async run(invocation) {
+      const { operands, options, repository, modes } = invocation;
+      const input: UpdateBacklogItem = {
+        repositoryId: options.repo
+          ? (await repository.getRepository(options.repo)).id
+          : undefined,
+        title: options.title,
+        description: options.description,
+        kind: options.kind,
+        workType: options.workType,
+        source: options.source,
+      };
+      const item = await repository.update(
+        operands[0],
+        input,
+        writtenBy(invocation, 'update'),
+      );
+      printItem(item, modes.json);
+    },
+  }),
+  backlogCommand({
+    name: 'done',
+    summary: 'Mark an item done',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => command.argument('<id>', 'Item ID', parseItemId),
+    async run(invocation) {
+      await setItemStatus(invocation, invocation.operands[0], 'done');
+    },
+  }),
+  backlogCommand({
+    name: 'reopen',
+    summary: 'Reopen an item',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => command.argument('<id>', 'Item ID', parseItemId),
+    async run(invocation) {
+      await setItemStatus(invocation, invocation.operands[0], 'open');
+    },
+  }),
+  backlogCommand({
+    name: 'remove',
+    summary: 'Remove an item',
+    consent: 'destructive',
+    access: 'read-write',
+    declare: (command) => command.argument('<id>', 'Item ID', parseItemId),
+    async run(invocation) {
+      const { operands, repository, modes, confirm } = invocation;
+      const [id] = operands;
+      const existing = await repository.get(id);
+      await confirm({
+        message: `Remove "${existing.title}"?`,
+        effects: [
+          `Removes item #${id} "${existing.title}" and its conditions.`,
+        ],
+      });
+      const item = await repository.remove(id, writtenBy(invocation, 'remove'));
+      printItem(item, modes.json);
+    },
+  }),
+  backlogCommand({
+    name: 'wait',
+    summary: 'Add a condition to an item',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      withConditions(command.argument('<id>', 'Item ID', parseItemId)),
+    async run(invocation) {
+      const { operands, options, repository } = invocation;
+      const [id] = operands;
+      await repository.get(id);
+      const conditions = await resolveConditions(options, repository);
+      if (conditions.length === 0) {
+        throw invalidArguments(
+          'Give a condition: --after <id>, --published <package@range>, --clean <repo:glob> or --until <text>.',
+          '--after',
+          '--published',
+          '--clean',
+          '--until',
+        );
+      }
+      await repository.conditions.add(
+        id,
+        conditions,
+        writtenBy(invocation, 'wait'),
+      );
+      await showItem(invocation, id);
+    },
+  }),
+  backlogCommand({
+    name: 'ask',
+    summary: 'Ask the user a question about an item',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      command
+        .argument('<id>', 'Item ID', parseItemId)
+        .argument('[question]', 'The question'),
+    async run(invocation) {
+      const { operands, prompts, repository } = invocation;
+      const [id, given] = operands;
+      await repository.get(id);
+      const question = await prompts.text(given, 'A question', ['<question>']);
+      await repository.conditions.add(
+        id,
+        [{ kind: 'decision', question }],
+        writtenBy(invocation, 'ask'),
+      );
+      await showItem(invocation, id);
+    },
+  }),
+  backlogCommand({
+    name: 'decide',
+    summary: 'Answer a question',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      command
+        .argument('<id>', 'Item ID', parseItemId)
+        .argument('[answer]', 'The answer'),
+    async run(invocation) {
+      const { operands, prompts, repository } = invocation;
+      const [id, given] = operands;
+      await repository.get(id);
+      const answer = await prompts.text(given, 'An answer', ['<answer>']);
+      await repository.conditions.answer(
+        id,
+        answer,
+        writtenBy(invocation, 'decide'),
+      );
+      await showItem(invocation, id);
+    },
+  }),
+  backlogCommand({
+    name: 'met',
+    summary: 'Mark an until condition met',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) =>
+      command
+        .argument('<until-condition-id>', 'Condition ID', parseConditionId)
+        .option('--note <text>', 'Why the until condition is met'),
+    async run(invocation) {
+      const { operands, options, prompts, repository } = invocation;
+      const note = await prompts.text(options.note, 'A note', [
+        '--note',
+        '<text>',
+      ]);
+      const itemId = await repository.conditions.markMet(
+        operands[0],
+        note,
+        writtenBy(invocation, 'met'),
+      );
+      await showItem(invocation, itemId);
+    },
+  }),
+  backlogCommand({
+    name: 'ready',
+    summary: 'List the items that are ready',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => withScope(command),
+    async run({ options, repository, modes }) {
+      await listReady(options, repository, modes.json);
+    },
+  }),
+  backlogCommand({
+    name: 'decisions',
+    summary: 'List the questions for the user',
+    consent: 'ordinary',
+    access: 'read-write',
+    declare: (command) => withScope(command),
+    async run({ options, repository, modes }) {
+      printDecisions(
+        await repository.conditions.openDecisions(
+          await resolveRepositoryScope(options, repository),
+        ),
+        modes.json,
+      );
+    },
+  }),
+  standaloneCommand({
+    name: 'serve',
+    summary: 'Serve the database of this machine over HTTP',
+    consent: 'ordinary',
+    declare: (command) =>
+      command.option(
+        '--port <n>',
+        `The port on 127.0.0.1 (default ${DEFAULT_PORT}; 0 for any free port)`,
+        parsePort,
+      ),
+    async run({ options }) {
+      await serve(options.port ?? DEFAULT_PORT);
+    },
+  }),
+];
 
 /** The write as an event of the session that runs the CLI, if one does. */
 function writtenBy(
-  { session }: SessionContext,
+  { session }: Session,
   action: ItemAction,
 ): SessionWrite | undefined {
   return session === undefined ? undefined : { session, action };
 }
 
-async function addItem(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const title = await resolveTitle(args.operands[0] ?? args.values.title);
-  const kind = await resolveKind(args.values.kind);
-  const workType = await resolveWorkType(args.values['work-type']);
-  const target = args.values.repo
-    ? await repository.getRepository(args.values.repo)
-    : resolveCurrentGitRepository();
-  const conditions = await resolveConditions(args, repository);
-  const item = await repository.create(
-    target,
-    {
-      title,
-      kind,
-      workType,
-      description: args.values.description,
-      source: args.values.source,
-    },
-    conditions,
-    writtenBy(context, 'add'),
-  );
-  await showItem(context, item.id);
-}
-
-async function addConditions(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const id = resolveId(args.operands[0]);
-  await repository.get(id);
-  const conditions = await resolveConditions(args, repository);
-  if (conditions.length === 0) {
-    throw new Error(
-      'Give a condition: --after <id>, --published <package@range>, --clean <repo:glob> or --until <text>.',
-    );
-  }
-  await repository.conditions.add(id, conditions, writtenBy(context, 'wait'));
-  await showItem(context, id);
-}
-
-async function askQuestion(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const id = resolveId(args.operands[0]);
-  await repository.get(id);
-  const question = await resolveText(args.operands[1], 'A question');
-  await repository.conditions.add(
-    id,
-    [{ kind: 'decision', question }],
-    writtenBy(context, 'ask'),
-  );
-  await showItem(context, id);
-}
-
-async function recordDecision(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const id = resolveId(args.operands[0]);
-  await repository.get(id);
-  const answer = await resolveText(args.operands[1], 'An answer');
-  await repository.conditions.answer(id, answer, writtenBy(context, 'decide'));
-  await showItem(context, id);
-}
-
-async function markMet(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const conditionId = resolveConditionId(args.operands[0]);
-  const note = await resolveText(args.values.note, 'A note');
-  const itemId = await repository.conditions.markMet(
-    conditionId,
-    note,
-    writtenBy(context, 'met'),
-  );
-  await showItem(context, itemId);
-}
-
-async function listReady({ arguments: args, repository }: CommandContext) {
+async function listReady(
+  options: ScopeOptions,
+  repository: Backlog,
+  json: boolean,
+) {
   const items = await repository.list({
-    repositoryId: await resolveRepositoryScope(args, repository),
+    repositoryId: await resolveRepositoryScope(options, repository),
     status: 'open',
   });
   const conditions = await evaluateConditions(
@@ -253,57 +585,53 @@ async function listReady({ arguments: args, repository }: CommandContext) {
       return [];
     },
   );
-  printReady(entries, args.values.json);
+  printReady(entries, json);
 }
 
-async function listDecisions({ arguments: args, repository }: CommandContext) {
-  printDecisions(
-    await repository.conditions.openDecisions(
-      await resolveRepositoryScope(args, repository),
-    ),
-    args.values.json,
-  );
+interface ScopeOptions {
+  readonly repo?: string;
+  readonly allRepos?: true;
 }
 
-async function listItems(context: CommandContext) {
-  const { arguments: args, repository } = context;
-  if (args.values.session !== undefined) {
-    await listSessionItems(context, args.values.session);
-    return;
-  }
-  // --ids names items of any repository, so the current one is no default scope.
-  const items = await matchingItems(
-    context,
-    await resolveFilters(args, repository, args.values.ids !== undefined),
-  )();
-  const conditions = await evaluateConditions(
-    repository,
-    items.filter((item) => item.status === 'open').map((item) => item.id),
-  );
-  printItems(
-    items.map((item) => ({
-      ...item,
-      readiness: readinessOf(item, conditions.get(item.id) ?? []),
-    })),
-    args.values.json,
-  );
+interface FilterOptions extends ScopeOptions {
+  readonly kind?: BacklogKind;
+  readonly workType?: WorkType;
+  readonly status?: BacklogStatus;
+}
+
+interface SearchOptions {
+  readonly search?: string;
+  readonly similar?: string;
+  readonly limit?: number;
+  readonly ids?: number[];
 }
 
 /** The items that a session wrote, each with the session's writes to it. */
 async function listSessionItems(
-  { arguments: args, repository }: CommandContext,
+  { repository, modes }: Session,
+  options: FilterOptions & SearchOptions,
   session: string,
 ) {
-  if (!session.trim()) throw new Error('--session takes a session id.');
-  if (args.values.search !== undefined || args.values.similar !== undefined) {
-    throw new Error('Use either --session or a search, not both.');
+  if (!session.trim()) {
+    throw invalidArguments('--session takes a session id.', '--session');
   }
-  if (args.values.ids !== undefined) {
-    throw new Error('Use either --session or --ids, not both.');
+  if (options.search !== undefined || options.similar !== undefined) {
+    throw invalidArguments(
+      'Use either --session or a search, not both.',
+      '--session',
+      options.search === undefined ? '--similar' : '--search',
+    );
+  }
+  if (options.ids !== undefined) {
+    throw invalidArguments(
+      'Use either --session or --ids, not both.',
+      '--session',
+      '--ids',
+    );
   }
   const items = await repository.listWrittenBy(
     session,
-    await resolveFilters(args, repository),
+    await resolveFilters(options, repository),
   );
   const conditions = await evaluateConditions(
     repository,
@@ -319,15 +647,7 @@ async function listSessionItems(
       readiness: readinessOf(item, conditions.get(item.id) ?? []),
       sessionEvents: events[item.id] ?? [],
     })),
-    args.values.json,
-  );
-}
-
-async function exploreItems(context: CommandContext) {
-  const { arguments: args, repository } = context;
-  await exploreBacklog(
-    repository,
-    matchingItems(context, await resolveFilters(args, repository, true)),
+    modes.json,
   );
 }
 
@@ -337,26 +657,37 @@ async function exploreItems(context: CommandContext) {
  * call searches again, so it sees every write before it.
  */
 function matchingItems(
-  context: CommandContext,
+  { repository, search }: Session,
+  options: SearchOptions,
   filters: BacklogFilters,
 ): () => Promise<BacklogItem[]> {
-  const { arguments: args, repository, search } = context;
-  const words = args.values.search?.trim();
-  const similar = args.values.similar?.trim();
+  const words = options.search?.trim();
+  const similar = options.similar?.trim();
   if (words && similar) {
-    throw new Error('Use either --search or --similar, not both.');
+    throw invalidArguments(
+      'Use either --search or --similar, not both.',
+      '--search',
+      '--similar',
+    );
   }
-  if (args.values.limit !== undefined && !similar) {
-    throw new Error('--limit counts the items of --similar; give --similar.');
+  if (options.limit !== undefined && !similar) {
+    throw invalidArguments(
+      '--limit counts the items of --similar; give --similar.',
+      '--limit',
+    );
   }
-  if (args.values.ids !== undefined) {
+  if (options.ids !== undefined) {
     if (words || similar) {
-      throw new Error('Use either --ids or a search, not both.');
+      throw invalidArguments(
+        'Use either --ids or a search, not both.',
+        '--ids',
+        words ? '--search' : '--similar',
+      );
     }
-    const ids = resolveIds(args.values.ids);
+    const ids = options.ids;
     return async () => await repository.listIds(ids, filters);
   }
-  const limit = resolveLimit(args.values.limit);
+  const limit = options.limit ?? SIMILAR_LIMIT;
   if (words) {
     return async () =>
       await repository.items(await search.keywords(words, filters));
@@ -376,136 +707,40 @@ function matchingItems(
   return async () => await repository.list(filters);
 }
 
-function resolveIds(value: string): number[] {
-  return value.split(',').map((part) => {
-    const id = Number(part.trim());
-    if (!part.trim() || !Number.isSafeInteger(id) || id <= 0) {
-      throw new Error(
-        `--ids takes positive item ids separated by commas; got "${value}".`,
-      );
-    }
-    return id;
-  });
-}
-
-function resolveLimit(value?: string): number {
-  if (value === undefined) return SIMILAR_LIMIT;
-  const limit = Number(value);
-  if (!Number.isSafeInteger(limit) || limit <= 0) {
-    throw new Error(`--limit takes a positive whole number; got "${value}".`);
-  }
-  return limit;
-}
-
-async function runRepositoriesCommand(context: CommandContext) {
-  const [subcommand, ...operands] = context.arguments.operands;
-  if (subcommand === undefined) {
-    await listRepositories(context);
-    return;
-  }
-  if (subcommand !== 'move') {
-    throw new Error(
-      `Unknown repos subcommand "${subcommand}"; use repos move.`,
-    );
-  }
-  await moveRepository(context, operands);
-}
-
-async function listRepositories({
-  arguments: args,
-  repository,
-}: CommandContext) {
-  printRepositories(await repository.listRepositories(), args.values.json);
-}
-
-async function moveRepository(
-  { arguments: args, repository }: CommandContext,
-  operands: string[],
-) {
-  const [selector, folder] = operands;
-  if (selector === undefined || folder === undefined || operands.length > 2) {
-    throw new Error('Usage: agent-backlog repos move <name|id> <new folder>');
-  }
-  const moved = await repository.moveRepository(
-    selector,
-    resolveCheckout(folder),
-  );
-  printMovedRepository(moved, args.values.json);
-}
-
 function resolveCheckout(folder: string): GitRepository {
   try {
     return resolveCurrentGitRepository(resolve(folder));
   } catch (error) {
     if (!(error instanceof GitRepositoryRequiredError)) throw error;
-    throw new Error(`"${folder}" is not a Git checkout.`, { cause: error });
+    throw invalidArguments(
+      `"${folder}" is not a Git checkout.`,
+      '<new folder>',
+    );
   }
 }
 
-async function showItem(
-  { arguments: args, repository }: CommandContext,
-  id: number,
-) {
+async function showItem({ repository, modes }: Session, id: number) {
   const item = await repository.get(id);
   const conditions = (await evaluateConditions(repository, [id])).get(id) ?? [];
   printItemWithConditions(
     item,
     readinessOf(item, conditions),
     conditions,
-    args.values.json,
+    modes.json,
   );
-}
-
-async function showStats({ arguments: args, repository }: CommandContext) {
-  const sinceMs = subDays(new Date(), STATS_WINDOW_DAYS).getTime();
-  const stats = await repository.stats(
-    await resolveRepositoryScope(args, repository),
-    sinceMs,
-  );
-  printStats(stats, args.values.json);
-}
-
-async function updateItem(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const id = resolveId(args.operands[0]);
-  const input: UpdateBacklogItem = {
-    repositoryId: args.values.repo
-      ? (await repository.getRepository(args.values.repo)).id
-      : undefined,
-    title: args.values.title,
-    description: args.values.description,
-    kind: resolveOptionalKind(args.values.kind),
-    workType: resolveOptionalWorkType(args.values['work-type']),
-    source: args.values.source,
-  };
-  const item = await repository.update(id, input, writtenBy(context, 'update'));
-  printItem(item, args.values.json);
 }
 
 async function setItemStatus(
-  context: SessionContext,
-  action: 'done' | 'reopen',
+  invocation: Session,
+  id: number,
+  status: BacklogStatus,
 ) {
-  const { arguments: args, repository } = context;
-  const id = resolveId(args.operands[0]);
-  const item = await repository.setStatus(
+  const item = await invocation.repository.setStatus(
     id,
-    action === 'done' ? 'done' : 'open',
-    writtenBy(context, action),
+    status,
+    writtenBy(invocation, status === 'done' ? 'done' : 'reopen'),
   );
-  printItem(item, args.values.json);
-}
-
-async function removeItem(context: SessionContext) {
-  const { arguments: args, repository } = context;
-  const id = resolveId(args.operands[0]);
-  const existing = await repository.get(id);
-  const confirmed = args.values.yes || (await confirmRemoval(existing.title));
-
-  if (!confirmed) return;
-
-  const item = await repository.remove(id, writtenBy(context, 'remove'));
-  printItem(item, args.values.json);
+  printItem(item, invocation.modes.json);
 }
 
 function evaluateConditions(
@@ -518,36 +753,40 @@ function evaluateConditions(
 }
 
 async function resolveFilters(
-  args: ReturnType<typeof parseCliArguments>,
+  options: FilterOptions,
   repository: Backlog,
   allRepositoriesByDefault = false,
 ): Promise<BacklogFilters> {
   return {
-    kind: resolveOptionalKind(args.values.kind),
-    workType: resolveOptionalWorkType(args.values['work-type']),
+    kind: options.kind,
+    workType: options.workType,
     repositoryId: await resolveRepositoryScope(
-      args,
+      options,
       repository,
       allRepositoriesByDefault,
     ),
-    status: resolveOptionalStatus(args.values.status),
+    status: options.status,
   };
 }
 
 async function resolveRepositoryScope(
-  args: ReturnType<typeof parseCliArguments>,
+  options: ScopeOptions,
   repository: Backlog,
   allRepositoriesByDefault = false,
 ): Promise<number | undefined> {
-  if (args.values['all-repos'] && args.values.repo) {
-    throw new Error('Use either --all-repos or --repo, not both.');
+  if (options.allRepos && options.repo) {
+    throw invalidArguments(
+      'Use either --all-repos or --repo, not both.',
+      '--all-repos',
+      '--repo',
+    );
   }
 
-  if (args.values.repo) {
-    return (await repository.getRepository(args.values.repo)).id;
+  if (options.repo) {
+    return (await repository.getRepository(options.repo)).id;
   }
 
-  if (!args.values['all-repos'] && !allRepositoriesByDefault) {
+  if (!options.allRepos && !allRepositoriesByDefault) {
     return (await repository.registerRepository(resolveCurrentGitRepository()))
       .id;
   }
@@ -555,42 +794,49 @@ async function resolveRepositoryScope(
   return undefined;
 }
 
+interface ConditionOptions {
+  readonly after: readonly string[];
+  readonly published: readonly string[];
+  readonly clean: readonly string[];
+  readonly until: readonly string[];
+}
+
 /**
  * The conditions of --after, --published, --clean and --until: an item of
  * --after and a repository of --clean must exist.
  */
 async function resolveConditions(
-  args: ReturnType<typeof parseCliArguments>,
+  options: ConditionOptions,
   repository: Backlog,
 ): Promise<ConditionInput[]> {
   const after = await Promise.all(
-    (args.values.after ?? []).map(async (value): Promise<ConditionInput> => {
-      const blockingItemId = resolveId(value.replace(/^#/, ''));
+    options.after.map(async (value): Promise<ConditionInput> => {
+      const blockingItemId = parseItemId(value.replace(/^#/, ''));
       await repository.get(blockingItemId);
       return { kind: 'blocked-by', blockingItemId };
     }),
   );
-  const published = (args.values.published ?? []).map(
-    (value): ConditionInput => {
-      const separator = value.lastIndexOf('@');
-      if (separator <= 0 || separator === value.length - 1) {
-        throw new Error(
-          `--published takes package@range, for example @zukhruf/docker@>=0.8.11; got "${value}".`,
-        );
-      }
-      return {
-        kind: 'published',
-        packageName: value.slice(0, separator),
-        range: value.slice(separator + 1),
-      };
-    },
-  );
+  const published = options.published.map((value): ConditionInput => {
+    const separator = value.lastIndexOf('@');
+    if (separator <= 0 || separator === value.length - 1) {
+      throw invalidArguments(
+        `--published takes package@range, for example @zukhruf/docker@>=0.8.11; got "${value}".`,
+        '--published',
+      );
+    }
+    return {
+      kind: 'published',
+      packageName: value.slice(0, separator),
+      range: value.slice(separator + 1),
+    };
+  });
   const clean = await Promise.all(
-    (args.values.clean ?? []).map(async (value): Promise<ConditionInput> => {
+    options.clean.map(async (value): Promise<ConditionInput> => {
       const separator = value.indexOf(':');
       if (separator <= 0 || separator === value.length - 1) {
-        throw new Error(
+        throw invalidArguments(
           `--clean takes repo:glob, for example deepagents:apps/docs/**; got "${value}".`,
+          '--clean',
         );
       }
       const target = await repository.getRepository(value.slice(0, separator));
@@ -601,17 +847,11 @@ async function resolveConditions(
       };
     }),
   );
-  const until = (args.values.until ?? []).map((value): ConditionInput => {
-    if (!value.trim()) throw new Error('--until takes the text of an event.');
+  const until = options.until.map((value): ConditionInput => {
+    if (!value.trim()) {
+      throw invalidArguments('--until takes the text of an event.', '--until');
+    }
     return { kind: 'until', text: value };
   });
   return [...after, ...published, ...clean, ...until];
-}
-
-function resolveConditionId(value?: string): number {
-  const id = Number(value);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new Error('A positive condition ID is required.');
-  }
-  return id;
 }

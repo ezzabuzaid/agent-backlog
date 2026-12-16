@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
-import { open } from '@zukhruf/sqlite-open';
+import { open, sqliteResultCode } from '@zukhruf/sqlite-open';
 import { transaction } from '@zukhruf/sqlite-transaction';
 
 import {
@@ -20,6 +20,7 @@ import {
   type DatabaseDiagnostics,
   type GitRepository,
   type ItemEvent,
+  RepositoryNotEmptyError,
   RepositoryNotFoundError,
   type RepositorySummary,
   type SessionWrite,
@@ -42,7 +43,10 @@ import { SCHEMA_SQL, SCHEMA_UPGRADES, SCHEMA_VERSION } from './schema.ts';
 import { recordSessionWrite } from './session-writes.ts';
 
 const DATABASE_FILENAME = 'backlog.sqlite';
-const SQLITE_CONSTRAINT_FOREIGNKEY = 787;
+// The extended code of a RESTRICT foreign key that refuses a delete;
+// @zukhruf/sqlite-open names 787, the code of a deferred or plain check, but
+// not this one.
+const SQLITE_CONSTRAINT_TRIGGER = 1811;
 
 /** An item as the search index reads it, with the version of its last write. */
 export interface BacklogIndexRow {
@@ -375,21 +379,17 @@ export class BacklogRepository implements Backlog {
   }
 
   #deleteEmptyRepository(repository: RepositorySummary): void {
-    const where = `repository "${repository.name}" (#${repository.id}) at ${repository.gitCommonDirectory}`;
-    if (repository.totalCount > 0) {
-      throw new Error(
-        `The folder is already ${where}, which holds ${repository.totalCount} item${repository.totalCount === 1 ? '' : 's'}; move or remove them first.`,
-      );
-    }
     const cleanRow = this.#database
       .prepare(
         'SELECT COUNT(*) AS count FROM clean_conditions WHERE repository_id = ?',
       )
       .get(repository.id);
     const cleanCount = cleanRow ? readNumber(cleanRow, 'count') : 0;
-    if (cleanCount > 0) {
-      throw new Error(
-        `The folder is already ${where}, which ${cleanCount} clean condition${cleanCount === 1 ? '' : 's'} name${cleanCount === 1 ? 's' : ''}; remove them first.`,
+    if (repository.totalCount > 0 || cleanCount > 0) {
+      throw new RepositoryNotEmptyError(
+        repository,
+        repository.totalCount,
+        cleanCount,
       );
     }
     this.#database
@@ -555,16 +555,26 @@ export class BacklogRepository implements Backlog {
     try {
       this.#database.prepare('DELETE FROM backlog_items WHERE id = ?').run(id);
     } catch (error) {
-      if (
-        Error.isError(error) &&
-        'errcode' in error &&
-        error.errcode === SQLITE_CONSTRAINT_FOREIGNKEY
-      ) {
-        throw new BlockingItemRemovalError(id);
+      if (sqliteResultCode(error)?.extendedCode === SQLITE_CONSTRAINT_TRIGGER) {
+        throw new BlockingItemRemovalError(id, this.#blockingConditions(id));
       }
       throw error;
     }
     return item;
+  }
+
+  /** The blocked-by conditions that wait on item `id`, oldest first. */
+  #blockingConditions(id: number) {
+    return this.#database
+      .prepare(
+        `SELECT id, item_id FROM blocked_by_conditions
+         WHERE blocking_item_id = ? ORDER BY id`,
+      )
+      .all(id)
+      .map((row) => ({
+        id: readNumber(row, 'id'),
+        itemId: readNumber(row, 'item_id'),
+      }));
   }
 
   /**

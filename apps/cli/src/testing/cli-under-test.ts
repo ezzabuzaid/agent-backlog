@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 /**
  * The script that a CLI test file runs as agent-backlog. The file runs once
  * as itself, against the database of its HOME. A file that has a
- * `.remote.test.ts` sibling (add, readiness, search) runs once more as its
+ * `.remote.test.ts` sibling (add, errors, readiness, search) runs once more as its
  * import, with `?backend=remote` in its URL: then each command runs through
  * `agent-backlog serve` over that same database. schema-migration has no
  * sibling: one server migrates the database once, so migration under
