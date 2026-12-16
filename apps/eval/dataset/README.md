@@ -2,7 +2,7 @@
 
 The builders of the private Hugging Face dataset `ezzabuzaid/agent-backlog-search`, which the search eval (`apps/eval/search`) reads. Each builder reads `~/.agent-backlog/backlog.sqlite` and the Claude Code transcripts, writes the dataset's files and its card to a fresh folder in the system's temporary folder and prints that folder; it publishes nothing (#8180). The two projects share no code: the search eval reads the dataset at the commit that `apps/eval/search/src/collections/agent-backlog.ts` pins, so a new snapshot reaches it only when that revision changes.
 
-`HF_TOKEN` in the repo's `.env` is a write token of the dataset: the builders that read a pinned revision read it (`src/startup.ts`), and the publish targets give it to `hf upload`. `synthetic-collections.ts` also reads `OPENROUTER_API_KEY`. `output/cache/model-cache.sqlite` keeps the synthetic queries' generations and stays out of git. Run each builder from the repo root:
+`HF_TOKEN` is the devbox's Hugging Face login (`hf auth login` with a write token; machines' `modules/hugging-face.nix` exports it in every shell): the builders that read a pinned revision read it (`src/startup.ts`), and the publish targets' `hf upload` uses the same login. `synthetic-collections.ts` also reads `OPENROUTER_API_KEY`. `output/cache/model-cache.sqlite` keeps the synthetic queries' generations and stays out of git. Run each builder from the repo root:
 
 ```sh
 node --env-file=.env apps/eval/dataset/src/build-collections.ts
