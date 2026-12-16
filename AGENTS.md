@@ -9,6 +9,12 @@ Nx monorepo on npm workspaces. Runnable products are in `apps/`, shared modules 
 - `npx nx run <project>:test` builds the dependencies first.
 - A check changes no file. `npx nx run <project>:format` writes the files.
 - Read `npx nx show project <project> --json` before you say that a target exists. Most targets are inferred, so no file lists them.
-- In zsh, quote a task name in a variable (`"${p}:lint"`): `:l` and `:t` are modifiers.
 - `apps/eval/search` is a [capricious](https://github.com/ezzabuzaid/capricious) root: run its bin from the repo root, `npx capricious <command> --root apps/eval/search --env-file .env` (`.env` holds `HF_TOKEN`, a token of the private dataset: the search root reads it, the builders of `apps/eval/dataset` write it). Never run `capricious judge` or `judge-check` without Ezz's go: each sends a paid batch. `apps/eval/search/output/cache/` holds the search indexes, the vectors and OpenRouter's paid reranker scores, and `apps/eval/dataset/output/cache/` the synthetic queries' generations, both git-ignored: move them, never delete them.
 - When Nx stops with an error that you do not expect, run it again with the output in a file: `NX_DAEMON=false npx nx … > log 2>&1; echo $?`.
+
+## Live checkout
+
+- On the Mac the global `agent-backlog` runs from this checkout's `apps/cli` source, so a broken save breaks every Mac session at once. Keep the CLI runnable after every saved edit; check with `cd /tmp && agent-backlog items list -n 1 --json`.
+- Keep work that does not run yet as a patch outside the checkout, and apply it when it runs.
+- On devbox the CLI and the server run from the installed `main` head, which a timer moves to `main` within 10 minutes. Keep a store or wire change compatible between the Mac's checkout and devbox's `main`.
+- Dry-run a schema change on a `sqlite3 .backup` copy of the live database before the push.
