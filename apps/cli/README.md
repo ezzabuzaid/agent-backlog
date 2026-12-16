@@ -122,7 +122,8 @@ directory.
 and status, unless `--repo`, `--status`, `--kind` or `--work-type` narrow it; ids
 that do not exist are left out. It refuses `--search`, `--similar` and `--session`,
 and it works from any directory.
-Run `agent-backlog --help` for the complete command reference. Fully specified
+Run `agent-backlog --help` for the list of commands, and
+`agent-backlog <command> --help` for the options of one command. Fully specified
 commands never prompt; missing interactive values and the cross-repository
 explorer use Clack prompts.
 
