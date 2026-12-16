@@ -1,0 +1,96 @@
+{
+  "kind": "one-class",
+  "pairs": 83,
+  "humanGrade": 1,
+  "judgeGrades": {
+    "0": 2,
+    "1": 25,
+    "2": 52,
+    "3": 4
+  },
+  "recallAt": {
+    "1": 0.9759036144578314,
+    "2": 0.6746987951807228,
+    "3": 0.04819277108433735
+  },
+  "ranking": {
+    "systems": [
+      "search",
+      "similar",
+      "merged",
+      "similar-window-100",
+      "any-word",
+      "search-porter",
+      "search-trigram",
+      "search-windows",
+      "search-windows-porter",
+      "search-windows-trigram",
+      "any-word-porter",
+      "any-word-trigram",
+      "any-word-windows",
+      "any-word-windows-porter",
+      "any-word-windows-trigram",
+      "similar-porter",
+      "similar-trigram",
+      "similar-windows",
+      "similar-windows-porter",
+      "similar-windows-trigram",
+      "similar-window-100-porter",
+      "similar-window-100-trigram",
+      "similar-window-100-windows",
+      "similar-window-100-windows-porter",
+      "similar-window-100-windows-trigram",
+      "common-terms-0.01",
+      "common-terms-0.05",
+      "phrase-boost",
+      "title-weight-1",
+      "title-weight-2",
+      "title-weight-3",
+      "title-weight-5",
+      "title-weight-10",
+      "touched-tiebreak",
+      "touched-0.5",
+      "touched-1",
+      "touched-2",
+      "recency-7d",
+      "recency-30d",
+      "recency-90d",
+      "mix-title-phrase",
+      "mix-title-touched",
+      "mix-phrase-touched",
+      "mix-all"
+    ],
+    "measures": [
+      {
+        "measure": "RR@10",
+        "tau": 0.603813559322034,
+        "p": 8.102684941951196e-9
+      },
+      {
+        "measure": "Success@1",
+        "tau": 0.5858205666597648,
+        "p": 3.5095254597007875e-7
+      },
+      {
+        "measure": "Success@5",
+        "tau": 0.7832031291874877,
+        "p": 1.2994476215916868e-12
+      },
+      {
+        "measure": "Success@10",
+        "tau": 0.7901837635743024,
+        "p": 1.909483276351053e-12
+      },
+      {
+        "measure": "nDCG@10",
+        "tau": 0.6652542372881357,
+        "p": 2.1107979573325785e-10
+      },
+      {
+        "measure": "R@100",
+        "tau": 0.8980686167580573,
+        "p": 1.0319934189944885e-12
+      }
+    ]
+  }
+}

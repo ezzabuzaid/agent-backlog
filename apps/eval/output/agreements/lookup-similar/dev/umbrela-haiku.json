@@ -1,0 +1,96 @@
+{
+  "kind": "one-class",
+  "pairs": 20,
+  "humanGrade": 1,
+  "judgeGrades": {
+    "0": 0,
+    "1": 1,
+    "2": 14,
+    "3": 5
+  },
+  "recallAt": {
+    "1": 1,
+    "2": 0.95,
+    "3": 0.25
+  },
+  "ranking": {
+    "systems": [
+      "search",
+      "similar",
+      "merged",
+      "similar-window-100",
+      "any-word",
+      "similar-porter",
+      "similar-trigram",
+      "search-porter",
+      "search-trigram",
+      "search-windows",
+      "search-windows-porter",
+      "search-windows-trigram",
+      "any-word-porter",
+      "any-word-trigram",
+      "any-word-windows",
+      "any-word-windows-porter",
+      "any-word-windows-trigram",
+      "similar-windows",
+      "similar-windows-porter",
+      "similar-windows-trigram",
+      "similar-window-100-porter",
+      "similar-window-100-trigram",
+      "similar-window-100-windows",
+      "similar-window-100-windows-porter",
+      "similar-window-100-windows-trigram",
+      "common-terms-0.01",
+      "common-terms-0.05",
+      "phrase-boost",
+      "title-weight-1",
+      "title-weight-2",
+      "title-weight-3",
+      "title-weight-5",
+      "title-weight-10",
+      "touched-tiebreak",
+      "touched-0.5",
+      "touched-1",
+      "touched-2",
+      "recency-7d",
+      "recency-30d",
+      "recency-90d",
+      "mix-title-phrase",
+      "mix-title-touched",
+      "mix-phrase-touched",
+      "mix-all"
+    ],
+    "measures": [
+      {
+        "measure": "RR@10",
+        "tau": 0.883547512799833,
+        "p": 5.57523447255606e-17
+      },
+      {
+        "measure": "Success@1",
+        "tau": 0.9674873357217809,
+        "p": 3.366549970979648e-16
+      },
+      {
+        "measure": "Success@5",
+        "tau": 0.9208203729699111,
+        "p": 1.68815866776346e-14
+      },
+      {
+        "measure": "Success@10",
+        "tau": 0.8776014070206782,
+        "p": 5.386428296289839e-12
+      },
+      {
+        "measure": "nDCG@10",
+        "tau": 0.8614072494669508,
+        "p": 2.849042433811819e-16
+      },
+      {
+        "measure": "R@100",
+        "tau": 0.8712772736570377,
+        "p": 5.435344733246611e-10
+      }
+    ]
+  }
+}

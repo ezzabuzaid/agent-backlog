@@ -1,0 +1,167 @@
+{
+  "id": "6a198877-ac59-47dc-975c-5b7719f42f99",
+  "judge": {
+    "model": "claude-haiku-5-5",
+    "sampling": {
+      "kind": "fixed"
+    },
+    "settings": {
+      "providerOptions": {
+        "anthropic": {
+          "effort": "low"
+        }
+      },
+      "maxOutputTokens": 4096
+    },
+    "prompt": "sha256:b79b0657c2ef2633857f835c6a9371092b73662afcd2c344aa828e5c4a44a6ea"
+  },
+  "qrels": {
+    "lookup-024df1ad6cba": {
+      "5771": {
+        "grade": 3,
+        "request": "sha256:662b485b2a79b47bd658448760f2014ec2d5e2b1f670815eda3abb3b4e1796fd",
+        "rationale": "The query describes nx migrate of @zukhruf/nx leaving project package.json @zukhruf pins at the old version because only root pins move. The passage directly addresses this: it explains that the move-zukhruf-pins-in-project-manifests migration is versioned 0.8.117 so later bumps skip it, leaving project pins behind, and it details the mechanism, workaround, and proposed fix. Intent match is very high (M high). Trustworthiness is reasonable as a detailed bug report with file references and reproduction context (T fairly high). The passage is dedicated to the issue, though it contains some extraneous context (Meddit planning, offers-evals sighting, commit hashes), so it is not purely the bare answer but clearly contains the answer to the problem. This fits a score of 3 under the dedicated-to-topic criterion, tempered slightly by the extra information."
+      }
+    },
+    "lookup-2d2f82dd3aab": {
+      "5158": {
+        "grade": 1,
+        "request": "sha256:5c7ac908a57778b7686e908798430e53b2910ce8da2d25bc44e3b456c1b31d38",
+        "rationale": "Measured M: the passage is a long design log for a content-mapper that derives an OpenAPI document from a backend. It mentions app.basePath('/api') only as a detail of meddit's routes, and it never discusses sub-app mounting, prefixes, app.route, or what ADR 0009 decides. The query's intent is basePath/route mounting behavior and ADR 0009, which the passage does not answer. Measured T: the content is a detailed, internally consistent project record, so it is fairly trustworthy, but that does not matter for the query. Overall it seems related through shared vocabulary (basePath, ADR 0009) but does not answer the question."
+      }
+    },
+    "lookup-8224ca092ba0": {
+      "5867": {
+        "grade": 3,
+        "request": "sha256:65c8d37cc008fbdff338c53b1cde6fec76693357a53a98302655b3284569780c",
+        "rationale": "The query 'skill scripts tsconfig copied' seeks info about copying a tsconfig.json into skill scripts directories. The passage directly discusses skill scripts lacking a tsconfig, the aisdk-parity scripts/tsconfig.json being added, and the fix of copying a byte-identical tsconfig.json beside doc-gardener scripts, which is the exact answer to the query. Intent match (M) is high; trustworthiness (T) is reasonable given a concrete commit reference and verification details. Overall the passage is dedicated to the query and contains the answer, though it includes extraneous ESLint and fixture details."
+      }
+    },
+    "lookup-a0482622b2a3": {
+      "5831": {
+        "grade": 2,
+        "request": "sha256:c3e5518c209d5cecaff1045c8e661101fd0bcc1d5aea048e2d5c551b7312ea55",
+        "rationale": "The query is a jumble of terms (housekeeping round 3, two weeks live measurement, double check challenges, reviewer precision). The passage is a dense log about housekeeping replay rounds, noise floors, keep rules, backlog stand-ins, and round 3 status. It clearly concerns the same housekeeping project and round 3 outcomes, including live measurement and reviewer tests, so it is topically related. However, it is long and mixes many extraneous details, and it does not directly answer a clear question posed by the query. Matching the likely intent (understanding the round 3 housekeeping live check and reviewer results) partially, but with much noise, it fits best as a related but partially answering passage."
+      }
+    },
+    "lookup-b86f1ad28cda": {
+      "2730": {
+        "grade": 2,
+        "request": "sha256:60c4cf9dd336bcb26f74f02f14361485b1afddb6c8d2b5823fab6a0f6c753dda",
+        "rationale": "The query asks to move react-formatters into zukhruf. The passage discusses exactly this proposed move, including the trigger, the census, and the decision. However, the passage's final ruling is that the move is NOT done: the package is not a zukhruf stdlib candidate, dead exports were deleted within text2sql, and @deepagents/react-formatters stays as is. So it addresses the query's topic directly and explains the outcome, which answers the question of whether the move happens (it does not). The passage is dense with extraneous detail, so the answer is somewhat buried, placing it at 2."
+      }
+    },
+    "lookup-829e6cb6047b": {
+      "6026": {
+        "grade": 2,
+        "request": "sha256:08ae83947d7261aea4c5733445f28a86088fb847178a82f4db5e6dd893fbac95",
+        "rationale": "The query is a fragment about instructions for a passage-cite example being escaped by XmlRenderer and using verbatim so the model writes literal tags. The passage is a dense project log about a meddit follow-up-question feature, with a brief mention of XML/tag escaping issues (deepagents #6082 XmlRenderer escapes the elements tag example; the escaped-decode in passage-citations.ts). It touches the same topic, the XmlRenderer escaping of tag examples, and mentions the fix, but it is mostly about follow-up questions and many unrelated items. It does not give a clear, dedicated answer to how to use verbatim to stop escaping, so it is related but extraneous-heavy rather than a direct answer. Intent match is moderate; trustworthiness of this internal log is reasonable."
+      }
+    },
+    "lookup-512f9061bd3e": {
+      "4650": {
+        "grade": 2,
+        "request": "sha256:6c7dacebe3d49b35d66dfc076bc17a86f485d31e48ab41ef876feed909779712",
+        "rationale": "The query concerns Docker Containers.create failing to pull a missing image (postgres:18-alpine) during migrate:check in CI. The passage is a bug report about the same error ('No such image: postgres:18-alpine') from the Postgres fixture in zukhruf, covering the same failure mode, the Containers.create path, and a diagnosis of a missing or racing pull. Intent match (M) is high: the passage describes the same symptom and root cause area. Trustworthiness (T) is moderate to high, since it cites CI logs and specific code paths, though it is a sprawling issue thread mixing a flaky-test hypothesis, a diagnosis, a second sighting, and a later update. The passage does contain the answer (pull before create, retry once, and the 98a23473 fix), but that answer is buried in extraneous detail about a test, a mutex package and a deploy, so it fits the 'answer hidden amongst extraneous information' level rather than a dedicated answer."
+      }
+    },
+    "lookup-b63ab2a59826": {
+      "5814": {
+        "grade": 2,
+        "request": "sha256:1147dd24eb50f56f3f2c0cc94b44eb04edef1cbd928310a697f1babebcbdc666",
+        "rationale": "The query describes a bug where a custom element placed between text lines doesn't render inner markdown and the next line joins the HTML block. The passage is a changelog/ledger entry about bumping streamdown and removing or keeping blank-line padding around custom tags in react-genai, which directly concerns the same mechanism (custom tag padding and markdown block handling). It discusses the exact behavior (a custom tag on one line sharing the text's markdown block) and explains why padding stays, but it is a dev-process note with much extraneous detail (ledger rows, commit hashes, test counts) and does not clearly present a fix for the user's bug. Hence it partially answers the query with some hidden information."
+      }
+    },
+    "lookup-539bf6d842e1": {
+      "5141": {
+        "grade": 3,
+        "request": "sha256:76c9817a5c085f81041792f045674e7cf9ca40cc9dbaa17e5ae6b37f955a2281",
+        "rationale": "Intent: find a bug report where host/agent info tool list is empty or omits tools (sandbox, collaboration, plugin tools) the model receives. The passage directly describes this exact problem: host.info listing only declared tools while the model gets 11 tools, and a later sighting where info shows tools:[] with plugin tools missing. It also records the shipped fix and release. Match to intent is very high (M high). Trustworthiness is good, as it cites concrete evidence and files. However, the passage contains substantial extraneous detail (session IDs, progress logs, consumer notes, release info) beyond answering the query directly, so it is dedicated to the topic but with much extra information. Overall this fits category 3 for direct topical match, tempered by the extraneous content, so I settle on 3 as the passage clearly and entirely addresses the query's issue."
+      }
+    },
+    "lookup-09fb7c69dce8": {
+      "3433": {
+        "grade": 2,
+        "request": "sha256:3d3c0961de3e70b3a685d3bd937dc328445e4f811119aba6ade85f43e34c480b",
+        "rationale": "The query describes a SqlServerStore test that hangs until the 300 s timeout under load but passes alone quickly. The passage is a long, mixed bug report about heartbeat lease loss under CPU starvation across PostgresStore, MySQL, MariaDB, and SqlServerStore test cases. It does discuss SqlServerStore lease loss under load and states that its part was fixed by d6de9c8f, which is the closest thing to an answer. However, it is about LeaseLostError from heartbeat timeouts rather than a hang to the 300 s limit, and the SqlServerStore part is marked resolved while the bulk concerns other stores. The relevant information is present but buried in extraneous detail, so it partially answers the query."
+      }
+    },
+    "lookup-ebe7e821b254": {
+      "6539": {
+        "grade": 3,
+        "request": "sha256:e37c91e33bbb97844ff60c009f544ea48601b8cc0adc6cad04bd8e6ec994462d",
+        "rationale": "The query asks for an unwait or drop-condition command in agent-backlog to remove a blocked-by after condition. The passage is a detailed bug report about exactly this gap: no command removes a blocked-by condition, the wanted 'agent-backlog unwait <id> <condition-id>' is proposed, and several related symptoms (void edges, cycle refusal, unremovable --published conditions) are described. It directly concerns the query's topic and the requested feature, but it is a problem report rather than an answer or documentation of an existing command, and it contains a lot of extraneous incident detail. Intent match is strong (M high), trustworthiness is reasonable as an internal issue record (T moderate). Overall it is dedicated to the query's subject and states the missing capability, so it fits the top category, though it does not supply an exact answer since no such command exists yet."
+      }
+    },
+    "lookup-50229116fa72": {
+      "5973": {
+        "grade": 2,
+        "request": "sha256:2146b7570949666dfca011bffcc462dca1680edffcee7b0230d9a9a33d1befc2",
+        "rationale": "The query is a keyword-heavy search for a mutex lease renewal timeout under load, where holders lose the lease and tests fail, with a holder-check and TimeoutNegativeWarning. The passage is a long, dense engineering log about SqlServerStore lease renewal timeouts, LeaseLostError, the leaseDuration change from 2_000 to 10_000, and stall measurements. It matches the query's intent closely and contains many of the query's specific terms (LeaseLostError, renewal timeout, holder stalls, TimeoutNegativeWarning, take turns). However, it is a sprawling multi-update status log with much extraneous detail, and it does not cleanly answer the query as a single dedicated answer; the answer (size the lease for stalls, the negative timeout clamp) is buried among many unrelated updates. That fits category 2: it presents important related content with substantial extra information."
+      }
+    },
+    "lookup-9e54c216ee71": {
+      "5543": {
+        "grade": 2,
+        "request": "sha256:87263096aaec7137de50c39005cb474c1b90463d82a4ba6ef271220c7c019a17",
+        "rationale": "The query asks why a reaper holding a cat process stays alive after the test client exits and keep-alive does not end it over Tailscale SSH. The passage is dedicated to exactly this: an incident where reapers and their objects stayed up minutes after the test process ended, the mechanism (holder cats kept alive by open exec stdin, no FIN over SSH, TCP keepalive ~2h), and a fix design with a keep-alive byte. It answers the query's question about why the reaper never sweeps, though it is dense with extraneous detail (load averages, ADR numbers, patch logistics) and does not mention Tailscale specifically, and it describes a dokploy SSH host rather than Tailscale. Intent match is high, trustworthiness is reasonable as a detailed incident record, though the passage itself states the evidence is unproven, so the answer is somewhat hidden amongst extra information."
+      }
+    },
+    "lookup-febdfb6d1907": {
+      "5715": {
+        "grade": 3,
+        "request": "sha256:c1edecfd2b19467d87d8f59f65343a8a9ae28a39e7fd8fb79724ee28aa59a20b",
+        "rationale": "Intent: find information about the pg-pool 'Release called on client which has already been released' double-release flake in tests. M: the passage is entirely about this exact error and flake, across many sightings. T: it is a detailed internal bug-tracking record that states a proven cause and the shipped fix commit, though it is padded with CI run logs and corrections about other tests. The answer is present and clearly stated, so the score is 3."
+      }
+    },
+    "lookup-fb1cb75cd39b": {
+      "3415": {
+        "grade": 2,
+        "request": "sha256:55e0c1ac4e2ee72fe46668a9b6116ff302eab65b138a8affd42a0d461fc5ee5e",
+        "rationale": "Intent: find why old shared test server containers from previous versions pile up and are never removed on the Docker engine. M: the passage is directly about this problem. It describes version-hashed shared server names, teardown that removes other versions' servers, servers piling up (13 servers, 3.6 GB; later 80+ servers on devbox), and the design to fix it (a request-hash name, a 7-day TTL reaper, and a process lease). T: it is a detailed internal engineering record with specific dates, commits and measurements, so it is fairly trustworthy. However, the answer is buried among a lot of extraneous history (prewarm debate, consumer lock versions, production load incidents, migration status), so it is not a clean, dedicated answer. Overall: relevant and answers the query, but the answer is hidden in extraneous detail."
+      }
+    },
+    "lookup-9c67c923ebbd": {
+      "6331": {
+        "grade": 2,
+        "request": "sha256:42cdfa9dd6c306a1c9e917153179454f7f88f96a9a82644372a98f2468605077",
+        "rationale": "The query asks about an unhandled AbortError crashing the host process when Stop is pressed, via onCancelDetected abort. The passage is a bug report on exactly this issue (AbortError on Stop, onCancelDetected, unhandled rejection, investigation attempts). It is highly on-topic and detailed, but it is a long investigation log rather than a direct answer; no definitive root cause or fix is given, and the passage is mostly about non-reproduction and open questions. Intent match is strong (M high), trustworthiness is moderate since it is an internal engineering record with clear evidence (T moderate-high). Overall it addresses the query substantively with extraneous detail, so it fits the 'some answer, somewhat unclear or buried' level."
+      }
+    },
+    "lookup-460d74cafdda": {
+      "6222": {
+        "grade": 2,
+        "request": "sha256:3a2dab38312b000cc0ac42e08ca3274cff00cad9cb72ff2aa0013becf7930272",
+        "rationale": "The query concerns the second Stop press not reaching the server while a refused cancel's resumed turn runs, and the ChatManager.stop serial queue. The passage is a detailed issue write-up about Stop firing an unawaited cancel, unhandled rejection on failed cancel, the proposed awaited cancel via ChatTransport.cancel, ChatManager.stop becoming async inside this.submissions, and the resulting decisions. It directly addresses the query's topic and the stop serial queue fix, but is dense with extra information (red test counts, release notes, CI, toast reversal), so the answer is present but somewhat buried. Intent match is high; trust is reasonable as an internal issue record. Overall it contains the substantive answer amid extraneous detail, fitting category 2."
+      }
+    },
+    "lookup-f4be5533cb61": {
+      "3187": {
+        "grade": 2,
+        "request": "sha256:3010f35be558128febd3ecc27aa873f73ffc59043e55a62d7421276afdaa2487",
+        "rationale": "The query describes a sync watch exiting on a transient database connect timeout, with every connector's watch ending and usage printed. The passage is a dense, jargon-heavy design note about elt run() retry policy, watch() retries, failure classification, and Connector pRetry. It is clearly on the same topic (retry and failure handling in elt sync/watch under transient network errors), and it discusses transient failure types, connect timeouts (ETIMEDOUT, CONNECT_TIMEOUT, ECONNRESET), and the watch retrying transient failures. However, it does not directly describe the reported bug of a watch exiting on one connect timeout and printing usage; it is a set of design decisions and change records. The relevant answer is implicit and buried among extraneous details about Mail connectors, Airbyte precedent, and gate results. Intent match is moderate-to-high; trustworthiness is reasonable as an internal engineering record. Overall it has some answer hidden in extraneous information."
+      }
+    },
+    "lookup-697c7987778b": {
+      "2896": {
+        "grade": 2,
+        "request": "sha256:c5b91f272f66025543caa1e98963b874aaf206da881d7c7b3442575dca62f30e",
+        "rationale": "The passage addresses the same Vision OCR worker failing transiently under load, which matches the query's 'flaky' framing, and it discusses worker warm-up and cold-start behaviour. However, it is a long status report focused mainly on startup latency and warm-up serialization. It never names the exit code 1 / 'Cannot read image' error as its subject, and the relevant answer is buried among extensive benchmark and verification details."
+      }
+    },
+    "lookup-bb52299f35f9": {
+      "6190": {
+        "grade": 2,
+        "request": "sha256:9580d89129ea11fd1263e837ab611af4b0e2c58edadc235b9ab5a2bf56074397",
+        "rationale": "The query describes a DockerEngineStore heartbeat timing out under a loaded local Docker engine, causing a test to fail with LeaseLostError 'Lost the lease'. The passage is directly about this exact problem: the 500 ms heartbeat interval bounding each inspect, TimeoutError causing LeaseLostError in #beat, the failing test, and load conditions on a local engine. It also records reproductions and a later local-engine failure, matching the query's symptoms. However, it is dense with extraneous material (other issues, cross-references, proposed fixes, and a note that the bound is the test subject's, not the transport's), and it does not settle a final answer, so it is best read as a thorough, closely matching report with some noise rather than a fully dedicated direct answer. Intent match is very high (M high); trustworthiness is reasonable given specific file/line references and reproduction logs (T moderately high). Overall it presents the core issue and root cause clearly, with added information that dilutes it, which fits category 2 more than category 3."
+      }
+    }
+  },
+  "failed": [],
+  "usage": {
+    "calls": 20,
+    "inputTokens": 86807,
+    "outputTokens": 6657,
+    "cost": 0.0060046000000000006
+  }
+}
