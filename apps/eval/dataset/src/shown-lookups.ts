@@ -1,13 +1,11 @@
-import { settings } from './startup.ts';
-
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { getHFHubCachePath } from '@huggingface/hub';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
 
+import { datasetAt } from './dataset/dataset.ts';
+import { publishCommand } from './dataset/publish.ts';
 import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
 import { Backlog } from './sources/backlog.ts';
 
@@ -18,19 +16,9 @@ import { Backlog } from './sources/backlog.ts';
 // The field of a qrels row that this script reads.
 const QrelsRow = z.object({ 'query-id': z.string() });
 
-const DATASET = {
-  type: 'dataset',
-  name: 'ezzabuzaid/agent-backlog-search',
-} as const;
-
 // The revision whose lookup qrels this script filters. The search root,
 // apps/eval/search/src/collections/agent-backlog.ts, pins its own revision.
-const LOOKUP_QRELS = new HfFileSystem({
-  repo: DATASET,
-  revision: 'fa8776b566c35e8dd624d96b5cab0aa60e77d358',
-  cacheDir: getHFHubCachePath(),
-  accessToken: settings.HF_TOKEN,
-});
+const LOOKUP_QRELS = datasetAt('fa8776b566c35e8dd624d96b5cab0aa60e77d358');
 
 // Each split is filtered in place, not built again: the dev/test boundary is a
 // position in a sorted list, so a new build would move test queries to dev.
@@ -89,7 +77,11 @@ console.log(
 );
 console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
 console.log(
-  `npx nx run eval-dataset:publish-update --folder=${repo} --message="Lookups keep only items the search showed (#8281)"`,
+  publishCommand({
+    kind: 'update',
+    folder: repo,
+    message: 'Lookups keep only items the search showed (#8281)',
+  }),
 );
 
 async function readText(name: string): Promise<string> {

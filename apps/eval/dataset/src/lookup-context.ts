@@ -1,15 +1,13 @@
-import { settings } from './startup.ts';
-
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { getHFHubCachePath } from '@huggingface/hub';
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
 
-import { CARD, ITEM_HISTORY, withLookupContext } from './cards.ts';
+import { CARD, ITEM_HISTORY, withLookupContext } from './dataset/cards.ts';
+import { datasetAt } from './dataset/dataset.ts';
+import { publishCommand } from './dataset/publish.ts';
 import {
   AgentSearches,
   type SearchContext,
@@ -26,20 +24,10 @@ import { Backlog } from './sources/backlog.ts';
 const IdRow = z.looseObject({ _id: z.string() });
 const QrelsRow = z.object({ 'query-id': z.string() });
 
-const DATASET = {
-  type: 'dataset',
-  name: 'ezzabuzaid/agent-backlog-search',
-} as const;
-
 // The revision whose lookup qrels hold only the pairs whose search showed the
 // item. The search root, apps/eval/search/src/collections/agent-backlog.ts,
 // pins its own revision.
-const PINNED = new HfFileSystem({
-  repo: DATASET,
-  revision: '2af7205b0a44aa9f0f623ea859b647e454e1df11',
-  cacheDir: getHFHubCachePath(),
-  accessToken: settings.HF_TOKEN,
-});
+const PINNED = datasetAt('2af7205b0a44aa9f0f623ea859b647e454e1df11');
 
 const QUERIES = ['queries.jsonl', 'fresh-queries.jsonl'];
 const QRELS = ['search', 'similar'].flatMap((subset) =>
@@ -147,7 +135,12 @@ console.log(
   'Publish it as an update of the files it holds, then pin the commit it prints as the revision of apps/eval/search/src/collections/agent-backlog.ts:',
 );
 console.log(
-  `npx nx run eval-dataset:publish-update --folder=${repo} --message="Lookup queries carry their search time and session, and item-history.jsonl each item history (#8281 screen 2)"`,
+  publishCommand({
+    kind: 'update',
+    folder: repo,
+    message:
+      'Lookup queries carry their search time and session, and item-history.jsonl each item history (#8281 screen 2)',
+  }),
 );
 
 async function readText(name: string): Promise<string> {

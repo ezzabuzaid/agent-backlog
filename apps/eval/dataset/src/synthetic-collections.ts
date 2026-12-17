@@ -1,19 +1,18 @@
-import { settings } from './startup.ts';
-
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { getHFHubCachePath } from '@huggingface/hub';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
-import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
 
-import { CARD, withSyntheticQueries } from './cards.ts';
-import { Backlog } from './sources/backlog.ts';
+import { CARD, withSyntheticQueries } from './dataset/cards.ts';
+import { pairsCollection } from './dataset/collections.ts';
+import { datasetAt } from './dataset/dataset.ts';
+import { publishCommand } from './dataset/publish.ts';
+import { Backlog, type Pair } from './sources/backlog.ts';
 import {
   type Example,
   type Item,
@@ -40,16 +39,7 @@ const step = positionals[0] ?? 'estimate';
 if (step !== 'estimate' && step !== 'write')
   throw new Error(`The step is estimate or write, not "${step}".`);
 
-const DATASET = {
-  type: 'dataset',
-  name: 'ezzabuzaid/agent-backlog-search',
-} as const;
-const SNAPSHOT = new HfFileSystem({
-  repo: DATASET,
-  revision: '930a600d180c24734a2ece009fa99c8098b43910',
-  cacheDir: getHFHubCachePath(),
-  accessToken: settings.HF_TOKEN,
-});
+const SNAPSHOT = datasetAt('930a600d180c24734a2ece009fa99c8098b43910');
 
 // The model that the pilot of #8214 picked for both jobs, at the settings it
 // was measured with.
@@ -253,7 +243,7 @@ console.log(
 async function writeSubsets(): Promise<number> {
   let spent = 0;
   for (const { job, examples, strata, limit } of jobs) {
-    const queries = new Map<string, string>();
+    const pairs: Pair[] = [];
     let calls = 0;
     for (const { order, quota } of strata) {
       let kept = 0;
@@ -294,31 +284,23 @@ async function writeSubsets(): Promise<number> {
             spent += cost ?? 0;
           if (tokens(query).length === 0 || overlap(query, target) > limit)
             continue;
-          queries.set(`synthetic-${job}-${target.id}`, query);
+          pairs.push({
+            queryId: `synthetic-${job}-${target.id}`,
+            query,
+            answer: Number(target.id),
+          });
           kept++;
         }
       }
     }
-    console.log(`${job}: ${calls} calls, ${queries.size} queries kept.`);
+    console.log(`${job}: ${calls} calls, ${pairs.length} queries kept.`);
     // A synthetic query is no document of the corpus, and its id is no item's,
     // so the scorer keeps every ranked item, its answer too.
     await new HfDatasetLayout({
       subset: `${job}-synthetic`,
       split: 'test',
     }).write(
-      new TestCollection({
-        ignoreIdenticalIds: false,
-        corpus,
-        queries,
-        qrels: new Qrels(
-          new Map(
-            [...queries.keys()].map((id) => [
-              id,
-              new Map([[id.slice(`synthetic-${job}-`.length), 1]]),
-            ]),
-          ),
-        ),
-      }),
+      pairsCollection(corpus, pairs, { ignoreIdenticalIds: false }),
       repo,
     );
   }
@@ -329,7 +311,11 @@ if (!(await readFile(join(repo, 'corpus.jsonl'))).equals(corpusBytes))
   throw new Error(`${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.`);
 console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
 console.log(
-  `npx nx run eval-dataset:publish-update --folder=${repo} --message="The synthetic subsets: ${KEPT} queries of ${MODEL} for each of similar and duplicate"`,
+  publishCommand({
+    kind: 'update',
+    folder: repo,
+    message: `The synthetic subsets: ${KEPT} queries of ${MODEL} for each of similar and duplicate`,
+  }),
 );
 
 async function readBytes(name: string): Promise<Buffer> {

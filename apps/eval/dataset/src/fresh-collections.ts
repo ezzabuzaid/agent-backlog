@@ -1,33 +1,22 @@
-import { settings } from './startup.ts';
-
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { getHFHubCachePath } from '@huggingface/hub';
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
-import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import { HfDatasetLayout, type TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
-import { CARD, withFreshSplits } from './cards.ts';
+import { CARD, withFreshSplits } from './dataset/cards.ts';
+import { pairsCollection } from './dataset/collections.ts';
+import { datasetAt } from './dataset/dataset.ts';
+import { publishCommand } from './dataset/publish.ts';
 import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
 import { Backlog, type Pair } from './sources/backlog.ts';
 import { DuplicateNotes } from './sources/duplicate-notes.ts';
 
-const DATASET = {
-  type: 'dataset',
-  name: 'ezzabuzaid/agent-backlog-search',
-} as const;
-
 // The snapshot whose queries every system has been tuned and compared on.
 // The fresh split holds only queries it lacks, over its corpus, and adds
 // files to the dataset without changing one of its files but the card.
-const SEEN = new HfFileSystem({
-  repo: DATASET,
-  revision: '4960126dcee6d16bf2492d919a293c05cbf2ea01',
-  cacheDir: getHFHubCachePath(),
-  accessToken: settings.HF_TOKEN,
-});
+const SEEN = datasetAt('4960126dcee6d16bf2492d919a293c05cbf2ea01');
 
 const lookups = await new HfDatasetLayout({
   subset: 'search',
@@ -85,13 +74,17 @@ await writeFile(
 for (const subset of ['search', 'similar'] as const)
   await write(
     subset,
-    collection(subsets[subset].kept, { ignoreIdenticalIds: false }),
+    pairsCollection(corpus, subsets[subset].kept, {
+      ignoreIdenticalIds: false,
+    }),
   );
 // Each duplicate query is an item's title; an item filed after the snapshot
 // is not in its corpus, and one filed before it is, so score drops it.
 await write(
   'duplicate',
-  collection(subsets.duplicate.kept, { ignoreIdenticalIds: true }),
+  pairsCollection(corpus, subsets.duplicate.kept, {
+    ignoreIdenticalIds: true,
+  }),
 );
 
 // Every fresh answer is a document of the snapshot, so the corpus that the
@@ -106,7 +99,11 @@ if (
 
 console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
 console.log(
-  `npx nx run eval-dataset:publish-update --folder=${repo} --message="The fresh split: queries that no earlier snapshot holds"`,
+  publishCommand({
+    kind: 'update',
+    folder: repo,
+    message: 'The fresh split: queries that no earlier snapshot holds',
+  }),
 );
 
 // The pairs whose query, by id and by text, the snapshot lacks and whose
@@ -132,25 +129,6 @@ async function write(subset: string, testCollection: TestCollection) {
     testCollection,
     repo,
   );
-}
-
-function collection(
-  pairs: readonly Pair[],
-  { ignoreIdenticalIds }: { readonly ignoreIdenticalIds: boolean },
-): TestCollection {
-  return new TestCollection({
-    ignoreIdenticalIds,
-    corpus,
-    queries: new Map(pairs.map(({ queryId, query }) => [queryId, query])),
-    qrels: new Qrels(
-      new Map(
-        pairs.map(({ queryId, answer }) => [
-          queryId,
-          new Map([[String(answer), 1]]),
-        ]),
-      ),
-    ),
-  });
 }
 
 async function readText(name: string): Promise<string> {

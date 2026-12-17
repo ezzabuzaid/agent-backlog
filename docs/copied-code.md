@@ -40,7 +40,7 @@ The same parts: take the configurations of a `@zukhruf/search-space` space, buil
 
 ## C13: the columns of the dataset that both eval projects read
 
-`apps/eval/dataset/src/cards.ts` (`LOOKUP_QUERY`, `HISTORY`: the features the card declares) and `apps/eval/search/src/search/lookup-query.ts` (`lookupQuery.features`) with `apps/eval/search/src/search/item-history.ts` (its zod row), 2026-12-16, #8780.
+`apps/eval/dataset/src/dataset/cards.ts` (`LOOKUP_QUERY`, `HISTORY`: the features the card declares) and `apps/eval/search/src/search/lookup-query.ts` (`lookupQuery.features`) with `apps/eval/search/src/search/item-history.ts` (its zod row), 2026-12-16, #8780.
 
 The same parts: a lookup query row holds `text`, `at` and `session` as strings; an item-history row holds `_id`, `created_at_ms` and `events` of `{ session, at_ms }`. A copy by design, not a Rule of Three wait: Ezz ruled on 2026-12-16 that the two projects share no code and meet only at the Hugging Face dataset, whose card declares these features (the producer) while the search root checks each row it reads (the consumer). A change to a column changes both in one commit, and the card is the record a reader of the dataset sees.
 
@@ -49,6 +49,24 @@ The same parts: a lookup query row holds `text`, `at` and `session` as strings; 
 `packages/backlog-store/src/database/schema.ts`: the `kind` CHECK of `conditions` (the source, schema 8, ADR 0002) and of `condition_tombstones` (the copy, schema 9, ADR 0003, #8815 step 2a).
 
 The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')`. The different part: none. Interim rule: a new or renamed condition kind changes both CHECKs, and the domain's `ConditionInput` and `StoredCondition` unions, in one commit that names both. #8827 holds the trigger, a third place.
+
+## C15: the list of the lookup qrels files
+
+`apps/eval/dataset/src/shown-lookups.ts` (`FILES`, the source) and `apps/eval/dataset/src/lookup-context.ts` (`QRELS`, the copy), recorded 2026-12-17.
+
+The same parts: `['search', 'similar']` × `['dev', 'test', 'fresh']` as `qrels/${subset}/${split}.jsonl`, in that order. The different parts: the name of the constant, and what each script does with the files: shown-lookups filters each file's rows in place, lookup-context reads every file's query ids as the judged lookups. Interim rule: mirror every fix in both copies and name both files in the commit. #9006 holds the trigger, a third consumer.
+
+## C16: the rows of a JSONL file with its trailing line break kept
+
+`apps/eval/dataset/src/shown-lookups.ts` (the source) and `apps/eval/dataset/src/lookup-context.ts` (the copy, in its loop over `QUERIES`), recorded 2026-12-17.
+
+The same parts: split the file's text on `'\n'`, read `lines.at(-1) === ''` as the file's last line break (with the comment that says so), drop that empty last entry from the rows, and write the rows back joined by `'\n'` with a last line break only when the file had one. The different parts: shown-lookups groups the rows by why each one is kept or dropped, and writes no last line break when no row is kept; lookup-context keeps only judged rows, adds each one's search context, and writes the last line break whenever the file had one. Interim rule: mirror every fix in both copies and name both files in the commit. #9007 holds the trigger, a third consumer.
+
+## C17: the written corpus.jsonl is the snapshot's to the byte
+
+`apps/eval/dataset/src/fresh-collections.ts` (the source) and `apps/eval/dataset/src/synthetic-collections.ts` (the copy), recorded 2026-12-17.
+
+The same parts: after the writes, read `corpus.jsonl` from the written folder, compare it with `Buffer.equals` to the pinned revision's `corpus.jsonl`, and throw `${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.` when they differ, so publishing the folder as an update changes no file of the dataset. The different parts: fresh-collections reads the snapshot's bytes at the check, and its layout writes wrote the corpus; synthetic-collections reads the snapshot's bytes once, writes them to the folder before its subsets, and checks against those bytes. Interim rule: mirror every fix in both copies and name both files in the commit. #9008 holds the trigger, a third consumer.
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 

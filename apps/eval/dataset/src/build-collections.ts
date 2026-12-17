@@ -2,10 +2,12 @@ import { hash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import { HfDatasetLayout, type TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { CARD, snapshotCard } from './cards.ts';
+import { CARD, snapshotCard } from './dataset/cards.ts';
+import { pairsCollection } from './dataset/collections.ts';
+import { publishCommand } from './dataset/publish.ts';
 import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
 import { Backlog, type Pair } from './sources/backlog.ts';
 import { DuplicateNotes } from './sources/duplicate-notes.ts';
@@ -37,14 +39,22 @@ await writeFile(join(repo, CARD), snapshotCard().toString());
 const flags = Object.groupBy(searches.pairs, ({ flag }) => flag);
 for (const subset of ['search', 'similar'] as const) {
   const [dev, test] = halves(flags[subset] ?? []);
-  await write(subset, 'dev', collection(dev, { ignoreIdenticalIds: false }));
-  await write(subset, 'test', collection(test, { ignoreIdenticalIds: false }));
+  await write(
+    subset,
+    'dev',
+    pairsCollection(corpus, dev, { ignoreIdenticalIds: false }),
+  );
+  await write(
+    subset,
+    'test',
+    pairsCollection(corpus, test, { ignoreIdenticalIds: false }),
+  );
 }
 // Each duplicate query is an item's title, and the item is in the corpus.
 await write(
   'duplicate',
   'test',
-  collection(duplicates, { ignoreIdenticalIds: true }),
+  pairsCollection(corpus, duplicates, { ignoreIdenticalIds: true }),
 );
 
 console.table({
@@ -61,7 +71,11 @@ console.log(
   `Wrote ${repo}. Publish it as the whole snapshot, then set the revision of src/lookup-context.ts to the commit it prints:`,
 );
 console.log(
-  `npx nx run eval-dataset:publish-snapshot --folder=${repo} --message="A new snapshot of the backlog"`,
+  publishCommand({
+    kind: 'snapshot',
+    folder: repo,
+    message: 'A new snapshot of the backlog',
+  }),
 );
 
 // The pairs sorted by the sha256 of each query id, the first half (rounded
@@ -86,23 +100,4 @@ async function write(
   testCollection: TestCollection,
 ): Promise<void> {
   await new HfDatasetLayout({ subset, split }).write(testCollection, repo);
-}
-
-function collection(
-  pairs: readonly Pair[],
-  { ignoreIdenticalIds }: { readonly ignoreIdenticalIds: boolean },
-): TestCollection {
-  return new TestCollection({
-    ignoreIdenticalIds,
-    corpus,
-    queries: new Map(pairs.map(({ queryId, query }) => [queryId, query])),
-    qrels: new Qrels(
-      new Map(
-        pairs.map(({ queryId, answer }) => [
-          queryId,
-          new Map([[String(answer), 1]]),
-        ]),
-      ),
-    ),
-  });
 }
