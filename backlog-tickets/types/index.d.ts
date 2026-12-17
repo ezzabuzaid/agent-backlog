@@ -36,7 +36,7 @@ export type View = 'pane' | 'full' | 'inline' | 'band';
 export type Shown = { id: string; view: View; reply: string } & (
   | { state: 'loading' }
   | { state: 'loaded'; ticket: Ticket }
-  | { state: 'failed'; reason: string }
+  | { state: 'failed'; exitCode: number; stderr: string }
 );
 
 declare module 'claude-code' {

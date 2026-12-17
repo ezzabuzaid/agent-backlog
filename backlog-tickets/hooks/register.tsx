@@ -24,7 +24,7 @@ const VIEWS = [
 const VIEW_KEY = 'view';
 
 const shown = atom({ plugin: 'backlog-tickets', key: 'shown' } as const, null, {
-  shape: 'shown-2',
+  shape: 'shown-3',
 });
 
 /** Text split into prose (even) and code (odd): a link cannot be drawn inside code. */
@@ -37,7 +37,7 @@ function idsIn(text: string): string[] {
   const ids = new Set<string>();
   prose(text).forEach((part, index) => {
     if (index % 2 === 0)
-      for (const [, id] of part.matchAll(ID)) ids.add(id as string);
+      for (const [match] of part.matchAll(ID)) ids.add(match.slice(1));
   });
   return [...ids];
 }
@@ -62,28 +62,138 @@ function linkify(text: string, tickets: readonly string[]): string {
  */
 const known = new Map<string, readonly string[] | 'asking'>();
 
-/** Asks agent-backlog which of the ids are tickets, keeps the answer and draws again. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isListed(value: unknown): value is Listed {
+  return (
+    isRecord(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(
+      (item) => isRecord(item) && typeof item['id'] === 'number',
+    )
+  );
+}
+
+function isCondition(value: unknown): value is Condition {
+  if (
+    !isRecord(value) ||
+    !['met', 'not-met', 'unknown'].some((state) => state === value['state'])
+  )
+    return false;
+  switch (value['kind']) {
+    case 'blocked-by':
+      return typeof value['blockingItemId'] === 'number';
+    case 'published':
+      return (
+        typeof value['packageName'] === 'string' &&
+        typeof value['range'] === 'string'
+      );
+    case 'clean':
+      return (
+        typeof value['repositoryName'] === 'string' &&
+        typeof value['glob'] === 'string'
+      );
+    case 'until':
+      return typeof value['text'] === 'string';
+    case 'decision':
+      return typeof value['question'] === 'string';
+    default:
+      return false;
+  }
+}
+
+const TICKET_TEXTS = [
+  'title',
+  'description',
+  'kind',
+  'workType',
+  'status',
+  'readiness',
+  'repositoryName',
+] as const satisfies readonly (keyof Ticket)[];
+
+function isInspected(value: unknown): value is Inspected {
+  if (!isRecord(value)) return false;
+  const ticket = value['item'];
+  return (
+    isRecord(ticket) &&
+    typeof ticket['id'] === 'number' &&
+    TICKET_TEXTS.every((field) => typeof ticket[field] === 'string') &&
+    Array.isArray(ticket['conditions']) &&
+    ticket['conditions'].every(isCondition)
+  );
+}
+
+/** The JSON that agent-backlog printed, checked against the shape the views read. */
+function printed<T>(
+  stdout: string,
+  command: string,
+  is: (value: unknown) => value is T,
+): T {
+  const value: unknown = JSON.parse(stdout);
+  if (is(value)) return value;
+  throw new TypeError(
+    `agent-backlog ${command} --json printed another shape: ${stdout.slice(0, 200)}`,
+  );
+}
+
+/**
+ * Asks agent-backlog which of the ids are tickets, keeps the answer and draws again. When
+ * agent-backlog cannot start or runs past the timeout, `$.process.run` rejects with the
+ * engine's `HooksError`, and the reply keeps no links.
+ */
 async function ask($: EngineInterface, key: string): Promise<void> {
   known.set(key, 'asking');
-  const tickets = await $.process
-    .run(['agent-backlog', 'items', 'list', '--item', key, '--json'], {
-      timeoutMs: 15_000,
-    })
-    .then((run) =>
+  try {
+    const run = await $.process.run(
+      ['agent-backlog', 'items', 'list', '--item', key, '--json'],
+      { timeoutMs: 15_000 },
+    );
+    known.set(
+      key,
       run.exitCode === 0
-        ? (JSON.parse(run.stdout) as Listed).items.map((ticket) =>
+        ? printed(run.stdout, 'items list', isListed).items.map((ticket) =>
             String(ticket.id),
           )
         : [],
-    )
-    .catch(() => []);
-  known.set(key, tickets);
+    );
+  } catch (error) {
+    if (!(error instanceof Error && error.name === 'HooksError')) throw error;
+    $.ui.log(`backlog-tickets: ${error.message}`, { to: 'debug' });
+    known.set(key, []);
+  }
   $.ui.invalidate('ui.render');
+}
+
+function isView(value: unknown): value is View {
+  return VIEWS.some((view) => view === value);
 }
 
 async function viewOf($: EngineInterface): Promise<View> {
   const stored = await $.store.get(VIEW_KEY);
-  return VIEWS.includes(stored as View) ? (stored as View) : 'band';
+  return isView(stored) ? stored : 'band';
+}
+
+/**
+ * Asks for a view in the engine's dialog: none when the person dismisses it or types another
+ * text. `$.ui.ask` rejects with the engine's `HooksError` when it gets no answer.
+ */
+async function choose(
+  $: EngineInterface,
+  current: View,
+): Promise<View | undefined> {
+  try {
+    const answer = await $.ui.ask('Where should a clicked ticket open?', {
+      options: VIEWS,
+      header: `now: ${current}`,
+    });
+    return isView(answer) ? answer : undefined;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'HooksError') return undefined;
+    throw error;
+  }
 }
 
 async function load(
@@ -92,11 +202,7 @@ async function load(
   view: View,
   reply: string,
 ): Promise<void> {
-  await update(
-    $,
-    shown,
-    () => ({ id, view, reply, state: 'loading' }) as Shown,
-  );
+  await update($, shown, (): Shown => ({ id, view, reply, state: 'loading' }));
   if (view === 'pane') await $.ui.open({ id: PANE, title: `#${id}` });
   if (view === 'full')
     await $.ui.open({
@@ -116,14 +222,15 @@ async function load(
           view,
           reply,
           state: 'loaded',
-          ticket: (JSON.parse(run.stdout) as Inspected).item,
+          ticket: printed(run.stdout, 'items inspect', isInspected).item,
         }
       : {
           id,
           view,
           reply,
           state: 'failed',
-          reason: run.stderr.trim() || `agent-backlog exited ${run.exitCode}`,
+          exitCode: run.exitCode,
+          stderr: run.stderr.trim(),
         };
   await update($, shown, () => next);
 }
@@ -176,7 +283,7 @@ function lines({ Text }: Elements, current: Shown) {
   if (current.state === 'failed') {
     return [
       <Text color="red">
-        #{current.id}: {current.reason}
+        #{current.id}: {failure(current)}
       </Text>,
     ];
   }
@@ -201,10 +308,17 @@ function summary(ticket: Ticket): string {
   return `${ticket.status} · ${ticket.readiness} · ${ticket.kind} · ${ticket.workType} · ${ticket.repositoryName}`;
 }
 
+/** What agent-backlog said when the inspect failed: its stderr, or its exit code when it wrote none. */
+function failure(current: Extract<Shown, { state: 'failed' }>): string {
+  return current.stderr === ''
+    ? `agent-backlog exited ${current.exitCode}`
+    : current.stderr;
+}
+
 /** The one line of the band above the prompt. */
 function bandLine(current: Shown): string {
   if (current.state === 'loading') return `#${current.id} loading…`;
-  if (current.state === 'failed') return `#${current.id}: ${current.reason}`;
+  if (current.state === 'failed') return `#${current.id}: ${failure(current)}`;
   const { ticket } = current;
   // Status first: the terminal cuts the line's end (wrap="truncate"), so only the title shortens.
   return `#${ticket.id} · ${ticket.status} · ${ticket.readiness} · ${ticket.title}`;
@@ -226,18 +340,10 @@ export const register: Register = (on) => {
   on('command.run', { command: 'ticket-view' }, async ($, e) => {
     const current = await viewOf($);
     const typed = (e.args ?? '').trim();
-    const asked = VIEWS.includes(typed as View)
-      ? typed
-      : await $.ui
-          .ask('Where should a clicked ticket open?', {
-            options: VIEWS,
-            header: `now: ${current}`,
-          })
-          .catch(() => null);
-    if (asked === null || !VIEWS.includes(asked as View))
-      return { text: `Tickets open in: ${current}.` };
-    await $.store.set(VIEW_KEY, asked);
-    return { text: `Clicked tickets now open in: ${asked}.` };
+    const chosen = isView(typed) ? typed : await choose($, current);
+    if (chosen === undefined) return { text: `Tickets open in: ${current}.` };
+    await $.store.set(VIEW_KEY, chosen);
+    return { text: `Clicked tickets now open in: ${chosen}.` };
   });
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {

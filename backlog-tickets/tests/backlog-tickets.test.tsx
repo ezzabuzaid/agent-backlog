@@ -246,9 +246,12 @@ test("a reply's ids are asked of agent-backlog once, however often it is drawn",
 });
 
 test('until agent-backlog answers, the reply is drawn by the engine', async ($, on) => {
-  const answer = Promise.withResolvers<void>();
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
   on('process.run', async (_, e) => {
-    await answer.promise;
+    await answered;
     return { value: backlog(e.argv) };
   });
   on('command.register', () => ({ value: { command: 'ticket-view' } }));
@@ -261,7 +264,7 @@ test('until agent-backlog answers, the reply is drawn by the engine', async ($, 
 
   const ui = await $.ui.mount(reply('See #7194.'));
   const before = await ui.find({ type: 'Text', text: /engine/ });
-  answer.resolve();
+  answer();
   const after = await $.ui.mount(reply('See #7194.', 'reply-2'));
 
   expect(before?.text).toBe('engine');
