@@ -5,7 +5,7 @@ const env = z.object({
   // The publish targets give the same variable to `hf upload`, which needs it
   // to write.
   HF_TOKEN: z.string().min(1),
-  // The key of OpenRouter, where synthetic-queries.ts generates the synthetic
+  // The key of OpenRouter, where synthetic/model.ts generates the synthetic
   // queries; the other builders run without it.
   OPENROUTER_API_KEY: z.string().min(1).optional(),
 });

@@ -6,27 +6,20 @@ import { SemaphoreSlim } from '@zukhruf/async';
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
-import { z } from 'zod';
 
 import { CARD, withSyntheticQueries } from './dataset/cards.ts';
 import { pairsCollection } from './dataset/collections.ts';
 import { datasetAt } from './dataset/dataset.ts';
 import { publishCommand } from './dataset/publish.ts';
-import { Backlog, type Pair } from './sources/backlog.ts';
+import { Backlog } from './sources/backlog.ts';
+import { generate } from './synthetic/generate.ts';
+import { modelCache, zdrModel } from './synthetic/model.ts';
+import { type Real, plan } from './synthetic/plan.ts';
+import { type Document, type Job } from './synthetic/prompt.ts';
 import {
-  type Example,
-  type Item,
-  type Job,
-  modelCache,
-  overlap,
-  prompt,
-  quantile,
-  sampleTargets,
-  seeded,
-  synthesize,
-  tokens,
-  zdrModel,
-} from './synthetic-queries.ts';
+  estimate as jobEstimate,
+  zdrEndpoints,
+} from './synthetic/zdr-endpoints.ts';
 
 // node --env-file=.env apps/eval/dataset/src/synthetic-collections.ts
 //   [estimate | write]
@@ -61,24 +54,18 @@ const JOBS = ['similar', 'duplicate'] as const satisfies readonly Job[];
 const corpus = (
   await new HfDatasetLayout({ subset: 'similar', split: 'test' }).read(SNAPSHOT)
 ).corpus;
-const items = [...corpus].map(([id, { title, text }]): Item => ({
+const items = [...corpus].map(([id, { title, text }]): Document => ({
   id,
   title: title ?? '',
   text,
 }));
-const item = (id: string): Item => {
+const item = (id: string): Document => {
   const document = corpus.get(id);
   if (document === undefined)
     throw new Error(`corpus.jsonl lacks the item ${id}.`);
   return { id, title: document.title ?? '', text: document.text };
 };
 
-/** A real query, its id and the item that answers it. */
-type Real = {
-  readonly id: string;
-  readonly query: string;
-  readonly answer: string;
-};
 const real = async (subset: string, split: string): Promise<Real[]> => {
   const { queries, qrels } = await new HfDatasetLayout({ subset, split }).read(
     SNAPSHOT,
@@ -107,95 +94,35 @@ const examplePool: Record<Job, readonly Real[]> = {
 
 const done = Backlog.local().doneIds();
 
-const jobs = JOBS.map((job) => {
-  const examples = seeded(
-    examplePool[job],
-    ({ id }) => id,
-    `${SEED}:examples:${job}`,
-  )
-    .slice(0, EXAMPLES)
-    .map(({ id, query, answer }) => ({ id, query, item: item(answer) }));
-  const answers = reals[job].map(({ answer }) => answer);
-  const doneShare =
-    answers.filter((id) => done.has(id)).length / answers.length;
-  const exampleIds = new Set(examples.flatMap(({ id, item }) => [id, item.id]));
-  const sample = (count: number, share: number, exclude: ReadonlySet<string>) =>
-    sampleTargets({
-      items,
-      done,
-      doneShare: share,
-      exclude,
-      count,
-      seed: `${SEED}:targets:${job}`,
-    });
-  const pilot = sample(PILOT_TARGETS, doneShare, exampleIds);
-  const exclude = new Set([...exampleIds, ...pilot.map(({ id }) => id)]);
-  // Each status in the seeded order, to walk down until its share is kept.
-  const doneKept = Math.round(KEPT * doneShare);
-  const strata = [
-    { order: sample(items.length, 1, exclude), quota: doneKept },
-    { order: sample(items.length, 0, exclude), quota: KEPT - doneKept },
-  ];
-  return {
+const jobs = JOBS.map((job) =>
+  plan({
     job,
-    examples: examples.map(({ query, item }): Example => ({ query, item })),
-    strata,
-    limit: quantile(
-      reals[job].map(({ query, answer }) => overlap(query, item(answer))),
-      0.9,
-    ),
-  };
-});
-
-// The costliest ZDR endpoint of the model, so the estimate is a bound
-// whichever of them OpenRouter routes to.
-const ZdrEndpoints = z.object({
-  data: z.array(
-    z.object({
-      model_id: z.string(),
-      provider_name: z.string(),
-      pricing: z.object({ prompt: z.string(), completion: z.string() }),
-    }),
-  ),
-});
-const endpoints = ZdrEndpoints.parse(
-  await (await fetch('https://openrouter.ai/api/v1/endpoints/zdr')).json(),
-).data.filter(({ model_id }) => model_id === MODEL);
-if (endpoints.length === 0)
-  throw new Error(`${MODEL} has no endpoint on OpenRouter's ZDR list.`);
-const zdrEndpoints = new Set(
-  endpoints.map(({ provider_name }) => provider_name),
+    items,
+    item,
+    reals: reals[job],
+    examplePool: examplePool[job],
+    done,
+    seed: SEED,
+    exampleCount: EXAMPLES,
+    pilotTargets: PILOT_TARGETS,
+    kept: KEPT,
+  }),
 );
-const price = {
-  prompt: Math.max(...endpoints.map(({ pricing }) => Number(pricing.prompt))),
-  completion: Math.max(
-    ...endpoints.map(({ pricing }) => Number(pricing.completion)),
-  ),
-};
-// 3 characters a token is below a tokenizer's average for English and code,
-// and the pilot measured up to 1.25 times that, so the count is high.
-const promptTokens = (job: Job, examples: readonly Example[], target: Item) => {
-  const { system, prompt: text } = prompt(job, examples, target);
-  return Math.ceil(((system.length + text.length) / 3) * 1.25);
-};
-const estimate = jobs.reduce((total, { job, examples, strata, limit }) => {
-  const targets = strata.flatMap(({ order, quota }) =>
-    order.slice(0, Math.ceil((MAX_CALLS * quota) / KEPT)),
-  );
-  const input = targets.reduce(
-    (sum, target) => sum + promptTokens(job, examples, target),
-    0,
-  );
-  const cost =
-    input * price.prompt +
-    targets.length * MAX_OUTPUT_TOKENS * price.completion;
+
+const endpoints = await zdrEndpoints(MODEL);
+const estimate = jobs.reduce((total, jobPlan) => {
+  const { calls, promptTokens, cost } = jobEstimate(jobPlan, endpoints.price, {
+    maxCalls: MAX_CALLS,
+    kept: KEPT,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+  });
   console.log(
-    `${job}: at most ${targets.length} calls, ${Math.round(input / targets.length)} prompt tokens a call, $${cost.toFixed(4)}; overlap limit ${limit.toFixed(3)}`,
+    `${jobPlan.job}: at most ${calls} calls, ${Math.round(promptTokens / calls)} prompt tokens a call, $${cost.toFixed(4)}; overlap limit ${jobPlan.limit.toFixed(3)}`,
   );
   return total + cost;
 }, 0);
 console.log(
-  `${MODEL} on ${endpoints.length} ZDR endpoints, at most $${(price.prompt * 1e6).toFixed(3)} in and $${(price.completion * 1e6).toFixed(3)} out per million tokens: at most $${estimate.toFixed(4)} of the $${BUDGET} budget.`,
+  `${MODEL} on ${endpoints.count} ZDR endpoints, at most $${(endpoints.price.prompt * 1e6).toFixed(3)} in and $${(endpoints.price.completion * 1e6).toFixed(3)} out per million tokens: at most $${estimate.toFixed(4)} of the $${BUDGET} budget.`,
 );
 // A call to the model is paid, so the bound decides before any call.
 if (estimate > BUDGET)
@@ -242,65 +169,33 @@ console.log(
 // calls that the cache did not answer cost.
 async function writeSubsets(): Promise<number> {
   let spent = 0;
-  for (const { job, examples, strata, limit } of jobs) {
-    const pairs: Pair[] = [];
-    let calls = 0;
-    for (const { order, quota } of strata) {
-      let kept = 0;
-      let next = 0;
-      // Each wave asks for what is still missing, so no target past the one
-      // that fills the quota is sent.
-      while (kept < quota) {
-        const wave = order.slice(next, next + quota - kept);
-        if (wave.length === 0)
-          throw new Error(
-            `${job}: the seeded order ran out before ${quota} were kept.`,
-          );
-        if (calls + wave.length > MAX_CALLS)
-          throw new Error(
-            `${job}: ${MAX_CALLS} calls kept fewer than ${KEPT} queries.`,
-          );
-        if (spent > BUDGET) throw new Error(`$${spent} spent; the run stops.`);
-        next += wave.length;
-        calls += wave.length;
-        const results = await Promise.all(
-          wave.map(async (target) => {
-            using _ = await semaphore.acquire({ signal: undefined });
-            return {
-              target,
-              ...(await synthesize(model, job, examples, target, {
-                maxOutputTokens: MAX_OUTPUT_TOKENS,
-              })),
-            };
-          }),
-        );
-        for (const { target, query, endpoint, cost, responseId } of results) {
-          if (endpoint === undefined || !zdrEndpoints.has(endpoint))
-            throw new Error(
-              `${endpoint} served ${MODEL}, and it is not on the ZDR list.`,
-            );
-          served.set(endpoint, (served.get(endpoint) ?? 0) + 1);
-          if (responseId === undefined || !hits.has(responseId))
-            spent += cost ?? 0;
-          if (tokens(query).length === 0 || overlap(query, target) > limit)
-            continue;
-          pairs.push({
-            queryId: `synthetic-${job}-${target.id}`,
-            query,
-            answer: Number(target.id),
-          });
-          kept++;
-        }
-      }
-    }
-    console.log(`${job}: ${calls} calls, ${pairs.length} queries kept.`);
+  for (const jobPlan of jobs) {
+    const generated = await generate({
+      plan: jobPlan,
+      model,
+      modelId: MODEL,
+      semaphore,
+      zdr: endpoints.names,
+      hits,
+      spent,
+      maxCalls: MAX_CALLS,
+      kept: KEPT,
+      budget: BUDGET,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
+    });
+    spent = generated.spent;
+    for (const [endpoint, count] of generated.served)
+      served.set(endpoint, (served.get(endpoint) ?? 0) + count);
+    console.log(
+      `${jobPlan.job}: ${generated.calls} calls, ${generated.pairs.length} queries kept.`,
+    );
     // A synthetic query is no document of the corpus, and its id is no item's,
     // so the scorer keeps every ranked item, its answer too.
     await new HfDatasetLayout({
-      subset: `${job}-synthetic`,
+      subset: `${jobPlan.job}-synthetic`,
       split: 'test',
     }).write(
-      pairsCollection(corpus, pairs, { ignoreIdenticalIds: false }),
+      pairsCollection(corpus, generated.pairs, { ignoreIdenticalIds: false }),
       repo,
     );
   }

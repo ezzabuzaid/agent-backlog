@@ -86,7 +86,7 @@ The same parts: `AGENT_BACKLOG_URL` set (from the project's own startup env sche
 
 ## M8: the eval's model cache location
 
-`apps/eval/search/src/indexing/collection-index.ts` (the source) and `apps/eval/dataset/src/synthetic-queries.ts` (the copy, 2026-12-14, #8214): `output/cache/model-cache.sqlite`, table `model_cache`, through a `SqliteModelCacheStore` of `@zukhruf/model-middleware`.
+`apps/eval/search/src/indexing/collection-index.ts` (the source) and `apps/eval/dataset/src/synthetic/model.ts` (the copy, 2026-12-14, #8214): `output/cache/model-cache.sqlite`, table `model_cache`, through a `SqliteModelCacheStore` of `@zukhruf/model-middleware`.
 
 The same parts: the file name under the project's `output/cache/`, the table and the store, so a re-run pays for no answer it has. The different part: since 2026-12-16 (#8778) each project has its own file, `apps/eval/search/output/cache/model-cache.sqlite` (vectors and reranker scores) and `apps/eval/dataset/output/cache/model-cache.sqlite` (the synthetic queries' generations), the second begun as a copy of the first. Interim rule: a change of the file name, the table or the store is made in both files, and the commit names both. #8247 holds the trigger, a third consumer.
 
