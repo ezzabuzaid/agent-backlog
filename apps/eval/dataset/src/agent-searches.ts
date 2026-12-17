@@ -1,12 +1,12 @@
 import { hash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
 
 import {
   ClaudeCodeStore,
   type ObservationResult,
   SessionReadError,
   type Trajectory,
+  claudeCodeRoot,
 } from '@deepagents/trajectory';
 import {
   type ProgramCommand,
@@ -113,7 +113,9 @@ export class AgentSearches {
   }
 
   async #lookups(): Promise<(Lookup & SearchContext)[]> {
-    const store = new ClaudeCodeStore({ root: join(homedir(), '.claude') });
+    const store = new ClaudeCodeStore({
+      root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
+    });
     const since = subDays(new Date(), this.#days);
     const found: (Lookup & SearchContext)[] = [];
     let unreadable = 0;
