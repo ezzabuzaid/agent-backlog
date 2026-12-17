@@ -1,0 +1,34 @@
+{
+  "name": "@agent-backlog/coding-agent-sessions",
+  "version": "0.1.0",
+  "description": "An elt source that copies the sessions of a coding agent's trajectory store: one row per session and one per step.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "@agent-backlog/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/spec/**",
+    "!**/*.tsbuildinfo",
+    "!**/*.test.*"
+  ],
+  "dependencies": {
+    "@deepagents/trajectory": "7.115.0",
+    "@eltjs/elt": "0.24.16",
+    "@zukhruf/async": "^0.8.630",
+    "@zukhruf/snapshot-differential": "^0.8.630"
+  },
+  "devDependencies": {
+    "@eltjs/elt-sqlite": "0.24.16",
+    "@zukhruf/fs": "^0.8.630",
+    "@zukhruf/sqlite-open": "^0.8.630"
+  }
+}

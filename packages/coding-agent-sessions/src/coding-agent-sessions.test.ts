@@ -1,0 +1,414 @@
+import assert from 'node:assert/strict';
+import { appendFile, mkdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+
+import { ClaudeCodeStore } from '@deepagents/trajectory';
+import { Connection, Copy, Pipeline } from '@eltjs/elt';
+import {
+  SQLiteDestination,
+  SQLiteSyncHistory,
+  warehouse,
+} from '@eltjs/elt-sqlite';
+import { SemaphoreSlim } from '@zukhruf/async';
+import { TemporaryFiles } from '@zukhruf/fs';
+import { open } from '@zukhruf/sqlite-open';
+
+import { CodingAgentSessionsSource } from './index.ts';
+
+const dayMs = 86_400_000;
+const A = '7f1c2a90-0000-4000-8000-0000000000a1';
+const B = '7f1c2a90-0000-4000-8000-0000000000b2';
+const C = '7f1c2a90-0000-4000-8000-0000000000c3';
+
+// The entries below take their shape from @deepagents/trajectory's own
+// fixtures (src/claude-code.integration.test.ts: typed, assistant,
+// toolResult), as Claude Code 2.1.332 writes them.
+type Entry = Record<string, unknown>;
+
+function typed(sessionId: string, at: Date, text: string, more: Entry = {}) {
+  return {
+    parentUuid: null,
+    isSidechain: false,
+    type: 'user',
+    message: { role: 'user', content: text },
+    uuid: `u-${text}`,
+    timestamp: at.toISOString(),
+    origin: { kind: 'human' },
+    promptSource: 'typed',
+    userType: 'external',
+    entrypoint: 'cli',
+    cwd: '/work',
+    sessionId,
+    version: '2.1.332',
+    ...more,
+  };
+}
+
+function assistant(
+  sessionId: string,
+  at: Date,
+  messageId: string,
+  block: Entry,
+  more: Entry = {},
+) {
+  return {
+    parentUuid: null,
+    isSidechain: false,
+    message: {
+      model: 'claude-opus-5-5',
+      id: messageId,
+      type: 'message',
+      role: 'assistant',
+      content: [block],
+      stop_reason: block.type === 'tool_use' ? 'tool_use' : 'end_turn',
+    },
+    requestId: `req-${messageId}`,
+    type: 'assistant',
+    uuid: `u-${messageId}`,
+    timestamp: at.toISOString(),
+    userType: 'external',
+    entrypoint: 'cli',
+    cwd: '/work',
+    sessionId,
+    version: '2.1.332',
+    ...more,
+  };
+}
+
+function toolResult(
+  sessionId: string,
+  at: Date,
+  toolUseId: string,
+  content: string,
+) {
+  return {
+    parentUuid: null,
+    isSidechain: false,
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [
+        {
+          tool_use_id: toolUseId,
+          type: 'tool_result',
+          content,
+          is_error: false,
+        },
+      ],
+    },
+    uuid: `u-result-${toolUseId}`,
+    timestamp: at.toISOString(),
+    toolUseResult: { stdout: content },
+    userType: 'external',
+    entrypoint: 'cli',
+    cwd: '/work',
+    sessionId,
+    version: '2.1.332',
+  };
+}
+
+const lines = (entries: readonly Entry[]) =>
+  entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
+
+// A transcript at projects/<project>/<id>.jsonl, last changed at `changed`.
+async function transcript(
+  root: string,
+  project: string,
+  id: string,
+  entries: readonly Entry[],
+  changed: Date,
+) {
+  const path = join(root, 'projects', project, `${id}.jsonl`);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, lines(entries));
+  await utimes(path, changed, changed);
+  return path;
+}
+
+// Session A: a prompt, a call that starts a subagent, and its result, with the
+// subagent's own transcript and meta file.
+async function sessionWithSubagent(root: string, at: Date) {
+  const main = await transcript(
+    root,
+    '-work',
+    A,
+    [
+      typed(A, at, 'explore the repo'),
+      assistant(A, at, 'msg-1', {
+        type: 'tool_use',
+        id: 'toolu-agent',
+        name: 'Agent',
+        input: { description: 'Explore', prompt: 'map the repo' },
+      }),
+      toolResult(A, at, 'toolu-agent', 'The repo has two packages.'),
+    ],
+    at,
+  );
+  const subagents = join(root, 'projects', '-work', A, 'subagents');
+  await mkdir(subagents, { recursive: true });
+  await writeFile(
+    join(subagents, 'agent-a1b2c3.jsonl'),
+    lines([
+      typed(A, at, 'map the repo', { isSidechain: true, agentId: 'a1b2c3' }),
+      assistant(
+        A,
+        at,
+        'msg-s1',
+        { type: 'text', text: 'The repo has two packages.' },
+        { isSidechain: true, agentId: 'a1b2c3' },
+      ),
+    ]),
+  );
+  await writeFile(
+    join(subagents, 'agent-a1b2c3.meta.json'),
+    JSON.stringify({ agentType: 'Explore', toolUseId: 'toolu-agent' }),
+  );
+  return main;
+}
+
+// Session B: a headless run (claude -p) in another folder.
+function headlessSession(root: string, at: Date) {
+  return transcript(
+    root,
+    '-other',
+    B,
+    [
+      typed(B, at, 'say hi', { entrypoint: 'sdk-cli', cwd: '/other' }),
+      assistant(
+        B,
+        at,
+        'msg-b1',
+        { type: 'text', text: 'hi' },
+        { entrypoint: 'sdk-cli', cwd: '/other' },
+      ),
+    ],
+    at,
+  );
+}
+
+// A pipeline that copies both streams of a Claude Code store at `root` into a
+// SQLite file in `directory`.
+function copy(root: string, directory: string, retentionDays = 30) {
+  const source = new CodingAgentSessionsSource({
+    store: new ClaudeCodeStore({ root }),
+    retentionDays,
+  });
+  const out = join(directory, 'out.sqlite');
+  const destination = new SQLiteDestination({ path: out });
+  {
+    using database = open(out);
+    warehouse.apply(database, { rows: 'keep' });
+  }
+  const pipeline = new Pipeline({
+    clock: globalThis,
+    history: new SQLiteSyncHistory(),
+    connections: [
+      new Connection({
+        name: 'coding-agent-sessions',
+        source,
+        destination,
+        steps: [source.sessions, source.steps].map(
+          (stream) =>
+            new Copy(stream, destination.table(stream.name), {
+              id: stream.name,
+              syncMode: 'incremental',
+              destinationSyncMode: 'append_dedup',
+            }),
+        ),
+      }),
+    ],
+    admission: new SemaphoreSlim(1),
+  });
+  const read = (sql: string) => {
+    using database = open(out, { readOnly: true });
+    return database
+      .prepare(sql)
+      .all()
+      .map((row) => ({ ...row }));
+  };
+  const written = async () =>
+    Object.fromEntries(
+      (await pipeline.run()).map(({ copy, count, deleted }) => [
+        copy.from.name,
+        { count, deleted },
+      ]),
+    );
+  return { source, read, written };
+}
+
+const sessionsQuery =
+  'select session_id, agent, cwd, headless, started_at, changed_at from sessions order by session_id';
+const stepsQuery =
+  'select session_id, trajectory_id, step_id, source, timestamp, message, model from steps order by session_id, trajectory_id, step_id';
+
+test('a copy loads one row per session and one per step of it and of its subagents', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-load-');
+  const at = new Date(Date.now() - dayMs);
+  const iso = at.toISOString();
+  await sessionWithSubagent(dir.path, at);
+  await headlessSession(dir.path, at);
+  // Claude Code has written only bookkeeping to this transcript so far.
+  await transcript(
+    dir.path,
+    '-work',
+    C,
+    [{ type: 'permission-mode', permissionMode: 'default', sessionId: C }],
+    at,
+  );
+  const { source, read, written } = copy(dir.path, dir.path);
+
+  const counts = await written();
+
+  assert.equal(source.identity, 'coding-agent-sessions:claude-code');
+  assert.deepEqual(counts, {
+    sessions: { count: 2, deleted: 0 },
+    steps: { count: 6, deleted: 0 },
+  });
+  assert.deepEqual(read(sessionsQuery), [
+    {
+      session_id: A,
+      agent: 'claude-code',
+      cwd: '/work',
+      headless: 0,
+      started_at: iso,
+      changed_at: iso,
+    },
+    {
+      session_id: B,
+      agent: 'claude-code',
+      cwd: '/other',
+      headless: 1,
+      started_at: iso,
+      changed_at: iso,
+    },
+  ]);
+  const step = (
+    session_id: string,
+    trajectory_id: string,
+    step_id: number,
+    source: string,
+    message: string,
+    model: string | null,
+  ) => ({
+    session_id,
+    trajectory_id,
+    step_id,
+    source,
+    timestamp: iso,
+    message,
+    model,
+  });
+  assert.deepEqual(read(stepsQuery), [
+    step(A, A, 1, 'user', 'explore the repo', null),
+    step(A, A, 2, 'agent', '', 'claude-opus-5-5'),
+    step(A, 'agent-a1b2c3', 1, 'user', 'map the repo', null),
+    step(
+      A,
+      'agent-a1b2c3',
+      2,
+      'agent',
+      'The repo has two packages.',
+      'claude-opus-5-5',
+    ),
+    step(B, B, 1, 'user', 'say hi', null),
+    step(B, B, 2, 'agent', 'hi', 'claude-opus-5-5'),
+  ]);
+});
+
+test('a second pass over unchanged transcripts writes nothing, and an appended step loads alone with its session', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-again-');
+  const at = new Date(Date.now() - dayMs);
+  const path = await headlessSession(dir.path, at);
+  await sessionWithSubagent(dir.path, at);
+  const { read, written } = copy(dir.path, dir.path);
+  await written();
+
+  const unchanged = await written();
+  const later = new Date(at.getTime() + 60_000);
+  await appendFile(path, lines([typed(B, later, 'and bye')]));
+  await utimes(path, later, later);
+  const appended = await written();
+
+  assert.deepEqual(unchanged, {
+    sessions: { count: 0, deleted: 0 },
+    steps: { count: 0, deleted: 0 },
+  });
+  assert.deepEqual(appended, {
+    sessions: { count: 1, deleted: 0 },
+    steps: { count: 1, deleted: 0 },
+  });
+  assert.deepEqual(
+    read(`select changed_at from sessions where session_id = '${B}'`),
+    [{ changed_at: later.toISOString() }],
+  );
+  assert.deepEqual(
+    read(
+      `select step_id, message, timestamp from steps where session_id = '${B}' order by step_id`,
+    ),
+    [
+      { step_id: 1, message: 'say hi', timestamp: at.toISOString() },
+      { step_id: 2, message: 'hi', timestamp: at.toISOString() },
+      { step_id: 3, message: 'and bye', timestamp: later.toISOString() },
+    ],
+  );
+});
+
+test('a transcript removed within its retention deletes its rows', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-removed-');
+  const at = new Date(Date.now() - dayMs);
+  const path = await headlessSession(dir.path, at);
+  await sessionWithSubagent(dir.path, at);
+  const { read, written } = copy(dir.path, dir.path, 30);
+  await written();
+
+  await rm(path);
+  const counts = await written();
+
+  assert.deepEqual(counts, {
+    sessions: { count: 0, deleted: 1 },
+    steps: { count: 0, deleted: 2 },
+  });
+  assert.deepEqual(read('select session_id from sessions'), [
+    { session_id: A },
+  ]);
+  assert.deepEqual(
+    read(`select count(*) n from steps where session_id = '${B}'`),
+    [{ n: 0 }],
+  );
+});
+
+test('a transcript the agent removed after its retention keeps its rows', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-expired-');
+  const old = new Date(Date.now() - 40 * dayMs);
+  const path = await headlessSession(dir.path, old);
+  await sessionWithSubagent(dir.path, new Date(Date.now() - dayMs));
+  const { read, written } = copy(dir.path, dir.path, 30);
+  await written();
+
+  await rm(path);
+  const counts = await written();
+
+  assert.deepEqual(counts, {
+    sessions: { count: 0, deleted: 0 },
+    steps: { count: 0, deleted: 0 },
+  });
+  assert.deepEqual(
+    read('select session_id from sessions order by session_id'),
+    [{ session_id: A }, { session_id: B }],
+  );
+  assert.deepEqual(
+    read(`select count(*) n from steps where session_id = '${B}'`),
+    [{ n: 2 }],
+  );
+});
+
+test('a retention of part of a day is refused', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-retention-');
+  const store = new ClaudeCodeStore({ root: dir.path });
+
+  assert.throws(
+    () => new CodingAgentSessionsSource({ store, retentionDays: 0.5 }),
+    RangeError,
+  );
+});
