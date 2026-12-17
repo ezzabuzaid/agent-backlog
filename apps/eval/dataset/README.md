@@ -10,6 +10,10 @@ The builders of the private Hugging Face dataset `ezzabuzaid/agent-backlog-searc
 - `src/synthetic/`: the synthetic queries: sampling, prompt, model, plan, ZDR endpoints, generation.
 - `src/startup.ts`: the environment.
 
+## Next design (#8990, proposed)
+
+[ADR 0001](docs/adr/0001-the-dataset-is-rebuilt-from-a-raw-event-log.md) replaces the five builders with three commands: `extract` appends raw backlog calls from the transcripts to an append-only log (bronze), `build` runs the labeling rules over that log and writes the collections (silver and gold), and `synthesize` stays the paid step. Each query's split is stored once: fa8776b's sets are imported as they are, and a new query gets dev or test from a hash of its own id, in a set named by the release date. Until the ADR is accepted, the builders below are the way to build.
+
 ## Build
 
 `HF_TOKEN` is the devbox's Hugging Face login (`hf auth login` with a write token; machines' `modules/hugging-face.nix` exports it in every shell): the builders that read a pinned revision read it (`src/startup.ts`), and the publish targets' `hf upload` uses the same login. `synthetic-collections.ts` also reads `OPENROUTER_API_KEY`. `output/cache/model-cache.sqlite` keeps the synthetic queries' generations and stays out of git. Run each builder from the repo root:

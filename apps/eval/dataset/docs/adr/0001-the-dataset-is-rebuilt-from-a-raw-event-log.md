@@ -1,0 +1,51 @@
+# 1. The dataset is rebuilt from a raw event log
+
+Status: proposed, 2026-12-17. Tracked in #8990. Survey: `~/.claude/scratch/research/eval-dataset-pipeline-practice.md`.
+
+## Context
+
+The search eval scores systems on the private dataset `ezzabuzaid/agent-backlog-search`, pinned at a commit. Scores are compared across weeks and graded by a paid judge, so a published query set must not change under them.
+
+The builders treated the dataset as something to regenerate. Each one re-read the Claude Code transcripts through a "last N days" window and cut dev from test at a position in a sha256-sorted list. Every later change therefore became a one-time script on top of the published commit:
+
+- `fresh-collections.ts` (930a600) diffed against an old commit, because nothing recorded when a query first appeared.
+- `shown-lookups.ts` (2af7205) deleted rows in place, because removing rows moves a position-based dev/test boundary.
+- `lookup-context.ts` (fa8776b) re-read the transcripts for `at` and `session`, which no layer had kept. On 2026-12-17 it can no longer rebuild fa8776b: 18 judged lookups are older than its 60-day window (#8992).
+- `build-collections.ts` writes no `at` or `session`, so a new snapshot is refused until a patch runs on it (#8991).
+
+Three causes sit under all four: no permanent raw record, a split that depends on the other queries, and rule changes applied by editing published files.
+
+## Decision
+
+The dataset is built in three layers, the medallion shape that Databricks, Kedro and Cookiecutter Data Science use. Only the last layer is published.
+
+1. **Bronze: an append-only log of raw backlog calls.** `extract` reads the transcripts and appends each Bash call that runs `agent-backlog`: session, tool call id, step time, command line and the output text the agent saw (Claude Code's preview), in transcript order. A row is keyed by session and tool call id, written once and never edited. A fix to the reader is a new extractor version and a re-extract into new rows. The log lives at `apps/eval/dataset/output/raw/backlog-calls.sqlite`, git-ignored like `output/cache/`: move it, never delete it. No leader stores raw events inside the published dataset, and neither does this one.
+2. **Silver: rules as pure functions over bronze.** The CLI grammars, the pairing of a search with the next pick, the shown rule and the duplicate notes are the code in `src/sources/` today, run over bronze rows instead of live transcripts. A rule change is a code change and a rebuild, never a patch.
+3. **Gold: the published collections.** `build` writes corpus, queries and qrels from silver. Each query row carries `at` and `session`, since bronze has them.
+
+**A query's split is stored data, decided once.** A table `query_sets(query_id, subset, set, split, assigned_at)` in the same file holds each query's membership. A row is never changed. A new query gets its split from its own id: `sha256("agent-backlog-search:" + queryId)`, first byte below 128 is `dev`, else `test`, so adding or removing other queries never moves it (Google's ML guide, Lakshmanan, Géron; Phoenix and LangSmith store membership the same way).
+
+**Existing sets are frozen, not remapped.** The membership of fa8776b (search and similar dev, test and fresh; duplicate test; the synthetic subsets) is imported once as set `2026-12-15`. Its queries and qrels are imported too, so the 18 lookups the transcripts no longer hold keep their rows. No source documents a remap of an existing split; TREC DL and MS MARCO keep old sets and add new ones.
+
+**New queries arrive as dated sets.** Each release adds the queries first seen since the last release as a set named by its date, split dev/test by the hash rule. Its test half is held out until a decision uses it (LiveBench release dates, TREC DL one set per year).
+
+**A release is a new pinned version.** Each publish is a new Hugging Face commit with a dated changelog line in this README and the extractor and rules versions in the card. A changed rule ships as a new named version of the sets it touches; the old commit stays pinned for old scores (MTEB `.v2` with `superseded_by`). Grades of unchanged (query, item) pairs are reused, so a rescore pays only for new pairs (LiveCodeBench `--continue_existing_with_eval`).
+
+**Three commands, as Nx targets of `eval-dataset`:** `extract` (bronze; safe to run often), `build` (silver and gold into a fresh folder; the same inputs give the same bytes) and `synthesize` (the paid step, `estimate` or `write`, its queries and qrels under the `synthetic-` prefix with the generations cached, as today). `fresh-collections.ts`, `shown-lookups.ts` and `lookup-context.ts` are deleted; their history stays in git and in the dataset's commits.
+
+**Proof of the switch:** `build` over the imported fa8776b sets writes fa8776b's queries, qrels and corpus files byte for byte.
+
+## Alternatives that we did not choose
+
+- **Keep a one-time script per change.** It is what failed: each script depends on a transcript window and an old commit, and #8992 shows one that can no longer run.
+- **Re-split everything by the hash rule.** Cleaner, but it moves queries between dev and test, so every past verdict would need a paid regrade. No leader remaps a published split.
+- **Store the raw log in the published dataset.** It would ship every agent's command lines with the eval; no surveyed leader does it.
+- **Version on every edit (LangSmith, Langfuse, Phoenix).** Each rescore is paid here, so coarse named releases on Hugging Face commits fit better (MTEB, LiveBench, TREC).
+- **Hash the query with its date (Google's variant).** It lets a repeated query sit in both dev and test, which is the leak a held-out eval must avoid.
+
+## Consequences
+
+- A rule change is a code change and a rebuild; no script edits a published file again.
+- `extract` must run before the transcripts it needs are gone. It runs on a schedule on devbox, whose `~/.claude/projects` also holds Mac sessions (folders such as `-private-tmp-claude-501-…`, uid 501 being macOS); step 2 of #8990 checks that no Mac-only session is missing.
+- The raw log cannot be rebuilt once transcripts are deleted, so its loss loses history. Where it is backed up is an open question for Ezz (a private Hugging Face repo of its own, or the devbox backups).
+- #8991 and #8992 close when `build` writes `at` and `session` from bronze; #8993 closes when the README is rewritten for the three commands.
