@@ -8,7 +8,7 @@ import type {
   Shown,
   Ticket,
   View,
-} from '../types';
+} from '../types/index.js';
 
 const PANE = 'backlog-ticket';
 // A reserved TLD (RFC 2606): a ctrl or cmd click, which bypasses the mod, opens nothing real.
@@ -182,7 +182,7 @@ function lines({ Text }: Elements, current: Shown) {
   }
   const ticket = current.ticket;
   return [
-    <Text bold wrap="wrap">
+    <Text weight="semibold" wrap="wrap">
       #{ticket.id} {ticket.title}
     </Text>,
     <Text dimColor>{summary(ticket)}</Text>,
