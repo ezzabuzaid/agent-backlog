@@ -125,11 +125,9 @@ export class AgentSearches {
         const { trajectory } = await store.adapter.read(session, {
           subagents: true,
         });
-        found.push(
-          ...bashTranscripts(trajectory)
-            .flatMap(lookups)
-            .map((lookup) => ({ ...lookup, session: id })),
-        );
+        for (const calls of bashTranscripts(trajectory))
+          for (const lookup of await lookups(calls))
+            found.push({ ...lookup, session: id });
       } catch (error) {
         if (!(error instanceof SessionReadError)) throw error;
         unreadable += 1;
@@ -273,10 +271,10 @@ function text(content: ObservationResult['content']): string {
  * was chosen before the agent saw the list, and its own output can print the
  * id, so it is no shown pick. A search no such call follows gives none.
  */
-function lookups(calls: readonly BashCall[]): Lookup[] {
+async function lookups(calls: readonly BashCall[]): Promise<Lookup[]> {
   const found: Lookup[] = [];
   let open: { readonly search: Search; readonly line: BashCall } | undefined;
-  for (const call of backlogCalls(calls)) {
+  for (const call of await backlogCalls(calls)) {
     if (call.kind === 'search') open = call;
     else if (call.kind === 'list') open = undefined;
     else if (open) {
@@ -328,15 +326,18 @@ function shows(output: string, id: number): boolean {
 }
 
 /** Every backlog call of the command lines, in the order they ran. */
-function backlogCalls(calls: readonly BashCall[]): BacklogCall[] {
-  return calls
-    .filter(({ command }) => command.includes('agent-backlog'))
-    .flatMap((line) =>
-      backlogCommands(line.command).flatMap((command) => {
-        const call = backlogCall(command, line);
-        return call ? [call] : [];
-      }),
-    );
+async function backlogCalls(
+  calls: readonly BashCall[],
+): Promise<BacklogCall[]> {
+  const found: BacklogCall[] = [];
+  for (const line of calls) {
+    if (!line.command.includes('agent-backlog')) continue;
+    for (const command of await backlogCommands(line.command)) {
+      const call = backlogCall(command, line);
+      if (call) found.push(call);
+    }
+  }
+  return found;
 }
 
 /**
@@ -344,11 +345,11 @@ function backlogCalls(calls: readonly BashCall[]): BacklogCall[] {
  * as npx, as the shell runs them; the ones before a script the shell cannot
  * parse when one is met.
  */
-function backlogCommands(line: string): ProgramCommand[] {
+async function backlogCommands(line: string): Promise<ProgramCommand[]> {
   const commands: ProgramCommand[] = [];
   try {
     // A transcript was recorded on a machine whose home and environment the eval does not know.
-    for (const item of shell.parse(line, 'bash').walk({
+    for await (const item of shell.parse(line, 'bash').walk({
       cwd: null,
       environment: { variables: new Map(), rest: 'unknown' },
     })) {
