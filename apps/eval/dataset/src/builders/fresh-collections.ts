@@ -1,9 +1,9 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout, type TestCollection } from '@zukhruf/evals/ranking';
-import { TemporaryFiles } from '@zukhruf/fs';
+import { DirFileSystem, TemporaryFiles, readFile } from '@zukhruf/fs';
 
 import { CARD, withFreshSplits } from '../dataset/cards.ts';
 import { pairsCollection } from '../dataset/collections.ts';
@@ -68,7 +68,9 @@ const { path: repo } = await new TemporaryFiles().directory(
 // duplicate/queries.jsonl keep their bytes.
 await writeFile(
   join(repo, CARD),
-  withFreshSplits(DatasetCard.parse(CARD, await readText(CARD))).toString(),
+  withFreshSplits(
+    DatasetCard.parse(CARD, await readFile(SEEN, CARD, 'utf8')),
+  ).toString(),
 );
 
 for (const subset of ['search', 'similar'] as const)
@@ -91,8 +93,8 @@ await write(
 // writes give back is the snapshot's to the byte, and publishing it changes
 // no file of the dataset.
 if (
-  !(await readFile(join(repo, 'corpus.jsonl'))).equals(
-    await readBytes('corpus.jsonl'),
+  !(await readFile(new DirFileSystem(repo), 'corpus.jsonl')).equals(
+    await readFile(SEEN, 'corpus.jsonl'),
   )
 )
   throw new Error(`${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.`);
@@ -129,14 +131,4 @@ async function write(subset: string, testCollection: TestCollection) {
     testCollection,
     repo,
   );
-}
-
-async function readText(name: string): Promise<string> {
-  await using file = await SEEN.open(name);
-  return await file.readFile('utf8');
-}
-
-async function readBytes(name: string): Promise<Buffer> {
-  await using file = await SEEN.open(name);
-  return await file.readFile();
 }

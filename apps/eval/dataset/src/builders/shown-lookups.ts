@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { TemporaryFiles } from '@zukhruf/fs';
+import { TemporaryFiles, readFile } from '@zukhruf/fs';
 import { z } from 'zod';
 
 import { datasetAt } from '../dataset/dataset.ts';
@@ -47,7 +47,7 @@ const { path: repo } = await new TemporaryFiles().directory(
 );
 const counts: Record<string, Record<string, number>> = {};
 for (const path of FILES) {
-  const text = await readText(path);
+  const text = await readFile(LOOKUP_QRELS, path, 'utf8');
   const lines = text.split('\n');
   // The file's last line break leaves an empty last entry that is no row.
   const trailing = lines.at(-1) === '';
@@ -83,8 +83,3 @@ console.log(
     message: 'Lookups keep only items the search showed (#8281)',
   }),
 );
-
-async function readText(name: string): Promise<string> {
-  await using file = await LOOKUP_QRELS.open(name);
-  return await file.readFile('utf8');
-}

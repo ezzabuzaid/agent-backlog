@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
-import { TemporaryFiles } from '@zukhruf/fs';
+import { TemporaryFiles, readFile } from '@zukhruf/fs';
 import { z } from 'zod';
 
 import { CARD, ITEM_HISTORY, withLookupContext } from '../dataset/cards.ts';
@@ -78,7 +78,7 @@ const { path: repo } = await new TemporaryFiles().directory(
 await writeFile(
   join(repo, CARD),
   withLookupContext(
-    DatasetCard.parse(CARD, await readText(CARD)),
+    DatasetCard.parse(CARD, await readFile(PINNED, CARD, 'utf8')),
     QUERIES,
   ).toString(),
 );
@@ -89,7 +89,7 @@ await writeFile(
 const written: SearchContext[] = [];
 const lacking: string[] = [];
 for (const path of QUERIES) {
-  const text = await readText(path);
+  const text = await readFile(PINNED, path, 'utf8');
   const lines = text.split('\n');
   // The file's last line break leaves an empty last entry that is no row.
   const trailing = lines.at(-1) === '';
@@ -143,11 +143,8 @@ console.log(
   }),
 );
 
-async function readText(name: string): Promise<string> {
-  await using file = await PINNED.open(name);
-  return await file.readFile('utf8');
-}
-
 async function readRows(name: string): Promise<string[]> {
-  return (await readText(name)).split('\n').filter((row) => row !== '');
+  return (await readFile(PINNED, name, 'utf8'))
+    .split('\n')
+    .filter((row) => row !== '');
 }

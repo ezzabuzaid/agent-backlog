@@ -1,11 +1,11 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { SemaphoreSlim } from '@zukhruf/async';
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout } from '@zukhruf/evals/ranking';
-import { TemporaryFiles } from '@zukhruf/fs';
+import { DirFileSystem, TemporaryFiles, readFile } from '@zukhruf/fs';
 
 import { CARD, withSyntheticQueries } from '../dataset/cards.ts';
 import { pairsCollection } from '../dataset/collections.ts';
@@ -147,12 +147,12 @@ const { path: repo } = await new TemporaryFiles().directory(
 // The snapshot's corpus, so every write keeps its bytes, and a card whose
 // configs send each subset's queries to a file of its own, so queries.jsonl
 // keeps its bytes too.
-const corpusBytes = await readBytes('corpus.jsonl');
+const corpusBytes = await readFile(SNAPSHOT, 'corpus.jsonl');
 await writeFile(join(repo, 'corpus.jsonl'), corpusBytes);
 await writeFile(
   join(repo, CARD),
   withSyntheticQueries(
-    DatasetCard.parse(CARD, (await readBytes(CARD)).toString('utf8')),
+    DatasetCard.parse(CARD, await readFile(SNAPSHOT, CARD, 'utf8')),
     JOBS.map((job) => `${job}-synthetic`),
   ).toString(),
 );
@@ -199,7 +199,9 @@ async function writeSubsets(): Promise<number> {
   return spent;
 }
 
-if (!(await readFile(join(repo, 'corpus.jsonl'))).equals(corpusBytes))
+if (
+  !(await readFile(new DirFileSystem(repo), 'corpus.jsonl')).equals(corpusBytes)
+)
   throw new Error(`${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.`);
 console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
 console.log(
@@ -209,8 +211,3 @@ console.log(
     message: `The synthetic subsets: ${KEPT} queries of ${MODEL} for each of similar and duplicate`,
   }),
 );
-
-async function readBytes(name: string): Promise<Buffer> {
-  await using file = await SNAPSHOT.open(name);
-  return await file.readFile();
-}
