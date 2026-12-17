@@ -1,6 +1,6 @@
 # 1. The dataset is rebuilt from a raw event log
 
-Status: proposed, 2026-12-17. Tracked in #8990. Survey: `~/.claude/scratch/research/eval-dataset-pipeline-practice.md`.
+Status: accepted, 2026-12-17. Tracked in #8990. Survey: `~/.claude/scratch/research/eval-dataset-pipeline-practice.md`.
 
 ## Context
 
@@ -47,5 +47,5 @@ The dataset is built in three layers, the medallion shape that Databricks, Kedro
 
 - A rule change is a code change and a rebuild; no script edits a published file again.
 - `extract` must run before the transcripts it needs are gone. It runs on a schedule on devbox, whose `~/.claude/projects` also holds Mac sessions (folders such as `-private-tmp-claude-501-…`, uid 501 being macOS); step 2 of #8990 checks that no Mac-only session is missing.
-- The raw log cannot be rebuilt once transcripts are deleted, so its loss loses history. Where it is backed up is an open question for Ezz (a private Hugging Face repo of its own, or the devbox backups).
+- The raw log cannot be rebuilt once transcripts are deleted, so its loss loses history. It is backed up to a private Hugging Face dataset repo of its own, pinned and versioned like the eval dataset (Ezz, 2026-12-17).
 - #8991 and #8992 close when `build` writes `at` and `session` from bronze; #8993 closes when the README is rewritten for the three commands.

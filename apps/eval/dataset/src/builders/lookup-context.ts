@@ -5,7 +5,7 @@ import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { TemporaryFiles, readFile } from '@zukhruf/fs';
 import { z } from 'zod';
 
-import { CARD, ITEM_HISTORY, withLookupContext } from '../dataset/cards.ts';
+import { CARD, withLookupContext, writeItemHistory } from '../dataset/cards.ts';
 import { datasetAt } from '../dataset/dataset.ts';
 import { publishCommand } from '../dataset/publish.ts';
 import {
@@ -16,7 +16,7 @@ import { Backlog } from '../sources/backlog.ts';
 
 // node --env-file=.env apps/eval/dataset/src/builders/lookup-context.ts
 // It writes the lookup queries with the context of their search, each corpus
-// item's history and the card that declares their columns to a fresh folder in
+// item's history and the card that names their files to a fresh folder in
 // the system's temporary folder and prints the counts (#8281 screen 2).
 
 // The fields of a corpus or queries row that this script reads; a queries row
@@ -27,7 +27,7 @@ const QrelsRow = z.object({ 'query-id': z.string() });
 // The revision whose lookup qrels hold only the pairs whose search showed the
 // item. The search root, apps/eval/search/src/collections/agent-backlog.ts,
 // pins its own revision.
-const PINNED = datasetAt('2af7205b0a44aa9f0f623ea859b647e454e1df11');
+const PINNED = await datasetAt('2af7205b0a44aa9f0f623ea859b647e454e1df11');
 
 const QUERIES = ['queries.jsonl', 'fresh-queries.jsonl'];
 const QRELS = ['search', 'similar'].flatMap((subset) =>
@@ -62,14 +62,6 @@ const contexts = new Map<string, SearchContext>(
   searches.pairs.map(({ queryId, at, session }) => [queryId, { at, session }]),
 );
 
-// Each corpus item's history, in the corpus order, so a system can take its
-// signals as of a query's time T (apps/eval/search/src/search/item-history.ts).
-const history = corpus.map(({ id, createdAtMs, events }) => ({
-  _id: id,
-  created_at_ms: createdAtMs,
-  events,
-}));
-
 // Not disposed: the folder outlives the script, so its files can be read at the
 // path that the script prints last.
 const { path: repo } = await new TemporaryFiles().directory(
@@ -82,10 +74,9 @@ await writeFile(
     QUERIES,
   ).toString(),
 );
-await writeFile(
-  join(repo, ITEM_HISTORY),
-  history.map((row) => JSON.stringify(row)).join('\n') + '\n',
-);
+// Each corpus item's history, in the corpus order, so a system can take its
+// signals as of a query's time T (apps/eval/search/src/search/item-history.ts).
+await writeItemHistory(repo, corpus);
 const written: SearchContext[] = [];
 const lacking: string[] = [];
 for (const path of QUERIES) {
@@ -121,7 +112,7 @@ console.table({
   'judged lookups with no search': lacking.length,
   'lookups after the first item event': afterFirstEvent,
   'corpus items': corpus.length,
-  'items with events': history.filter(({ events }) => events.length > 0).length,
+  'items with events': corpus.filter(({ events }) => events.length > 0).length,
 });
 console.log(
   `The first item event is at ${new Date(firstEvent).toISOString()}; ${((100 * afterFirstEvent) / written.length).toFixed(1)}% of the lookups with context ran after it.`,
@@ -139,7 +130,7 @@ console.log(
     kind: 'update',
     folder: repo,
     message:
-      'Lookup queries carry their search time and session, and item-history.jsonl each item history (#8281 screen 2)',
+      'Lookup queries carry their search time and session, and item-history.parquet each item history (#8281 screen 2)',
   }),
 );
 

@@ -5,16 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
 import { SQLiteSyncHistory, warehouse } from '@eltjs/elt-sqlite';
 import type { ChunkingOptions } from '@eltjs/vectorizer/sqlite';
-import { getHFHubCachePath } from '@huggingface/hub';
 import { Tokenizer } from '@huggingface/tokenizers';
 import { SemaphoreSlim } from '@zukhruf/async';
 import type { Topics } from '@zukhruf/evals/ranking';
-import { HfFileSystem } from '@zukhruf/fs/hugging-face';
+import { readFile } from '@zukhruf/fs';
 import { embeddingCacheMiddleware } from '@zukhruf/model-middleware';
 import { SqliteModelCacheStore } from '@zukhruf/model-middleware/sqlite';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 
+import { hfDownload } from '../hf-download.ts';
 import { embeddingModel } from '../search/embedding-model.ts';
 import { searchIndex } from '../search/search-index.ts';
 
@@ -77,16 +77,14 @@ export async function indexCollection(
   if (windows !== undefined) {
     // The embedder's own tokenizer counts each window, at the commit of the
     // model the Mac mini serves, read through the Hub's cache.
-    const files = new HfFileSystem({
-      repo: { type: 'model', name: 'Qwen/Qwen3-Embedding-0.6B' },
-      revision: '97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3',
-      cacheDir: getHFHubCachePath(),
-    });
-    await using tokenizerJson = await files.open('tokenizer.json');
-    await using tokenizerConfig = await files.open('tokenizer_config.json');
+    const files = await hfDownload(
+      { type: 'model', name: 'Qwen/Qwen3-Embedding-0.6B' },
+      '97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3',
+      ['tokenizer.json', 'tokenizer_config.json'],
+    );
     const tokenizer = new Tokenizer(
-      JSON.parse(await tokenizerJson.readFile('utf8')),
-      JSON.parse(await tokenizerConfig.readFile('utf8')),
+      JSON.parse(await readFile(files, 'tokenizer.json', 'utf8')),
+      JSON.parse(await readFile(files, 'tokenizer_config.json', 'utf8')),
     );
     chunking = {
       tokenizer: {

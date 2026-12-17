@@ -18,7 +18,9 @@ const QrelsRow = z.object({ 'query-id': z.string() });
 
 // The revision whose lookup qrels this script filters. The search root,
 // apps/eval/search/src/collections/agent-backlog.ts, pins its own revision.
-const LOOKUP_QRELS = datasetAt('fa8776b566c35e8dd624d96b5cab0aa60e77d358');
+const LOOKUP_QRELS = await datasetAt(
+  'fa8776b566c35e8dd624d96b5cab0aa60e77d358',
+);
 
 // Each split is filtered in place, not built again: the dev/test boundary is a
 // position in a sorted list, so a new build would move test queries to dev.

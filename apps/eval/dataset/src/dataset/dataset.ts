@@ -1,18 +1,16 @@
-import { getHFHubCachePath } from '@huggingface/hub';
-import { HfFileSystem } from '@zukhruf/fs/hugging-face';
+import type { DirFileSystem } from '@zukhruf/fs';
 
-import { settings } from '../startup.ts';
+import '../startup.ts';
+import { hfDownload } from './hf-download.ts';
 
-const DATASET = {
-  type: 'dataset',
-  name: 'ezzabuzaid/agent-backlog-search',
-} as const;
-
-export function datasetAt(revision: string): HfFileSystem {
-  return new HfFileSystem({
-    repo: DATASET,
+/**
+ * Every file of the private dataset at the commit: a builder reads its card,
+ * corpus, queries and qrels.
+ */
+export function datasetAt(revision: string): Promise<DirFileSystem> {
+  return hfDownload(
+    { type: 'dataset', name: 'ezzabuzaid/agent-backlog-search' },
     revision,
-    cacheDir: getHFHubCachePath(),
-    accessToken: settings.HF_TOKEN,
-  });
+    ['*'],
+  );
 }

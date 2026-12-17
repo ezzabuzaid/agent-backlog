@@ -16,7 +16,7 @@ import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 // The snapshot whose queries every system has been tuned and compared on.
 // The fresh split holds only queries it lacks, over its corpus, and adds
 // files to the dataset without changing one of its files but the card.
-const SEEN = datasetAt('4960126dcee6d16bf2492d919a293c05cbf2ea01');
+const SEEN = await datasetAt('4960126dcee6d16bf2492d919a293c05cbf2ea01');
 
 const lookups = await new HfDatasetLayout({
   subset: 'search',

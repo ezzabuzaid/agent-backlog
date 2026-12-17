@@ -29,7 +29,7 @@ const step = positionals[0] ?? 'estimate';
 if (step !== 'estimate' && step !== 'write')
   throw new Error(`The step is estimate or write, not "${step}".`);
 
-const SNAPSHOT = datasetAt('930a600d180c24734a2ece009fa99c8098b43910');
+const SNAPSHOT = await datasetAt('930a600d180c24734a2ece009fa99c8098b43910');
 
 // The model that the pilot of #8214 picked for both jobs, at the settings it
 // was measured with.

@@ -40,9 +40,9 @@ The same parts: take the configurations of a `@zukhruf/search-space` space, buil
 
 ## C13: the columns of the dataset that both eval projects read
 
-`apps/eval/dataset/src/dataset/cards.ts` (`LOOKUP_QUERY`, `HISTORY`: the features the card declares) and `apps/eval/search/src/search/lookup-query.ts` (`lookupQuery.features`) with `apps/eval/search/src/search/item-history.ts` (its zod row), 2026-12-16, #8780.
+`apps/eval/dataset/src/dataset/cards.ts` (`HISTORY`: the parquet schema of `item-history.parquet` that `writeItemHistory` writes) and `apps/eval/search/src/search/item-history.ts` (its zod row), 2026-12-16, #8780; the lookup query columns left the card with #9035, so `apps/eval/search/src/search/lookup-query.ts` (`lookupQuery.fields`) is their one declaration.
 
-The same parts: a lookup query row holds `text`, `at` and `session` as strings; an item-history row holds `_id`, `created_at_ms` and `events` of `{ session, at_ms }`. A copy by design, not a Rule of Three wait: Ezz ruled on 2026-12-16 that the two projects share no code and meet only at the Hugging Face dataset, whose card declares these features (the producer) while the search root checks each row it reads (the consumer). A change to a column changes both in one commit, and the card is the record a reader of the dataset sees.
+The same parts: an item-history row holds `_id`, `created_at_ms` and `events` of `{ session, at_ms }`. A copy by design, not a Rule of Three wait: Ezz ruled on 2026-12-16 that the two projects share no code and meet only at the Hugging Face dataset, whose parquet schema types these columns (the producer, `@zukhruf/evals` ranking ADR 0023) while the search root checks each row it reads (the consumer). A change to a column changes both in one commit. The different part: until #8797 re-pins the search eval, `item-history.ts` reads the `item-history.jsonl` of `fa8776b`.
 
 ## C14: the list of condition kinds in the schema
 
@@ -67,6 +67,12 @@ The same parts: split the file's text on `'\n'`, read `lines.at(-1) === ''` as t
 `apps/eval/dataset/src/builders/fresh-collections.ts` (the source) and `apps/eval/dataset/src/builders/synthetic-collections.ts` (the copy), recorded 2026-12-17.
 
 The same parts: after the writes, read `corpus.jsonl` from the written folder, compare it with `Buffer.equals` to the pinned revision's `corpus.jsonl`, and throw `${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.` when they differ, so publishing the folder as an update changes no file of the dataset. The different parts: fresh-collections reads the snapshot's bytes at the check, and its layout writes wrote the corpus; synthetic-collections reads the snapshot's bytes once, writes them to the folder before its subsets, and checks against those bytes. Interim rule: mirror every fix in both copies and name both files in the commit. #9008 holds the trigger, a third consumer.
+
+## C18: read a Hugging Face repository at a commit through `hf download`
+
+`apps/eval/dataset/src/dataset/hf-download.ts` (the source) and `apps/eval/search/src/hf-download.ts` (the copy), recorded 2026-12-17, #9027.
+
+The same parts: `hfDownload(repo, revision, include)` runs `hf download <name> --repo-type <type> --revision <commit> --include <glob>… --format quiet` with `execFile` (no shell, no `--local-dir`), and reads the folder it prints with `new DirFileSystem(folder)` of `@zukhruf/fs` (fs ADR 0018). The different part: the comment that names the other copy. The two eval projects share no code (C13), so each holds its own. Interim rule: mirror every fix in both copies and name both files in the commit. The trigger, a third consumer, waits on a backlog item.
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 

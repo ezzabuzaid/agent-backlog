@@ -26,10 +26,13 @@ const row = z.object({
  * context is refused.
  */
 export const lookupQuery: QueryFormat<LookupQuery> = {
-  features: new Map([
-    ['text', { dtype: 'string' }],
-    ['at', { dtype: 'string' }],
-    ['session', { dtype: 'string' }],
+  fields: ['text', 'at', 'session'].map((name) => [
+    {
+      name,
+      type: 'BYTE_ARRAY',
+      converted_type: 'UTF8',
+      repetition_type: 'REQUIRED',
+    },
   ]),
   parse: (fields) => {
     const { text, at, session } = row.parse(fields);

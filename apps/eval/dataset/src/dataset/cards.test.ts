@@ -11,6 +11,11 @@ import {
   TestCollection,
 } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
+import {
+  asyncBufferFromFile,
+  parquetMetadataAsync,
+  parquetReadObjects,
+} from 'hyparquet';
 
 import {
   CARD,
@@ -19,58 +24,55 @@ import {
   withFreshSplits,
   withLookupContext,
   withSyntheticQueries,
+  writeItemHistory,
 } from './cards.ts';
 
-// The card of the dataset at 4960126, the snapshot fresh-collections.ts reads.
+// The configs of the dataset at 4960126, the snapshot fresh-collections.ts
+// reads, as a build of parquet files names them.
 const SNAPSHOT_4960126 = `---
 configs:
 - config_name: duplicate-queries
   data_files:
   - split: queries
-    path: duplicate/queries.jsonl
+    path: duplicate/queries.parquet
 - config_name: search-corpus
   data_files:
   - split: corpus
-    path: corpus.jsonl
+    path: corpus.parquet
 - config_name: search-queries
   data_files:
   - split: queries
-    path: queries.jsonl
+    path: queries.parquet
 - config_name: search-qrels
   data_files:
   - split: dev
-    path: qrels/search/dev.jsonl
+    path: qrels/search/dev.parquet
   - split: test
-    path: qrels/search/test.jsonl
+    path: qrels/search/test.parquet
 - config_name: similar-corpus
   data_files:
   - split: corpus
-    path: corpus.jsonl
+    path: corpus.parquet
 - config_name: similar-queries
   data_files:
   - split: queries
-    path: queries.jsonl
+    path: queries.parquet
 - config_name: similar-qrels
   data_files:
   - split: dev
-    path: qrels/similar/dev.jsonl
+    path: qrels/similar/dev.parquet
   - split: test
-    path: qrels/similar/test.jsonl
+    path: qrels/similar/test.parquet
 - config_name: duplicate-corpus
   data_files:
   - split: corpus
-    path: corpus.jsonl
+    path: corpus.parquet
 - config_name: duplicate-qrels
   data_files:
   - split: test
-    path: qrels/duplicate/test.jsonl
+    path: qrels/duplicate/test.parquet
 ---
 `;
-
-const TEXT = new Map([
-  ['_id', { dtype: 'string' }],
-  ['text', { dtype: 'string' }],
-]);
 
 function collection(query: string, answer: string): TestCollection {
   return new TestCollection({
@@ -90,7 +92,11 @@ async function cardIn(folder: string): Promise<DatasetCard> {
   return DatasetCard.parse(CARD, await readFile(join(folder, CARD), 'utf8'));
 }
 
-test('a new snapshot declares the features of every config it names, duplicate queries in a file of their own', async () => {
+async function parquetRows(path: string): Promise<Record<string, unknown>[]> {
+  return parquetReadObjects({ file: await asyncBufferFromFile(path) });
+}
+
+test('a new snapshot names duplicate queries in a parquet file of their own', async () => {
   await using folder = await new TemporaryFiles().directory('cards-snapshot-');
   await writeFile(join(folder.path, CARD), snapshotCard().toString());
 
@@ -113,14 +119,13 @@ test('a new snapshot declares the features of every config it names, duplicate q
     'search-queries',
   ]);
   assert.deepEqual(
-    card.names().filter((config) => card.features(config) === undefined),
-    [],
+    card.dataFiles('duplicate-queries'),
+    new Map([['queries', ['duplicate/queries.parquet']]]),
   );
   assert.deepEqual(
-    card.dataFiles('duplicate-queries'),
-    new Map([['queries', ['duplicate/queries.jsonl']]]),
+    await parquetRows(join(folder.path, 'duplicate/queries.parquet')),
+    [{ _id: '2', text: 'the text of 2' }],
   );
-  assert.deepEqual(card.features('duplicate-queries'), TEXT);
 });
 
 test('the fresh splits name the shared queries files under dev and test and the fresh files under fresh', async () => {
@@ -138,40 +143,39 @@ test('the fresh splits name the shared queries files under dev and test and the 
 
   const card = await cardIn(folder.path);
   const lookupFiles = new Map([
-    ['queries', ['queries.jsonl']],
-    ['dev', ['queries.jsonl']],
-    ['test', ['queries.jsonl']],
-    ['fresh', ['fresh-queries.jsonl']],
+    ['queries', ['queries.parquet']],
+    ['dev', ['queries.parquet']],
+    ['test', ['queries.parquet']],
+    ['fresh', ['fresh-queries.parquet']],
   ]);
   assert.deepEqual(card.dataFiles('search-queries'), lookupFiles);
   assert.deepEqual(card.dataFiles('similar-queries'), lookupFiles);
   assert.deepEqual(
     card.dataFiles('duplicate-queries'),
     new Map([
-      ['queries', ['duplicate/queries.jsonl']],
-      ['test', ['duplicate/queries.jsonl']],
-      ['fresh', ['duplicate/fresh-queries.jsonl']],
+      ['queries', ['duplicate/queries.parquet']],
+      ['test', ['duplicate/queries.parquet']],
+      ['fresh', ['duplicate/fresh-queries.parquet']],
     ]),
   );
   assert.deepEqual(
-    card.names().filter((config) => card.features(config) === undefined),
-    [],
-  );
-  assert.match(
-    await readFile(join(folder.path, 'fresh-queries.jsonl'), 'utf8'),
-    /"_id":"search-fresh"/,
+    await parquetRows(join(folder.path, 'fresh-queries.parquet')),
+    [
+      { _id: 'search-fresh', text: 'the text of search-fresh' },
+      { _id: 'similar-fresh', text: 'the text of similar-fresh' },
+    ],
   );
 });
 
 test('the fresh splits refuse a card whose shared queries file is not named by two configs', () => {
   const card = DatasetCard.parse(CARD, '---\n---\n')
-    .withSplit('search-queries', 'queries', 'queries.jsonl')
-    .withSplit('duplicate-queries', 'queries', 'duplicate/queries.jsonl');
+    .withSplit('search-queries', 'queries', 'queries.parquet')
+    .withSplit('duplicate-queries', 'queries', 'duplicate/queries.parquet');
 
   assert.throws(() => withFreshSplits(card), /queries split of 1 configs/);
 });
 
-test('each synthetic subset gets a queries file and features of its own', async () => {
+test('each synthetic subset gets a queries file of its own', async () => {
   await using folder = await new TemporaryFiles().directory('cards-synthetic-');
   await writeFile(
     join(folder.path, CARD),
@@ -190,86 +194,131 @@ test('each synthetic subset gets a queries file and features of its own', async 
   const card = await cardIn(folder.path);
   assert.deepEqual(
     card.dataFiles('similar-synthetic-queries'),
-    new Map([['queries', ['similar-synthetic/queries.jsonl']]]),
+    new Map([['queries', ['similar-synthetic/queries.parquet']]]),
   );
   assert.deepEqual(
     card.dataFiles('duplicate-synthetic-queries'),
-    new Map([['queries', ['duplicate-synthetic/queries.jsonl']]]),
+    new Map([['queries', ['duplicate-synthetic/queries.parquet']]]),
   );
-  assert.deepEqual(
-    card
-      .names()
-      .filter(
-        (config) =>
-          config.includes('-synthetic-') && card.features(config) === undefined,
-      ),
-    [],
-  );
-  await assert.rejects(readFile(join(folder.path, 'queries.jsonl')), {
+  await assert.rejects(readFile(join(folder.path, 'queries.parquet')), {
     code: 'ENOENT',
   });
 });
 
-test('the lookup context declares the lookup columns of the queries configs and item-history as a config', async () => {
+test('the lookup context names item-history as a config of its own', async () => {
   await using folder = await new TemporaryFiles().directory('cards-lookup-');
   await writeFile(join(folder.path, CARD), snapshotCard().toString());
-  for (const subset of ['search', 'similar'])
-    await new HfDatasetLayout({ subset, split: 'test' }).write(
-      collection(`lookup-${subset}`, '1'),
-      folder.path,
-    );
-  await new HfDatasetLayout({ subset: 'duplicate', split: 'test' }).write(
-    collection('2', '1'),
+  await new HfDatasetLayout({ subset: 'search', split: 'test' }).write(
+    collection('lookup-search', '1'),
     folder.path,
   );
 
   const card = withLookupContext(await cardIn(folder.path), [
-    'queries.jsonl',
-    'fresh-queries.jsonl',
+    'queries.parquet',
+    'fresh-queries.parquet',
   ]);
 
-  const lookup = new Map([
-    ['_id', { dtype: 'string' }],
-    ['text', { dtype: 'string' }],
-    ['at', { dtype: 'string' }],
-    ['session', { dtype: 'string' }],
-  ]);
-  assert.deepEqual(card.features('search-queries'), lookup);
-  assert.deepEqual(card.features('similar-queries'), lookup);
-  assert.deepEqual(card.features('duplicate-queries'), TEXT);
   assert.deepEqual(
     card.dataFiles('item-history'),
     new Map([['train', [ITEM_HISTORY]]]),
   );
-  assert.deepEqual(
-    card.features('item-history'),
-    new Map([
-      ['_id', { dtype: 'string' }],
-      ['created_at_ms', { dtype: 'int64' }],
-      [
-        'events',
-        {
-          list: {
-            struct: new Map([
-              ['session', { dtype: 'string' }],
-              ['at_ms', { dtype: 'int64' }],
-            ]),
-          },
-        },
+});
+
+test('the item history is parquet whose schema types each column, an empty events list too', async () => {
+  await using folder = await new TemporaryFiles().directory('cards-history-');
+
+  await writeItemHistory(folder.path, [
+    {
+      id: '1',
+      createdAtMs: 1_765_000_000_000,
+      events: [
+        { session: 's1', at_ms: 1_765_000_000_001 },
+        { session: 's2', at_ms: 1_765_000_000_002 },
       ],
-    ]),
+    },
+    { id: '2', createdAtMs: 1_765_000_000_003, events: [] },
+  ]);
+
+  const path = join(folder.path, ITEM_HISTORY);
+  const { schema } = await parquetMetadataAsync(
+    await asyncBufferFromFile(path),
   );
   assert.deepEqual(
-    card.names().filter((config) => card.features(config) === undefined),
-    [],
+    schema.map(({ name, type, repetition_type, converted_type }) => ({
+      name,
+      type,
+      repetition_type,
+      converted_type,
+    })),
+    [
+      {
+        name: 'root',
+        type: undefined,
+        repetition_type: undefined,
+        converted_type: undefined,
+      },
+      {
+        name: '_id',
+        type: 'BYTE_ARRAY',
+        repetition_type: 'REQUIRED',
+        converted_type: 'UTF8',
+      },
+      {
+        name: 'created_at_ms',
+        type: 'INT64',
+        repetition_type: 'REQUIRED',
+        converted_type: undefined,
+      },
+      {
+        name: 'events',
+        type: undefined,
+        repetition_type: 'REQUIRED',
+        converted_type: 'LIST',
+      },
+      {
+        name: 'list',
+        type: undefined,
+        repetition_type: 'REPEATED',
+        converted_type: undefined,
+      },
+      {
+        name: 'element',
+        type: undefined,
+        repetition_type: 'REQUIRED',
+        converted_type: undefined,
+      },
+      {
+        name: 'session',
+        type: 'BYTE_ARRAY',
+        repetition_type: 'REQUIRED',
+        converted_type: 'UTF8',
+      },
+      {
+        name: 'at_ms',
+        type: 'INT64',
+        repetition_type: 'REQUIRED',
+        converted_type: undefined,
+      },
+    ],
   );
+  assert.deepEqual(await parquetRows(path), [
+    {
+      _id: '1',
+      created_at_ms: 1_765_000_000_000n,
+      events: [
+        { session: 's1', at_ms: 1_765_000_000_001n },
+        { session: 's2', at_ms: 1_765_000_000_002n },
+      ],
+    },
+    { _id: '2', created_at_ms: 1_765_000_000_003n, events: [] },
+  ]);
 });
 
 test('the lookup context refuses a card that names none of the queries files', () => {
   const card = DatasetCard.parse(CARD, '---\n---\n').withSplit(
     'duplicate-queries',
     'queries',
-    'duplicate/queries.jsonl',
+    'duplicate/queries.parquet',
   );
 
   assert.throws(
