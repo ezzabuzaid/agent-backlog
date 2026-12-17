@@ -1,3 +1,6 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 import { open } from '@zukhruf/sqlite-open';
 
 /** A backlog item, with no source as ''. */
@@ -21,6 +24,11 @@ export class Backlog {
 
   constructor(path: string) {
     this.#path = path;
+  }
+
+  /** The database of this machine's agent-backlog. */
+  static local(): Backlog {
+    return new Backlog(join(homedir(), '.agent-backlog', 'backlog.sqlite'));
   }
 
   /** Every item, by id. */
@@ -84,6 +92,17 @@ export class Backlog {
       items,
       firstEvent: first === null || first === undefined ? null : Number(first),
     };
+  }
+
+  /** The items that are done in agent-backlog's database today. */
+  doneIds(): ReadonlySet<string> {
+    using database = open(this.#path, { readOnly: true });
+    return new Set(
+      database
+        .prepare(`SELECT id FROM backlog_items WHERE status = 'done'`)
+        .all()
+        .map((row) => String(row.id)),
+    );
   }
 }
 

@@ -1,7 +1,6 @@
 import { settings } from './startup.ts';
 
 import { writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { getHFHubCachePath } from '@huggingface/hub';
@@ -10,9 +9,12 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
 
-import { AgentSearches, type SearchContext } from './agent-searches.ts';
-import { Backlog } from './backlog.ts';
 import { CARD, ITEM_HISTORY, withLookupContext } from './cards.ts';
+import {
+  AgentSearches,
+  type SearchContext,
+} from './sources/agent-searches/agent-searches.ts';
+import { Backlog } from './sources/backlog.ts';
 
 // node --env-file=.env apps/eval/dataset/src/lookup-context.ts
 // It writes the lookup queries with the context of their search, each corpus
@@ -44,11 +46,9 @@ const QRELS = ['search', 'similar'].flatMap((subset) =>
   ['dev', 'test', 'fresh'].map((split) => `qrels/${subset}/${split}.jsonl`),
 );
 
-const BACKLOG = join(homedir(), '.agent-backlog', 'backlog.sqlite');
-
 // The history comes first: it reads no transcript, so a corpus item that the
 // backlog lacks stops the recipe before the long read.
-const backlog = new Backlog(BACKLOG);
+const backlog = Backlog.local();
 const { items: histories, firstEvent } = backlog.itemHistory();
 if (firstEvent === null) throw new Error('The backlog has no item event.');
 const corpus = (await readRows('corpus.jsonl')).map((row) => {

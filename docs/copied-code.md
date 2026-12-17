@@ -74,7 +74,7 @@ The same parts: the file name under the project's `output/cache/`, the table and
 
 ## M7: the tool calls of a Claude Code transcript with their results
 
-`apps/eval/dataset/src/agent-searches.ts` (the walk over `step.tool_calls`) and agent-plugin `apps/personal/skills/housekeeping/src/session.mjs` (`toolCalls`), made 2026-12-07 in f28552e.
+`apps/eval/dataset/src/sources/agent-searches/bash-calls.ts` (the walk over `step.tool_calls`) and agent-plugin `apps/personal/skills/housekeeping/src/session.mjs` (`toolCalls`), made 2026-12-07 in f28552e.
 
 The same parts: walk a `@deepagents/trajectory` trajectory's main steps and each subagent trajectory's steps, and join every `step.tool_calls` entry to the `step.observation.results` entry whose `source_call_id` is its `tool_call_id`, keeping only calls that have a result. The different part: the eval keeps each Bash call in order as its command, its result's text and its step's time (`at`; a step with no time throws), to check that a search printed the item an agent then picked and to give each lookup the time of its search (#8281); housekeeping keeps every tool with its input, cwd, times and result detail. On 2026-12-10 the eval's copy moved to retrieval-eval `apps/agent-backlog/src/build/` (459d6e2; since eb8b871 the walk is in `agent-searches.ts`), and on 2026-12-14 that root came back here as `apps/eval` and the promptfoo eval's `build-tests.ts` was deleted (#8172), so two copies remain. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #7532 holds the trigger: a third consumer, or deepagents #7526 shipping a reader that both switch to.
 

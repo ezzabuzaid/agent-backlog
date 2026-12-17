@@ -1,7 +1,6 @@
 import { settings } from './startup.ts';
 
 import { mkdir, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { getHFHubCachePath } from '@huggingface/hub';
@@ -9,8 +8,8 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 import { z } from 'zod';
 
-import { AgentSearches } from './agent-searches.ts';
-import { Backlog } from './backlog.ts';
+import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
+import { Backlog } from './sources/backlog.ts';
 
 // node --env-file=.env apps/eval/dataset/src/shown-lookups.ts
 // It writes the filtered qrels to a fresh folder in the system's temporary
@@ -39,9 +38,7 @@ const FILES = ['search', 'similar'].flatMap((subset) =>
   ['dev', 'test', 'fresh'].map((split) => `qrels/${subset}/${split}.jsonl`),
 );
 
-const items = new Backlog(
-  join(homedir(), '.agent-backlog', 'backlog.sqlite'),
-).items();
+const items = Backlog.local().items();
 // 60 days reach back past the first query of every split.
 const searches = await new AgentSearches(60).pairs(items);
 const shown = new Set(searches.pairs.map(({ queryId }) => queryId));

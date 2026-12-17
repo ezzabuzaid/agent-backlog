@@ -1,19 +1,16 @@
 import { hash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { AgentSearches } from './agent-searches.ts';
-import { Backlog, type Pair } from './backlog.ts';
 import { CARD, snapshotCard } from './cards.ts';
-import { DuplicateNotes } from './duplicate-notes.ts';
+import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
+import { Backlog, type Pair } from './sources/backlog.ts';
+import { DuplicateNotes } from './sources/duplicate-notes.ts';
 
-const items = new Backlog(
-  join(homedir(), '.agent-backlog', 'backlog.sqlite'),
-).items();
+const items = Backlog.local().items();
 // The text that agent-backlog's index searches with the title: the
 // description and the source, each one when it is not empty, one per line.
 const corpus = new Map(

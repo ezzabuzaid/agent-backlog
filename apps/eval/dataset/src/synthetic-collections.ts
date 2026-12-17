@@ -1,7 +1,6 @@
 import { settings } from './startup.ts';
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -11,10 +10,10 @@ import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
-import { open } from '@zukhruf/sqlite-open';
 import { z } from 'zod';
 
 import { CARD, withSyntheticQueries } from './cards.ts';
+import { Backlog } from './sources/backlog.ts';
 import {
   type Example,
   type Item,
@@ -116,7 +115,7 @@ const examplePool: Record<Job, readonly Real[]> = {
   duplicate: duplicates,
 };
 
-const done = doneItems();
+const done = Backlog.local().doneIds();
 
 const jobs = JOBS.map((job) => {
   const examples = seeded(
@@ -332,19 +331,6 @@ console.log(`Wrote ${repo}. Publish it as an update of the files it holds:`);
 console.log(
   `npx nx run eval-dataset:publish-update --folder=${repo} --message="The synthetic subsets: ${KEPT} queries of ${MODEL} for each of similar and duplicate"`,
 );
-
-// The items that are done in agent-backlog's database today.
-function doneItems(): ReadonlySet<string> {
-  using database = open(join(homedir(), '.agent-backlog', 'backlog.sqlite'), {
-    readOnly: true,
-  });
-  return new Set(
-    database
-      .prepare(`SELECT id FROM backlog_items WHERE status = 'done'`)
-      .all()
-      .map((row) => String(row.id)),
-  );
-}
 
 async function readBytes(name: string): Promise<Buffer> {
   await using file = await SNAPSHOT.open(name);

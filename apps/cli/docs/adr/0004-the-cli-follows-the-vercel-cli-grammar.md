@@ -4,8 +4,8 @@ Status: accepted, 2026-12-17. Tracked in #8815.
 
 Amended on 2026-12-17: the SQLite bench (`apps/sqlite-bench`) was removed, as
 its pilot had its answer. The eval's reader in
-`apps/eval/dataset/src/agent-searches.ts` is now the only reader of both
-grammars, so the copy entry C12 left `docs/copied-code.md`.
+`apps/eval/dataset/src/sources/agent-searches/backlog-calls.ts` is now the
+only reader of both grammars, so the copy entry C12 left `docs/copied-code.md`.
 
 ## Context
 

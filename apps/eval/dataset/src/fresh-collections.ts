@@ -1,7 +1,6 @@
 import { settings } from './startup.ts';
 
 import { readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { getHFHubCachePath } from '@huggingface/hub';
@@ -10,10 +9,10 @@ import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { HfFileSystem } from '@zukhruf/fs/hugging-face';
 
-import { AgentSearches } from './agent-searches.ts';
-import { Backlog, type Pair } from './backlog.ts';
 import { CARD, withFreshSplits } from './cards.ts';
-import { DuplicateNotes } from './duplicate-notes.ts';
+import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
+import { Backlog, type Pair } from './sources/backlog.ts';
+import { DuplicateNotes } from './sources/duplicate-notes.ts';
 
 const DATASET = {
   type: 'dataset',
@@ -51,9 +50,7 @@ const seenTexts = new Set([
 ]);
 const corpus = lookups.corpus;
 
-const items = new Backlog(
-  join(homedir(), '.agent-backlog', 'backlog.sqlite'),
-).items();
+const items = Backlog.local().items();
 const searches = await new AgentSearches(60).pairs(items);
 const flags = Object.groupBy(searches.pairs, ({ flag }) => flag);
 const subsets = {
