@@ -20,6 +20,7 @@ const dayMs = 86_400_000;
 const A = '7f1c2a90-0000-4000-8000-0000000000a1';
 const B = '7f1c2a90-0000-4000-8000-0000000000b2';
 const C = '7f1c2a90-0000-4000-8000-0000000000c3';
+const D = '7f1c2a90-0000-4000-8000-0000000000d4';
 
 // The entries below take their shape from @deepagents/trajectory's own
 // fixtures (src/claude-code.integration.test.ts: typed, assistant,
@@ -81,6 +82,7 @@ function toolResult(
   at: Date,
   toolUseId: string,
   content: string,
+  more: Entry = {},
 ) {
   return {
     parentUuid: null,
@@ -94,6 +96,7 @@ function toolResult(
           type: 'tool_result',
           content,
           is_error: false,
+          ...more,
         },
       ],
     },
@@ -187,7 +190,7 @@ function headlessSession(root: string, at: Date) {
   );
 }
 
-// A pipeline that copies both streams of a Claude Code store at `root` into a
+// A pipeline that copies every stream of a Claude Code store at `root` into a
 // SQLite file in `directory`.
 function copy(root: string, directory: string, retentionDays = 30) {
   const source = new CodingAgentSessionsSource({
@@ -208,7 +211,7 @@ function copy(root: string, directory: string, retentionDays = 30) {
         name: 'coding-agent-sessions',
         source,
         destination,
-        steps: [source.sessions, source.steps].map(
+        steps: [source.sessions, source.steps, source.toolCalls].map(
           (stream) =>
             new Copy(stream, destination.table(stream.name), {
               id: stream.name,
@@ -264,6 +267,7 @@ test('a copy loads one row per session and one per step of it and of its subagen
   assert.deepEqual(counts, {
     sessions: { count: 2, deleted: 0 },
     steps: { count: 6, deleted: 0 },
+    tool_calls: { count: 1, deleted: 0 },
   });
   assert.deepEqual(read(sessionsQuery), [
     {
@@ -316,6 +320,153 @@ test('a copy loads one row per session and one per step of it and of its subagen
   ]);
 });
 
+// Session D: a call that returned, one whose result failed, one that starts
+// a subagent that makes a call of its own, and a last one the session
+// stopped before its result came back.
+async function sessionWithToolCalls(root: string, at: Date, later: Date) {
+  await transcript(
+    root,
+    '-work',
+    D,
+    [
+      typed(D, at, 'fix the build'),
+      assistant(D, at, 'msg-d1', {
+        type: 'tool_use',
+        id: 'toolu-test',
+        name: 'Bash',
+        input: { command: 'npm test' },
+      }),
+      toolResult(D, at, 'toolu-test', 'all tests passed'),
+      assistant(D, at, 'msg-d2', {
+        type: 'tool_use',
+        id: 'toolu-build',
+        name: 'Bash',
+        input: { command: 'npm run build' },
+      }),
+      toolResult(D, at, 'toolu-build', 'Exit code 1', { is_error: true }),
+      assistant(D, at, 'msg-d3', {
+        type: 'tool_use',
+        id: 'toolu-agent-d',
+        name: 'Agent',
+        input: { description: 'Find', prompt: 'find the error' },
+      }),
+      toolResult(D, at, 'toolu-agent-d', 'It is in a.ts.'),
+      assistant(D, later, 'msg-d4', {
+        type: 'tool_use',
+        id: 'toolu-read',
+        name: 'Read',
+        input: { file_path: '/work/a.ts' },
+      }),
+    ],
+    later,
+  );
+  const subagents = join(root, 'projects', '-work', D, 'subagents');
+  await mkdir(subagents, { recursive: true });
+  const sidechain = { isSidechain: true, agentId: 'd4e5f6' };
+  await writeFile(
+    join(subagents, 'agent-d4e5f6.jsonl'),
+    lines([
+      typed(D, at, 'find the error', sidechain),
+      assistant(
+        D,
+        at,
+        'msg-s2',
+        {
+          type: 'tool_use',
+          id: 'toolu-grep',
+          name: 'Grep',
+          input: { pattern: 'error' },
+        },
+        sidechain,
+      ),
+      { ...toolResult(D, at, 'toolu-grep', 'a.ts:1'), ...sidechain },
+    ]),
+  );
+  await writeFile(
+    join(subagents, 'agent-d4e5f6.meta.json'),
+    JSON.stringify({ agentType: 'Explore', toolUseId: 'toolu-agent-d' }),
+  );
+}
+
+test('a copy loads one row per tool call of a session and of its subagents, with its result or without one', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-tools-');
+  const at = new Date(Date.now() - dayMs);
+  const later = new Date(at.getTime() + 60_000);
+  await sessionWithToolCalls(dir.path, at, later);
+  const { read, written } = copy(dir.path, dir.path);
+
+  const counts = await written();
+
+  assert.deepEqual(counts.tool_calls, { count: 5, deleted: 0 });
+  assert.deepEqual(
+    read(
+      'select session_id, trajectory_id, tool_call_id, step_id, timestamp, tool, arguments, status, result, is_error from tool_calls order by trajectory_id, step_id',
+    ),
+    [
+      {
+        session_id: D,
+        trajectory_id: D,
+        tool_call_id: 'toolu-test',
+        step_id: 2,
+        timestamp: at.toISOString(),
+        tool: 'Bash',
+        arguments: '{"command":"npm test"}',
+        status: 'returned',
+        result: 'all tests passed',
+        is_error: 0,
+      },
+      {
+        session_id: D,
+        trajectory_id: D,
+        tool_call_id: 'toolu-build',
+        step_id: 3,
+        timestamp: at.toISOString(),
+        tool: 'Bash',
+        arguments: '{"command":"npm run build"}',
+        status: 'returned',
+        result: 'Exit code 1',
+        is_error: 1,
+      },
+      {
+        session_id: D,
+        trajectory_id: D,
+        tool_call_id: 'toolu-agent-d',
+        step_id: 4,
+        timestamp: at.toISOString(),
+        tool: 'Agent',
+        arguments: '{"description":"Find","prompt":"find the error"}',
+        status: 'returned',
+        result: 'It is in a.ts.',
+        is_error: 0,
+      },
+      {
+        session_id: D,
+        trajectory_id: D,
+        tool_call_id: 'toolu-read',
+        step_id: 5,
+        timestamp: later.toISOString(),
+        tool: 'Read',
+        arguments: '{"file_path":"/work/a.ts"}',
+        status: 'unreturned',
+        result: null,
+        is_error: null,
+      },
+      {
+        session_id: D,
+        trajectory_id: 'agent-d4e5f6',
+        tool_call_id: 'toolu-grep',
+        step_id: 2,
+        timestamp: at.toISOString(),
+        tool: 'Grep',
+        arguments: '{"pattern":"error"}',
+        status: 'returned',
+        result: 'a.ts:1',
+        is_error: 0,
+      },
+    ],
+  );
+});
+
 test('a second pass over unchanged transcripts writes nothing, and an appended step loads alone with its session', async () => {
   await using dir = await new TemporaryFiles().directory('sessions-again-');
   const at = new Date(Date.now() - dayMs);
@@ -333,10 +484,12 @@ test('a second pass over unchanged transcripts writes nothing, and an appended s
   assert.deepEqual(unchanged, {
     sessions: { count: 0, deleted: 0 },
     steps: { count: 0, deleted: 0 },
+    tool_calls: { count: 0, deleted: 0 },
   });
   assert.deepEqual(appended, {
     sessions: { count: 1, deleted: 0 },
     steps: { count: 1, deleted: 0 },
+    tool_calls: { count: 0, deleted: 0 },
   });
   assert.deepEqual(
     read(`select changed_at from sessions where session_id = '${B}'`),
@@ -368,6 +521,7 @@ test('a transcript removed within its retention deletes its rows', async () => {
   assert.deepEqual(counts, {
     sessions: { count: 0, deleted: 1 },
     steps: { count: 0, deleted: 2 },
+    tool_calls: { count: 0, deleted: 0 },
   });
   assert.deepEqual(read('select session_id from sessions'), [
     { session_id: A },
@@ -392,6 +546,7 @@ test('a transcript the agent removed after its retention keeps its rows', async 
   assert.deepEqual(counts, {
     sessions: { count: 0, deleted: 0 },
     steps: { count: 0, deleted: 0 },
+    tool_calls: { count: 0, deleted: 0 },
   });
   assert.deepEqual(
     read('select session_id from sessions order by session_id'),

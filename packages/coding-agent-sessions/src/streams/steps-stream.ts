@@ -1,4 +1,10 @@
-import type { Listing, Step, Trajectory } from '@deepagents/trajectory';
+import {
+  type Adapter,
+  type Listing,
+  type Step,
+  type Trajectory,
+  walkSteps,
+} from '@deepagents/trajectory';
 import { Stream, validateRecords } from '@eltjs/elt';
 
 import { stepTime } from '../instant.ts';
@@ -62,21 +68,6 @@ export const stepsStream = new Stream({
   expiresBy: 'timestamp',
 });
 
-// Copied from @deepagents/trajectory's walkSteps (src/steps.ts), which its
-// index does not export (#7526 exports it); delete this copy then.
-function* walkSteps(
-  trajectory: Trajectory,
-): Generator<{ trajectoryId: string; step: Step }> {
-  const trajectoryId = trajectory.trajectory_id ?? trajectory.session_id;
-  if (trajectoryId == null)
-    throw new TypeError(
-      'the trajectory has neither a trajectory_id nor a session_id',
-    );
-  for (const step of trajectory.steps) yield { trajectoryId, step };
-  for (const subagent of trajectory.subagent_trajectories ?? [])
-    yield* walkSteps(subagent);
-}
-
 function text(message: Step['message']): string {
   if (typeof message === 'string') return message;
   return message
@@ -85,7 +76,7 @@ function text(message: Step['message']): string {
 }
 
 export function stepRecords(
-  agent: string,
+  adapter: Adapter<unknown>,
   listing: Listing<unknown>,
   trajectory: Trajectory,
 ) {
@@ -102,6 +93,6 @@ export function stepRecords(
         model: step.source === 'agent' ? (step.model_name ?? null) : null,
       }))
       .toArray(),
-    agent,
+    adapter.agent,
   );
 }

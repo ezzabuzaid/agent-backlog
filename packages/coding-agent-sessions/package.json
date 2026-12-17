@@ -1,7 +1,7 @@
 {
   "name": "@agent-backlog/coding-agent-sessions",
   "version": "0.1.0",
-  "description": "An elt source that copies the sessions of a coding agent's trajectory store: one row per session and one per step.",
+  "description": "An elt source that copies the sessions of a coding agent's trajectory store: one row per session, one per step and one per tool call.",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -21,7 +21,7 @@
     "!**/*.test.*"
   ],
   "dependencies": {
-    "@deepagents/trajectory": "7.115.0",
+    "@deepagents/trajectory": "7.119.0",
     "@eltjs/elt": "0.24.16",
     "@zukhruf/async": "^0.8.632",
     "@zukhruf/snapshot-differential": "^0.8.632"

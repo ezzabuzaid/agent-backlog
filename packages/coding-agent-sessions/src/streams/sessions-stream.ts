@@ -1,4 +1,4 @@
-import type { Listing, Trajectory } from '@deepagents/trajectory';
+import type { Adapter, Listing, Trajectory } from '@deepagents/trajectory';
 import { Stream, validateRecords } from '@eltjs/elt';
 
 import { instant, stepTime } from '../instant.ts';
@@ -58,7 +58,7 @@ export const sessionsStream = new Stream({
 });
 
 export function sessionRecords(
-  agent: string,
+  adapter: Adapter<unknown>,
   listing: Listing<unknown>,
   trajectory: Trajectory,
 ) {
@@ -67,13 +67,13 @@ export function sessionRecords(
     [
       {
         session_id: listing.id,
-        agent,
+        agent: adapter.agent,
         cwd: listing.cwd ?? null,
         headless: listing.headless,
         started_at: stepTime(listing, trajectory.steps[0]),
         changed_at: instant(listing.changed),
       },
     ],
-    agent,
+    adapter.agent,
   );
 }

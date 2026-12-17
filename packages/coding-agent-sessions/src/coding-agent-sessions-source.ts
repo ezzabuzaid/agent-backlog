@@ -24,12 +24,17 @@ import { Retention } from '@zukhruf/snapshot-differential';
 
 import { sessionRecords, sessionsStream } from './streams/sessions-stream.ts';
 import { stepRecords, stepsStream } from './streams/steps-stream.ts';
+import {
+  toolCallRecords,
+  toolCallsStream,
+} from './streams/tool-calls-stream.ts';
 
 const readers = new Map([
   [sessionsStream.name, sessionRecords],
   [stepsStream.name, stepRecords],
+  [toolCallsStream.name, toolCallRecords],
 ]);
-const catalog = new Catalog([sessionsStream, stepsStream]);
+const catalog = new Catalog([sessionsStream, stepsStream, toolCallsStream]);
 
 // Raise it whenever a stream's rows change for one unchanged transcript, so
 // each saved group is read again.
@@ -50,7 +55,7 @@ const firstYear = Date.parse('0001-01-01T00:00:00.000Z');
 // inside the limit absorbs a daylight-saving shift (as source-apple-safari).
 const marginMs = 3_600_000;
 
-// One listing of the store for a read, so both streams cover the same
+// One listing of the store for a read, so every stream covers the same
 // sessions, and the instant from which the agent keeps transcripts.
 class StoreRead<Session> implements AsyncDisposable {
   readonly listings: readonly Listing<Session>[];
@@ -65,7 +70,7 @@ class StoreRead<Session> implements AsyncDisposable {
 }
 
 // Copies the sessions of one coding agent's trajectory store: one row per
-// session and one per step of it and of its subagents. `retentionDays` is how
+// session, one per step and one per tool call of it and of its subagents. `retentionDays` is how
 // long the agent keeps a transcript after its last change (Claude Code's
 // cleanupPeriodDays); a row whose transcript the agent removed after that
 // stays.
@@ -76,6 +81,7 @@ export class CodingAgentSessionsSource<Session> extends Source<
   protected readonly catalog = catalog;
   readonly sessions = catalog.get(sessionsStream.name);
   readonly steps = catalog.get(stepsStream.name);
+  readonly toolCalls = catalog.get(toolCallsStream.name);
   readonly store: Store<Session>;
   readonly retentionDays: number;
 
@@ -164,7 +170,7 @@ export class CodingAgentSessionsSource<Session> extends Source<
         async *records() {
           const trajectory = await readTrajectory(adapter, listing);
           if (trajectory !== undefined)
-            yield* records(adapter.agent, listing, trajectory);
+            yield* records(adapter, listing, trajectory);
         },
       })),
       snapshot,
