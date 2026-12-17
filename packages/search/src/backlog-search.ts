@@ -6,11 +6,10 @@ import {
   SQLiteDestination,
   SQLiteSyncHistory,
   type SQLiteTable,
-  openDestination,
   warehouse,
 } from '@eltjs/elt-sqlite';
 import { type SqliteContract, Vectorizer } from '@eltjs/vectorizer/sqlite';
-import { type Clock, timeout } from '@zukhruf/async';
+import { type Clock, SemaphoreSlim, timeout } from '@zukhruf/async';
 import { embeddingTruncationMiddleware } from '@zukhruf/model-middleware';
 import { Mutex } from '@zukhruf/mutex';
 import { SqliteStore } from '@zukhruf/mutex/sqlite';
@@ -111,7 +110,7 @@ export class BacklogSearch {
     // applies them first. The rows are kept: the backlog rebuilds the file,
     // but every item it loaded again would be embedded again.
     {
-      using database = openDestination(destination.path);
+      using database = open(destination.path);
       warehouse.apply(database, { rows: 'keep' });
     }
     const source = new IterableSource({
@@ -189,6 +188,8 @@ export class BacklogSearch {
         }),
       ],
       derived: [vectorizer],
+      // One connection, whose passes the 'pass' lock already runs one at a time.
+      admission: new SemaphoreSlim(1),
     });
     this.#model = model;
     this.#repository = repository;
