@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { DatasetCard } from '@zukhruf/evals/hugging-face';
-import { HfDatasetLayout, Qrels, TestCollection } from '@zukhruf/evals/ranking';
+import {
+  HfDatasetLayout,
+  MemoryCorpus,
+  Qrels,
+  TestCollection,
+} from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 import {
@@ -70,10 +75,12 @@ const TEXT = new Map([
 function collection(query: string, answer: string): TestCollection {
   return new TestCollection({
     ignoreIdenticalIds: false,
-    corpus: new Map([
-      ['1', { title: 'One', text: 'the first item' }],
-      ['2', { title: 'Two', text: 'the second item' }],
-    ]),
+    corpus: new MemoryCorpus(
+      new Map([
+        ['1', { title: 'One', text: 'the first item' }],
+        ['2', { title: 'Two', text: 'the second item' }],
+      ]),
+    ),
     queries: new Map([[query, `the text of ${query}`]]),
     qrels: new Qrels(new Map([[query, new Map([[answer, 1]])]])),
   });

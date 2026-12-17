@@ -142,12 +142,10 @@ export async function indexCollection(
         primaryKey: ['id'],
         // A BEIR document with no title is NULL, as an item with no source
         // is in the CLI's index.
-        snapshot: () =>
-          [...collection.corpus].map(([id, { title, text }]) => ({
-            id,
-            title: title ?? null,
-            text,
-          })),
+        snapshot: async function* () {
+          for await (const [id, { title, text }] of collection.corpus)
+            yield { id, title: title ?? null, text };
+        },
       },
     },
   });

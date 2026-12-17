@@ -2,7 +2,11 @@ import { hash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { HfDatasetLayout, type TestCollection } from '@zukhruf/evals/ranking';
+import {
+  HfDatasetLayout,
+  MemoryCorpus,
+  type TestCollection,
+} from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
 import { CARD, snapshotCard } from '../dataset/cards.ts';
@@ -15,11 +19,13 @@ import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 const items = Backlog.local().items();
 // The text that agent-backlog's index searches with the title: the
 // description and the source, each one when it is not empty, one per line.
-const corpus = new Map(
-  items.map(({ id, title, description, source }) => [
-    String(id),
-    { title, text: [description, source].filter(Boolean).join('\n') },
-  ]),
+const corpus = new MemoryCorpus(
+  new Map(
+    items.map(({ id, title, description, source }) => [
+      String(id),
+      { title, text: [description, source].filter(Boolean).join('\n') },
+    ]),
+  ),
 );
 const duplicates = new DuplicateNotes().pairs(items);
 const searches = await new AgentSearches(14).pairs(items);

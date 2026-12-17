@@ -1,9 +1,9 @@
-import { Qrels, type SplitData, TestCollection } from '@zukhruf/evals/ranking';
+import { type Corpus, Qrels, TestCollection } from '@zukhruf/evals/ranking';
 
 import type { Pair } from '../sources/backlog.ts';
 
 export function pairsCollection(
-  corpus: SplitData['corpus'],
+  corpus: Corpus,
   pairs: readonly Pair[],
   { ignoreIdenticalIds }: { readonly ignoreIdenticalIds: boolean },
 ): TestCollection {

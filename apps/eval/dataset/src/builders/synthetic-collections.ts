@@ -51,16 +51,19 @@ const JOBS = ['similar', 'duplicate'] as const satisfies readonly Job[];
 const corpus = (
   await new HfDatasetLayout({ subset: 'similar', split: 'test' }).read(SNAPSHOT)
 ).corpus;
-const items = [...corpus].map(([id, { title, text }]): Document => ({
-  id,
-  title: title ?? '',
-  text,
-}));
+const items = (await Array.fromAsync(corpus)).map(
+  ([id, { title, text }]): Document => ({
+    id,
+    title: title ?? '',
+    text,
+  }),
+);
+const itemsById = new Map(items.map((document) => [document.id, document]));
 const item = (id: string): Document => {
-  const document = corpus.get(id);
+  const document = itemsById.get(id);
   if (document === undefined)
     throw new Error(`corpus.jsonl lacks the item ${id}.`);
-  return { id, title: document.title ?? '', text: document.text };
+  return document;
 };
 
 const real = async (subset: string, split: string): Promise<Real[]> => {
