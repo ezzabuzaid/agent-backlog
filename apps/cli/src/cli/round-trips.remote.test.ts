@@ -180,3 +180,69 @@ test('ready sends one request, and a second with the stale check it ran', async 
   ]);
   assert.deepEqual(warm.posts, ['/backlog/views/ready']);
 });
+
+test('items create sends one request, and one more that saves the check of a new clean condition', async () => {
+  await using served = await servedCheckout();
+  const create = ['items', 'create', '--kind', 'feature', '--work-type'];
+
+  const warm = await served.run([
+    ...create,
+    'internal',
+    '--title',
+    'Ship the parser',
+    '--event',
+    'a third consumer',
+  ]);
+  const stale = await served.run([
+    ...create,
+    'internal',
+    '--title',
+    'Ship the lexer',
+    '--clean',
+    `${served.repository.name}:src/**`,
+  ]);
+
+  assert.deepEqual(warm.posts, ['/backlog/views/create']);
+  assert.equal(warm.json().item.readiness, 'waiting');
+  assert.deepEqual(stale.posts, [
+    '/backlog/views/create',
+    '/backlog/views/saveChecks',
+  ]);
+  assert.equal(stale.json().item.readiness, 'ready');
+});
+
+test('conditions add sends one request, and one more that saves the check of an added clean condition', async () => {
+  await using served = await servedCheckout();
+  const item = served.store.create(served.repository, {
+    title: 'Ship the parser',
+    kind: 'feature',
+    workType: 'internal',
+  });
+  const add = ['conditions', 'add', String(item.id)];
+
+  const warm = await served.run([...add, '--event', 'a third consumer']);
+  const stale = await served.run([
+    ...add,
+    '--clean',
+    `${served.repository.name}:src/**`,
+  ]);
+
+  assert.deepEqual(warm.posts, ['/backlog/views/addConditions']);
+  assert.deepEqual(
+    warm.json().conditions.map((condition: { kind: string }) => condition.kind),
+    ['until'],
+  );
+  assert.deepEqual(stale.posts, [
+    '/backlog/views/addConditions',
+    '/backlog/views/saveChecks',
+  ]);
+  assert.deepEqual(
+    stale
+      .json()
+      .conditions.map((condition: { kind: string; state: string }) => [
+        condition.kind,
+        condition.state,
+      ]),
+    [['clean', 'met']],
+  );
+});

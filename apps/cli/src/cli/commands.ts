@@ -12,12 +12,13 @@ import type {
   BacklogStatus,
   BacklogViews,
   CheckedCondition,
-  ConditionInput,
   EvaluatedItem,
   GitRepository,
   ItemAction,
   ItemSearch,
   ItemSelection,
+  ItemSnapshot,
+  NamedConditionInput,
   RanCheck,
   Readiness,
   ReadyAnswer,
@@ -298,7 +299,7 @@ export const COMMANDS: readonly CommandNode[] = [
               .option('--source <TEXT>', 'Agent, task, or session reference'),
           ),
         async run(invocation) {
-          const { options, prompts, repository, views, context } = invocation;
+          const { options, prompts, views, context } = invocation;
           prompts.requireInputs([
             [
               ['--title', '<TEXT>'],
@@ -314,18 +315,20 @@ export const COMMANDS: readonly CommandNode[] = [
             description: options.description,
             source: options.source,
           };
-          const created = await repository.create(
-            context,
-            item,
-            await resolveConditions(options, repository),
-            writtenBy(invocation, 'add'),
+          const view = await checkedView(
+            views,
+            await views.create(
+              context,
+              item,
+              namedConditions(options),
+              writtenBy(invocation, 'add'),
+            ),
           );
-          const view = await itemView(views, created.id);
           if (invocation.modes.json) {
             printJson({
               item: view,
               outcome: 'created',
-              next: [inspectItem(created.id)],
+              next: [inspectItem(view.id)],
             });
           } else printEvaluatedItem(view);
         },
@@ -553,14 +556,9 @@ export const COMMANDS: readonly CommandNode[] = [
         declare: (command) =>
           conditionOptions(command.argument('<item>', 'Item ID', parseItemId)),
         async run(invocation) {
-          const { operands, options, repository, views, modes } = invocation;
+          const { operands, options, views, modes } = invocation;
           const [id] = operands;
-          const before = new Set(
-            (await views.item(id)).item.conditions.map(
-              (condition) => condition.id,
-            ),
-          );
-          const conditions = await resolveConditions(options, repository);
+          const conditions = namedConditions(options);
           if (conditions.length === 0) {
             const inputs = [
               '--blocked-by <ITEM>',
@@ -576,7 +574,7 @@ export const COMMANDS: readonly CommandNode[] = [
               next: [nextCommand(['conditions', 'add', '--help'])],
             });
           }
-          await repository.conditions.add(
+          const answer = await views.addConditions(
             id,
             conditions,
             writtenBy(
@@ -584,9 +582,9 @@ export const COMMANDS: readonly CommandNode[] = [
               conditions.some((c) => c.kind === 'decision') ? 'ask' : 'wait',
             ),
           );
-          const view = await itemView(views, id);
-          const added = view.conditions.filter(
-            (condition) => !before.has(condition.id),
+          const view = await checkedView(views, answer);
+          const added = view.conditions.filter((condition) =>
+            answer.added.includes(condition.id),
           );
           if (modes.json) {
             printJson({
@@ -1231,7 +1229,14 @@ async function itemView(
   views: BacklogViews,
   id: number,
 ): Promise<EvaluatedItem> {
-  const { item, staleChecks } = await views.item(id);
+  return await checkedView(views, await views.item(id));
+}
+
+/** The item of a snapshot, after the stale checks of its conditions ran here. */
+async function checkedView(
+  views: BacklogViews,
+  { item, staleChecks }: ItemSnapshot,
+): Promise<EvaluatedItem> {
   const [checkedItem = item] = await checked(views, [item], staleChecks);
   return checkedItem;
 }
@@ -1299,18 +1304,17 @@ interface ConditionOptions {
 
 /**
  * The conditions of --blocked-by, --published, --clean, --event and
- * --question: a repository of --clean must exist, and the backlog refuses
- * an item of --blocked-by that does not.
+ * --question: the backlog refuses a repository of --clean or an item of
+ * --blocked-by that does not exist.
  */
-async function resolveConditions(
-  options: ConditionOptions,
-  repository: Backlog,
-): Promise<ConditionInput[]> {
-  const blockedBy = options.blockedBy.map((blockingItemId): ConditionInput => ({
-    kind: 'blocked-by',
-    blockingItemId,
-  }));
-  const published = options.published.map((value): ConditionInput => {
+function namedConditions(options: ConditionOptions): NamedConditionInput[] {
+  const blockedBy = options.blockedBy.map(
+    (blockingItemId): NamedConditionInput => ({
+      kind: 'blocked-by',
+      blockingItemId,
+    }),
+  );
+  const published = options.published.map((value): NamedConditionInput => {
     const separator = value.lastIndexOf('@');
     if (separator <= 0 || separator === value.length - 1) {
       throw invalidArguments(
@@ -1324,24 +1328,21 @@ async function resolveConditions(
       range: value.slice(separator + 1),
     };
   });
-  const clean = await Promise.all(
-    options.clean.map(async (value): Promise<ConditionInput> => {
-      const separator = value.indexOf(':');
-      if (separator <= 0 || separator === value.length - 1) {
-        throw invalidArguments(
-          `--clean takes repository:glob, for example deepagents:apps/docs/**; got "${value}".`,
-          '--clean',
-        );
-      }
-      const target = await repository.getRepository(value.slice(0, separator));
-      return {
-        kind: 'clean',
-        repositoryId: target.id,
-        glob: value.slice(separator + 1),
-      };
-    }),
-  );
-  const events = options.event.map((value): ConditionInput => {
+  const clean = options.clean.map((value): NamedConditionInput => {
+    const separator = value.indexOf(':');
+    if (separator <= 0 || separator === value.length - 1) {
+      throw invalidArguments(
+        `--clean takes repository:glob, for example deepagents:apps/docs/**; got "${value}".`,
+        '--clean',
+      );
+    }
+    return {
+      kind: 'clean',
+      repository: value.slice(0, separator),
+      glob: value.slice(separator + 1),
+    };
+  });
+  const events = options.event.map((value): NamedConditionInput => {
     if (!value.trim()) {
       throw invalidArguments('--event takes the text of an event.', '--event');
     }
@@ -1354,7 +1355,7 @@ async function resolveConditions(
       '--question',
     );
   }
-  const decisions: ConditionInput[] =
+  const decisions: NamedConditionInput[] =
     question === undefined ? [] : [{ kind: 'decision', question }];
   return [...blockedBy, ...published, ...clean, ...events, ...decisions];
 }
