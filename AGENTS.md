@@ -1,6 +1,6 @@
 # Agents
 
-Nx monorepo on npm workspaces. Runnable products are in `apps/`, shared modules in `packages/`, and repo tools in `tools/`.
+Nx monorepo on npm workspaces. Runnable products are in `apps/`, shared modules in `packages/`, repo tools in `tools/`, and the Claude Code mod in `backlog-tickets/` (its targets come from `@zukhruf/nx/mod`).
 
 ## Commands
 

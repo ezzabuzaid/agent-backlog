@@ -17,6 +17,6 @@ Install the mod from the `ezzabuzaid` marketplace:
 /plugin install backlog-tickets@ezzabuzaid
 ```
 
-The commands are in [AGENTS.md](./AGENTS.md). The mod's tests: `claude plugin test backlog-tickets`.
+The commands are in [AGENTS.md](./AGENTS.md). The mod `backlog-tickets/` is an Nx project too: `npx nx run backlog-tickets:test` runs `claude plugin test` after its `generate` target writes the plugin's types (`@zukhruf/nx/mod`).
 
 The code moved here from agent-plugin on 2026-12-04; its earlier history is there, up to commit `a1d5f402`.
