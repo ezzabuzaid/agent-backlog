@@ -54,3 +54,5 @@ capricious.lock.json.lock
 apps/eval/search/output/cache/
 # The dataset builders' model cache: the synthetic queries' generations.
 apps/eval/dataset/output/cache/
+# The dataset's bronze layer: the Claude Code sessions extract copied.
+apps/eval/dataset/output/raw/

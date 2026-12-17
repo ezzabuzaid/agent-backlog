@@ -5,6 +5,15 @@
   "projectType": "application",
   "tags": ["scope:apps"],
   "targets": {
+    "extract": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "envFile": "{workspaceRoot}/.env",
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/extract.ts"
+      }
+    },
     "publish-snapshot": {
       "executor": "nx:run-commands",
       "cache": false,

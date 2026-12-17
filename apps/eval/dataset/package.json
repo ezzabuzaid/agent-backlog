@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@agent-backlog/coding-agent-sessions": "^0.1.0",
     "@deepagents/trajectory": "7.119.0",
+    "@eltjs/elt": "0.24.16",
+    "@eltjs/elt-sqlite": "0.24.16",
     "@huggingface/hub": "2.18.1",
     "@openrouter/ai-sdk-provider": "3.1.0",
     "@zukhruf/async": "0.8.634",
