@@ -5,16 +5,16 @@ import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { z } from 'zod';
 
-import { CARD, ITEM_HISTORY, withLookupContext } from './dataset/cards.ts';
-import { datasetAt } from './dataset/dataset.ts';
-import { publishCommand } from './dataset/publish.ts';
+import { CARD, ITEM_HISTORY, withLookupContext } from '../dataset/cards.ts';
+import { datasetAt } from '../dataset/dataset.ts';
+import { publishCommand } from '../dataset/publish.ts';
 import {
   AgentSearches,
   type SearchContext,
-} from './sources/agent-searches/agent-searches.ts';
-import { Backlog } from './sources/backlog.ts';
+} from '../sources/agent-searches/agent-searches.ts';
+import { Backlog } from '../sources/backlog.ts';
 
-// node --env-file=.env apps/eval/dataset/src/lookup-context.ts
+// node --env-file=.env apps/eval/dataset/src/builders/lookup-context.ts
 // It writes the lookup queries with the context of their search, each corpus
 // item's history and the card that declares their columns to a fresh folder in
 // the system's temporary folder and prints the counts (#8281 screen 2).

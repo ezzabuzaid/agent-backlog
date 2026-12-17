@@ -4,12 +4,12 @@ import { dirname, join } from 'node:path';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { z } from 'zod';
 
-import { datasetAt } from './dataset/dataset.ts';
-import { publishCommand } from './dataset/publish.ts';
-import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
-import { Backlog } from './sources/backlog.ts';
+import { datasetAt } from '../dataset/dataset.ts';
+import { publishCommand } from '../dataset/publish.ts';
+import { AgentSearches } from '../sources/agent-searches/agent-searches.ts';
+import { Backlog } from '../sources/backlog.ts';
 
-// node --env-file=.env apps/eval/dataset/src/shown-lookups.ts
+// node --env-file=.env apps/eval/dataset/src/builders/shown-lookups.ts
 // It writes the filtered qrels to a fresh folder in the system's temporary
 // folder and prints the counts.
 

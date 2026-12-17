@@ -5,13 +5,13 @@ import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout, type TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { CARD, withFreshSplits } from './dataset/cards.ts';
-import { pairsCollection } from './dataset/collections.ts';
-import { datasetAt } from './dataset/dataset.ts';
-import { publishCommand } from './dataset/publish.ts';
-import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
-import { Backlog, type Pair } from './sources/backlog.ts';
-import { DuplicateNotes } from './sources/duplicate-notes.ts';
+import { CARD, withFreshSplits } from '../dataset/cards.ts';
+import { pairsCollection } from '../dataset/collections.ts';
+import { datasetAt } from '../dataset/dataset.ts';
+import { publishCommand } from '../dataset/publish.ts';
+import { AgentSearches } from '../sources/agent-searches/agent-searches.ts';
+import { Backlog, type Pair } from '../sources/backlog.ts';
+import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 
 // The snapshot whose queries every system has been tuned and compared on.
 // The fresh split holds only queries it lacks, over its corpus, and adds

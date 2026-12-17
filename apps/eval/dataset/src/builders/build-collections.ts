@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { HfDatasetLayout, type TestCollection } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { CARD, snapshotCard } from './dataset/cards.ts';
-import { pairsCollection } from './dataset/collections.ts';
-import { publishCommand } from './dataset/publish.ts';
-import { AgentSearches } from './sources/agent-searches/agent-searches.ts';
-import { Backlog, type Pair } from './sources/backlog.ts';
-import { DuplicateNotes } from './sources/duplicate-notes.ts';
+import { CARD, snapshotCard } from '../dataset/cards.ts';
+import { pairsCollection } from '../dataset/collections.ts';
+import { publishCommand } from '../dataset/publish.ts';
+import { AgentSearches } from '../sources/agent-searches/agent-searches.ts';
+import { Backlog, type Pair } from '../sources/backlog.ts';
+import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 
 const items = Backlog.local().items();
 // The text that agent-backlog's index searches with the title: the
@@ -68,7 +68,7 @@ console.table({
 });
 
 console.log(
-  `Wrote ${repo}. Publish it as the whole snapshot, then set the revision of src/lookup-context.ts to the commit it prints:`,
+  `Wrote ${repo}. Publish it as the whole snapshot, then set the revision of src/builders/lookup-context.ts to the commit it prints:`,
 );
 console.log(
   publishCommand({

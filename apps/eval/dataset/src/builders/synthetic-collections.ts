@@ -7,21 +7,21 @@ import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { CARD, withSyntheticQueries } from './dataset/cards.ts';
-import { pairsCollection } from './dataset/collections.ts';
-import { datasetAt } from './dataset/dataset.ts';
-import { publishCommand } from './dataset/publish.ts';
-import { Backlog } from './sources/backlog.ts';
-import { generate } from './synthetic/generate.ts';
-import { modelCache, zdrModel } from './synthetic/model.ts';
-import { type Real, plan } from './synthetic/plan.ts';
-import { type Document, type Job } from './synthetic/prompt.ts';
+import { CARD, withSyntheticQueries } from '../dataset/cards.ts';
+import { pairsCollection } from '../dataset/collections.ts';
+import { datasetAt } from '../dataset/dataset.ts';
+import { publishCommand } from '../dataset/publish.ts';
+import { Backlog } from '../sources/backlog.ts';
+import { generate } from '../synthetic/generate.ts';
+import { modelCache, zdrModel } from '../synthetic/model.ts';
+import { type Real, plan } from '../synthetic/plan.ts';
+import { type Document, type Job } from '../synthetic/prompt.ts';
 import {
   estimate as jobEstimate,
   zdrEndpoints,
-} from './synthetic/zdr-endpoints.ts';
+} from '../synthetic/zdr-endpoints.ts';
 
-// node --env-file=.env apps/eval/dataset/src/synthetic-collections.ts
+// node --env-file=.env apps/eval/dataset/src/builders/synthetic-collections.ts
 //   [estimate | write]
 // estimate prints the bound of the cost and sends nothing; write also
 // generates the queries and writes the subsets to a fresh folder in the

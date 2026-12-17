@@ -52,19 +52,19 @@ The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision
 
 ## C15: the list of the lookup qrels files
 
-`apps/eval/dataset/src/shown-lookups.ts` (`FILES`, the source) and `apps/eval/dataset/src/lookup-context.ts` (`QRELS`, the copy), recorded 2026-12-17.
+`apps/eval/dataset/src/builders/shown-lookups.ts` (`FILES`, the source) and `apps/eval/dataset/src/builders/lookup-context.ts` (`QRELS`, the copy), recorded 2026-12-17.
 
 The same parts: `['search', 'similar']` × `['dev', 'test', 'fresh']` as `qrels/${subset}/${split}.jsonl`, in that order. The different parts: the name of the constant, and what each script does with the files: shown-lookups filters each file's rows in place, lookup-context reads every file's query ids as the judged lookups. Interim rule: mirror every fix in both copies and name both files in the commit. #9006 holds the trigger, a third consumer.
 
 ## C16: the rows of a JSONL file with its trailing line break kept
 
-`apps/eval/dataset/src/shown-lookups.ts` (the source) and `apps/eval/dataset/src/lookup-context.ts` (the copy, in its loop over `QUERIES`), recorded 2026-12-17.
+`apps/eval/dataset/src/builders/shown-lookups.ts` (the source) and `apps/eval/dataset/src/builders/lookup-context.ts` (the copy, in its loop over `QUERIES`), recorded 2026-12-17.
 
 The same parts: split the file's text on `'\n'`, read `lines.at(-1) === ''` as the file's last line break (with the comment that says so), drop that empty last entry from the rows, and write the rows back joined by `'\n'` with a last line break only when the file had one. The different parts: shown-lookups groups the rows by why each one is kept or dropped, and writes no last line break when no row is kept; lookup-context keeps only judged rows, adds each one's search context, and writes the last line break whenever the file had one. Interim rule: mirror every fix in both copies and name both files in the commit. #9007 holds the trigger, a third consumer.
 
 ## C17: the written corpus.jsonl is the snapshot's to the byte
 
-`apps/eval/dataset/src/fresh-collections.ts` (the source) and `apps/eval/dataset/src/synthetic-collections.ts` (the copy), recorded 2026-12-17.
+`apps/eval/dataset/src/builders/fresh-collections.ts` (the source) and `apps/eval/dataset/src/builders/synthetic-collections.ts` (the copy), recorded 2026-12-17.
 
 The same parts: after the writes, read `corpus.jsonl` from the written folder, compare it with `Buffer.equals` to the pinned revision's `corpus.jsonl`, and throw `${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.` when they differ, so publishing the folder as an update changes no file of the dataset. The different parts: fresh-collections reads the snapshot's bytes at the check, and its layout writes wrote the corpus; synthetic-collections reads the snapshot's bytes once, writes them to the folder before its subsets, and checks against those bytes. Interim rule: mirror every fix in both copies and name both files in the commit. #9008 holds the trigger, a third consumer.
 
