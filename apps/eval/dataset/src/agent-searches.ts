@@ -350,7 +350,6 @@ function backlogCommands(line: string): ProgramCommand[] {
     // A transcript was recorded on a machine whose home and environment the eval does not know.
     for (const item of shell.parse(line, 'bash').walk({
       cwd: null,
-      home: null,
       environment: { variables: new Map(), rest: 'unknown' },
     })) {
       if (item.kind === 'program' && item.name === 'agent-backlog')
