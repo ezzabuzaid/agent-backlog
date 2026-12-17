@@ -16,10 +16,7 @@ import { generate } from '../synthetic/generate.ts';
 import { modelCache, zdrModel } from '../synthetic/model.ts';
 import { type Real, plan } from '../synthetic/plan.ts';
 import { type Document, type Job } from '../synthetic/prompt.ts';
-import {
-  estimate as jobEstimate,
-  zdrEndpoints,
-} from '../synthetic/zdr-endpoints.ts';
+import { jobEstimate, zdrEndpoints } from '../synthetic/zdr-endpoints.ts';
 
 // node --env-file=.env apps/eval/dataset/src/builders/synthetic-collections.ts
 //   [estimate | write]

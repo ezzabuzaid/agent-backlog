@@ -1,39 +1,30 @@
-/** A form in which an agent saw a list's result, by the id it prints. */
-type OutputForm = {
-  readonly name: string;
-  readonly pattern: (id: number) => RegExp;
-};
+/** A form in which an agent saw a list's result: the pattern of the id it prints. */
+type OutputForm = (id: number) => RegExp;
 
 const FORMS: readonly OutputForm[] = [
   /**
    * `#<id>` at a line start after `│`, spaces or tabs: the CLI's text output
    * prints `│  #8394  title`, and an add or show card starts with `◇`.
    */
-  { name: 'text', pattern: (id) => new RegExp(`^[│ \\t]*#${id}(?!\\d)`, 'm') },
+  (id) => new RegExp(`^[│ \\t]*#${id}(?!\\d)`, 'm'),
   /**
    * `"id":` and `<id>` with any whitespace between, anywhere: `--json` as the
    * CLI indents it and as `jq -c` compacts it; an escaped `\"id\":` inside a
    * JSON string does not match.
    */
-  { name: 'json', pattern: (id) => new RegExp(`"id":\\s*${id}(?!\\d)`) },
+  (id) => new RegExp(`"id":\\s*${id}(?!\\d)`),
   /**
    * `id=<id>` or `id: <id>` at a line start after spaces or tabs: the agent's
    * own reformat of the JSON, and not prose such as `condition id: 77`.
    */
-  {
-    name: 'reformat',
-    pattern: (id) => new RegExp(`^[ \\t]*id(?:=|: )${id}(?!\\d)`, 'm'),
-  },
+  (id) => new RegExp(`^[ \\t]*id(?:=|: )${id}(?!\\d)`, 'm'),
   /**
    * The id alone at a line start after spaces or tabs, then a space, tab,
    * `,`, `:` or the line's end: jq's `.[].id`, `[.[].id]`, `@csv` or
    * `"\(.id) \(.title)"`; a `-` after it does not match, so a line that starts
    * with a date such as 2026-12-14 does not show #2026.
    */
-  {
-    name: 'bare',
-    pattern: (id) => new RegExp(`^[ \\t]*${id}(?=[ \\t,:]|$)`, 'm'),
-  },
+  (id) => new RegExp(`^[ \\t]*${id}(?=[ \\t,:]|$)`, 'm'),
 ];
 
 /**
@@ -47,5 +38,5 @@ const FORMS: readonly OutputForm[] = [
  * the agent saw only that preview, so an id past it is not shown.
  */
 export function shows(output: string, id: number): boolean {
-  return FORMS.some(({ pattern }) => pattern(id).test(output));
+  return FORMS.some((pattern) => pattern(id).test(output));
 }

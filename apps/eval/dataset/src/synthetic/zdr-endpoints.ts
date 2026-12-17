@@ -61,7 +61,7 @@ const promptTokens = (
  * The bound of a job's cost: the targets the calls of each stratum can reach,
  * their prompt tokens, and every call at its most output tokens.
  */
-export function estimate(
+export function jobEstimate(
   { job, examples, strata }: Plan,
   price: Price,
   {
