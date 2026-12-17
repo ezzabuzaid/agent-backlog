@@ -14,7 +14,7 @@ Nx monorepo on npm workspaces. Runnable products are in `apps/`, shared modules 
 
 ## Live checkout
 
-- On the Mac the global `agent-backlog` runs from this checkout's `apps/cli` source, so a broken save breaks every Mac session at once. Keep the CLI runnable after every saved edit; check with `cd /tmp && agent-backlog items list -n 1 --json`.
+- On the Mac the global `agent-backlog` runs from this checkout's `apps/cli` source, so a broken save breaks every Mac session at once. Keep the CLI runnable after every saved edit; check with `cd /tmp && agent-backlog items list -n 1 --json --repository agent-backlog` (outside a git checkout the CLI needs `--repository`, since 0c6e8ed).
 - Keep work that does not run yet as a patch outside the checkout, and apply it when it runs.
 - On devbox the CLI and the server run from the installed `main` head, which a timer moves to `main` within 10 minutes. Keep a store or wire change compatible between the Mac's checkout and devbox's `main`.
 - Dry-run a schema change on a `sqlite3 .backup` copy of the live database before the push.
