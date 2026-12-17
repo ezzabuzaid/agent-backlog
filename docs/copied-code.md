@@ -2,21 +2,21 @@
 
 Each entry is a piece of knowledge that two places hold as copies. Mirror each fix to the parts that an entry calls the same, in every copy, and name every copy's file in the commit message.
 
-agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04. google-tasks stayed in agent-plugin (`tools/google-tasks`), so C4, C5 and M4 have one copy in each repo: a fix lands in both repos, and agent-plugin's `docs/copied-code.md` holds the same entries. M3's two copies are both in this repo.
+agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04. google-tasks stayed in agent-plugin (`apps/personal/cli/google-tasks`), so C4, C5 and M4 have one copy in each repo: a fix lands in both repos, and agent-plugin's `docs/copied-code.md` holds the same entries. M3's two copies are both in this repo.
 
 ## C4: the keywords-only warning of a search
 
-Source: `packages/search/src/keywords-only-warning.ts`. Copy: agent-plugin `tools/google-tasks/src/search/keywords-only-warning.ts`.
+Source: `packages/search/src/keywords-only-warning.ts`. Copy: agent-plugin `apps/personal/cli/google-tasks/src/search/keywords-only-warning.ts`.
 
 The same parts: `KeywordsOnlyWarning`. The different parts: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` here), and since fc3b589 (#7495) its comment's no-vector clause: here 'no item has a vector yet', in google-tasks 'some tasks have no vector yet', because google-tasks still answers by words while any task lacks a vector (agent-plugin #7596 brings it to agent-backlog's rule). Backlog #5704 holds the trigger, a third consumer.
 
-The OpenRouter embedding model and its key reader left agent-backlog when `--similar` moved to a llama.cpp server, so agent-plugin `tools/google-tasks/src/search/openrouter-embedding-model.ts` has no copy here any more.
+The OpenRouter embedding model and its key reader left agent-backlog when `--similar` moved to a llama.cpp server, so agent-plugin `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts` has no copy here any more.
 
-The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `tools/google-tasks` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
+The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `apps/personal/cli/google-tasks` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
 
 ## C5: the query side of a Qwen3 search
 
-`packages/search/src/search-retrievers.ts`, agent-plugin `tools/google-tasks/src/search/task-search.ts` and `apps/eval/search/src/systems/`, the capricious eval root (made in retrieval-eval 8395a51, here since #8172; every system file that searches by meaning holds its own copy of the wiring and of `QUERY_INSTRUCTION`; `grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` lists them).
+`packages/search/src/search-retrievers.ts`, agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.ts` and `apps/eval/search/src/systems/`, the capricious eval root (made in retrieval-eval 8395a51, here since #8172; every system file that searches by meaning holds its own copy of the wiring and of `QUERY_INSTRUCTION`; `grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` lists them).
 
 The same parts: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it that puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The prefixing itself is extracted: this repo's copies call `@zukhruf/model-middleware`'s `embeddingInstructionMiddleware` (#8242, which closes #5733), and google-tasks' copy moves onto it with agent-plugin #8243. What stays copied is the wiring and the text of `QUERY_INSTRUCTION`, which each eval system holds so that its scores hold for the CLI's query: a change to the CLI's `QUERY_INSTRUCTION` is mirrored in each eval system file that `grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` lists.
 
@@ -56,7 +56,7 @@ Both copies are in this package: `apps/cli/src/cli/add.test.ts` (`agentBacklog` 
 
 ## M4: the stand-in for the embedding model
 
-`packages/search/src/backlog-search.test.ts` and agent-plugin `tools/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` and `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` here, the OpenRouter model in the copy).
+`packages/search/src/backlog-search.test.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` and `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` here, the OpenRouter model in the copy).
 
 M5, the OpenRouter embeddings endpoint and the routing tests of the model, is no longer in this ledger: its copy here was deleted with the OpenRouter model, and google-tasks keeps its file.
 
