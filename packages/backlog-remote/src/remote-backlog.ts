@@ -14,14 +14,12 @@ import type {
   BacklogViews,
   CheckedCondition,
   ConditionCheck,
-  ConditionInput,
   ConditionState,
   ConditionsAdded,
   CreateBacklogItem,
   DatabaseDiagnostics,
   EvaluatedItem,
   GitRepository,
-  ItemEvent,
   ItemQuery,
   ItemSearch,
   ItemSnapshot,
@@ -125,20 +123,6 @@ export class RemoteBacklog implements Backlog {
     ]);
   }
 
-  create(
-    repository: GitRepository,
-    input: CreateBacklogItem,
-    conditions?: readonly ConditionInput[],
-    by?: SessionWrite,
-  ): Promise<BacklogItem> {
-    return this.#call('create', OPERATIONS.create.answer, [
-      repository,
-      input,
-      conditions,
-      by,
-    ]);
-  }
-
   update(
     id: number,
     input: UpdateBacklogItem,
@@ -178,28 +162,8 @@ export class RemoteBacklog implements Backlog {
     return this.#call('listIds', OPERATIONS.listIds.answer, [ids, filters]);
   }
 
-  listWrittenBy(
-    session: string,
-    filters?: BacklogFilters,
-  ): Promise<BacklogItem[]> {
-    return this.#call('listWrittenBy', OPERATIONS.listWrittenBy.answer, [
-      session,
-      filters,
-    ]);
-  }
-
   items(ids: readonly number[]): Promise<BacklogItem[]> {
     return this.#call('items', OPERATIONS.items.answer, [ids]);
-  }
-
-  eventsOf(
-    session: string,
-    itemIds: readonly number[],
-  ): Promise<Partial<Record<number, ItemEvent[]>>> {
-    return this.#call('eventsOf', OPERATIONS.eventsOf.answer, [
-      session,
-      itemIds,
-    ]);
   }
 
   stats(
@@ -359,18 +323,6 @@ class RemoteConditions implements BacklogConditions {
     this.#call = call;
   }
 
-  add(
-    itemId: number,
-    inputs: readonly ConditionInput[],
-    by?: SessionWrite,
-  ): Promise<void> {
-    return this.#call('conditions/add', OPERATIONS['conditions/add'].answer, [
-      itemId,
-      inputs,
-      by,
-    ]);
-  }
-
   list(itemIds?: readonly number[]): Promise<StoredCondition[]> {
     return this.#call('conditions/list', OPERATIONS['conditions/list'].answer, [
       itemIds,
@@ -427,17 +379,6 @@ class RemoteConditions implements BacklogConditions {
       'conditions/openDecisions',
       OPERATIONS['conditions/openDecisions'].answer,
       [repositoryId],
-    );
-  }
-
-  markReady(
-    scopeItemIds: readonly number[],
-    readyItemIds: readonly number[],
-  ): Promise<number[]> {
-    return this.#call(
-      'conditions/markReady',
-      OPERATIONS['conditions/markReady'].answer,
-      [scopeItemIds, readyItemIds],
     );
   }
 

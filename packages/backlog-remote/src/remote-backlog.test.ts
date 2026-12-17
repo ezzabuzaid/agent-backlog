@@ -167,20 +167,18 @@ test('every operation answers over HTTP as the store answers it', async () => {
     null,
   );
 
-  const created = await remote.create(
+  const created = store.create(
     text2sql,
     { title: 'Cache the schema', kind: 'feature', workType: 'business' },
     [{ kind: 'until', text: 'a third consumer' }],
     by,
   );
-  assert.deepEqual(created, store.get(created.id));
-  const plain = await remote.create(text2sql, {
+  const plain = store.create(text2sql, {
     title: 'Trigger only in prose',
     description: 'Trigger: when the cache misses',
     kind: 'debt',
     workType: 'internal',
   });
-  assert.deepEqual(plain, store.get(plain.id));
 
   const updated = await remote.update(
     created.id,
@@ -189,7 +187,7 @@ test('every operation answers over HTTP as the store answers it', async () => {
   );
   assert.deepEqual(updated, store.get(created.id));
 
-  await remote.conditions.add(
+  store.conditions.add(
     created.id,
     [
       { kind: 'decision', question: 'Per connection or per pool?' },
@@ -242,14 +240,6 @@ test('every operation answers over HTTP as the store answers it', async () => {
   );
 
   assert.deepEqual(
-    await remote.conditions.markReady([created.id, plain.id], [created.id]),
-    [created.id],
-  );
-  assert.deepEqual(
-    await remote.conditions.markReady([created.id, plain.id], [created.id]),
-    store.conditions.markReady([created.id, plain.id], [created.id]),
-  );
-  assert.deepEqual(
     await remote.conditions.listTriggerProseWithoutConditions(),
     store.conditions.listTriggerProseWithoutConditions(),
   );
@@ -270,18 +260,6 @@ test('every operation answers over HTTP as the store answers it', async () => {
   assert.deepEqual(
     await remote.items([plain.id, created.id, 999]),
     store.items([plain.id, created.id, 999]),
-  );
-  assert.deepEqual(
-    await remote.listWrittenBy('session-a'),
-    store.listWrittenBy('session-a'),
-  );
-  assert.deepEqual(
-    await remote.listWrittenBy('session-a', { kind: 'debt' }),
-    store.listWrittenBy('session-a', { kind: 'debt' }),
-  );
-  assert.deepEqual(
-    await remote.eventsOf('session-a', [created.id, plain.id]),
-    store.eventsOf('session-a', [created.id, plain.id]),
   );
 
   const done = await remote.setStatus(created.id, 'done', {
@@ -338,7 +316,7 @@ test('a write over HTTP records the event of the session that made it', async ()
   await using backlog = await servedBacklog();
   const { store, remote } = backlog;
 
-  const item = await remote.create(
+  const { item } = await remote.views.create(
     text2sql,
     { title: 'Filed from the other machine', kind: 'risk', workType: 'change' },
     [],
@@ -516,11 +494,11 @@ test('a write whose connection was refused is sent again when the server listens
     })();
     const remote = new RemoteBacklog(`http://127.0.0.1:${port}`);
 
-    const creating = remote.create(text2sql, {
-      title: 'Cache the schema',
-      kind: 'feature',
-      workType: 'business',
-    });
+    const creating = remote.views.create(
+      text2sql,
+      { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+      [],
+    );
     // The first send is refused at once; the second goes 300 ms after it.
     await setTimeout(100);
     const search = titleSearch(store);
@@ -529,7 +507,10 @@ test('a write whose connection was refused is sent again when the server listens
     ).serve(new TcpEndpoint({ host: '127.0.0.1', port }));
     const created = await creating;
 
-    assert.deepEqual(store.list(), [created]);
+    assert.deepEqual(
+      store.list().map((item) => item.id),
+      [created.item.id],
+    );
   } finally {
     store.close();
   }
@@ -541,11 +522,11 @@ test('a write whose request reached the server is not sent again when its answer
   await using front = await frontOf(origin, 'answer');
   const remote = new RemoteBacklog(front.origin);
 
-  const creating = remote.create(text2sql, {
-    title: 'Cache the schema',
-    kind: 'feature',
-    workType: 'business',
-  });
+  const creating = remote.views.create(
+    text2sql,
+    { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+    [],
+  );
 
   await assert.rejects(creating, ServerNotAnsweringError);
   assert.equal(store.list().length, 1);

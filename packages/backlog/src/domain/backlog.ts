@@ -3,7 +3,6 @@ import type {
   BacklogItem,
   BacklogStats,
   BacklogStatus,
-  CreateBacklogItem,
   GitRepository,
   RepositorySummary,
   UpdateBacklogItem,
@@ -11,14 +10,13 @@ import type {
 import type {
   CheckedCondition,
   ConditionCheck,
-  ConditionInput,
   ConditionState,
   OpenDecision,
   RemovedCondition,
   StoredCondition,
 } from './condition.ts';
 import type { DatabaseDiagnostics } from './doctor-report.ts';
-import type { ItemEvent, SessionWrite } from './item-event.ts';
+import type { SessionWrite } from './item-event.ts';
 
 /**
  * The answer of an operation: the SQLite store answers at once, a remote
@@ -49,12 +47,6 @@ export interface Backlog {
     target: GitRepository,
   ): MaybePromise<RepositorySummary>;
 
-  create(
-    repository: GitRepository,
-    input: CreateBacklogItem,
-    conditions?: readonly ConditionInput[],
-    by?: SessionWrite,
-  ): MaybePromise<BacklogItem>;
   update(
     id: number,
     input: UpdateBacklogItem,
@@ -73,15 +65,7 @@ export interface Backlog {
     ids: readonly number[],
     filters?: BacklogFilters,
   ): MaybePromise<BacklogItem[]>;
-  listWrittenBy(
-    session: string,
-    filters?: BacklogFilters,
-  ): MaybePromise<BacklogItem[]>;
   items(ids: readonly number[]): MaybePromise<BacklogItem[]>;
-  eventsOf(
-    session: string,
-    itemIds: readonly number[],
-  ): MaybePromise<Partial<Record<number, ItemEvent[]>>>;
   stats(
     repositoryId: number | undefined,
     sinceMs: number,
@@ -91,11 +75,6 @@ export interface Backlog {
 
 /** The operations on the conditions that hold items back. */
 export interface BacklogConditions {
-  add(
-    itemId: number,
-    inputs: readonly ConditionInput[],
-    by?: SessionWrite,
-  ): MaybePromise<void>;
   list(itemIds?: readonly number[]): MaybePromise<StoredCondition[]>;
   /** The condition of any kind with the id, of an open or a done item. */
   get(conditionId: number): MaybePromise<StoredCondition>;
@@ -115,10 +94,6 @@ export interface BacklogConditions {
   ): MaybePromise<number>;
   answer(itemId: number, answer: string, by?: SessionWrite): MaybePromise<void>;
   openDecisions(repositoryId: number | undefined): MaybePromise<OpenDecision[]>;
-  markReady(
-    scopeItemIds: readonly number[],
-    readyItemIds: readonly number[],
-  ): MaybePromise<number[]>;
   listTriggerProseWithoutConditions(): MaybePromise<number[]>;
   nowMs(): MaybePromise<number>;
 }

@@ -91,8 +91,7 @@ const createBacklogItem = z.object({
   workType,
   source: z.string().optional(),
 });
-// Every input but clean, which names its repository by ID or by selector.
-const sharedConditionInputs = [
+const conditionInput = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('blocked-by'), blockingItemId: id }),
   z.object({
     kind: z.literal('published'),
@@ -101,13 +100,6 @@ const sharedConditionInputs = [
   }),
   z.object({ kind: z.literal('until'), text: z.string() }),
   z.object({ kind: z.literal('decision'), question: z.string() }),
-] as const;
-const conditionInput = z.discriminatedUnion('kind', [
-  ...sharedConditionInputs,
-  z.object({ kind: z.literal('clean'), repositoryId: id, glob: z.string() }),
-]);
-const namedConditionInput = z.discriminatedUnion('kind', [
-  ...sharedConditionInputs,
   z.object({
     kind: z.literal('clean'),
     repository: z.string(),
@@ -237,16 +229,6 @@ export const OPERATIONS = {
     params: z.tuple([z.string(), gitRepository]),
     answer: repositorySummary,
   },
-  create: {
-    effect: 'write',
-    params: z.tuple([
-      gitRepository,
-      createBacklogItem,
-      z.array(conditionInput).optional(),
-      by,
-    ]),
-    answer: backlogItem,
-  },
   update: {
     effect: 'write',
     params: z.tuple([
@@ -280,20 +262,10 @@ export const OPERATIONS = {
     params: z.tuple([ids, filters]),
     answer: z.array(backlogItem),
   },
-  listWrittenBy: {
-    effect: 'read',
-    params: z.tuple([z.string(), filters]),
-    answer: z.array(backlogItem),
-  },
   items: {
     effect: 'read',
     params: z.tuple([ids]),
     answer: z.array(backlogItem),
-  },
-  eventsOf: {
-    effect: 'read',
-    params: z.tuple([z.string(), ids]),
-    answer: z.partialRecord(z.coerce.number().pipe(id), z.array(itemEvent)),
   },
   stats: {
     effect: 'read',
@@ -318,11 +290,6 @@ export const OPERATIONS = {
       schemaVersion: z.number(),
       sqliteVersion: z.string(),
     }),
-  },
-  'conditions/add': {
-    effect: 'write',
-    params: z.tuple([id, z.array(conditionInput), by]),
-    answer: z.undefined(),
   },
   'conditions/list': {
     effect: 'read',
@@ -373,11 +340,6 @@ export const OPERATIONS = {
         createdAtMs: z.number(),
       }),
     ),
-  },
-  'conditions/markReady': {
-    effect: 'write',
-    params: z.tuple([ids, ids]),
-    answer: ids,
   },
   'conditions/listTriggerProseWithoutConditions': {
     effect: 'read',
@@ -495,14 +457,14 @@ export const OPERATIONS = {
     params: z.tuple([
       gitRepository,
       createBacklogItem,
-      z.array(namedConditionInput),
+      z.array(conditionInput),
       by,
     ]),
     answer: itemSnapshot,
   },
   'views/addConditions': {
     effect: 'write',
-    params: z.tuple([id, z.array(namedConditionInput), by]),
+    params: z.tuple([id, z.array(conditionInput), by]),
     answer: itemSnapshot.extend({ added: ids }),
   },
 } as const satisfies Record<
