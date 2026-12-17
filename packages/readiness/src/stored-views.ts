@@ -4,15 +4,20 @@ import {
   type BacklogViews,
   type CheckedCondition,
   type Condition,
+  type ConditionInput,
+  type ConditionsAdded,
+  type CreateBacklogItem,
   type EvaluatedItem,
   type GitRepository,
   type ItemQuery,
   type ItemSearch,
   type ItemSnapshot,
   type ItemsSnapshot,
+  type NamedConditionInput,
   type RanCheck,
   type ReadyAnswer,
   type ReadyEntry,
+  type SessionWrite,
   type ViewScope,
   readinessOf,
 } from '@agent-backlog/backlog';
@@ -48,10 +53,55 @@ export class StoredViews implements BacklogViews {
   }
 
   item(id: number): ItemSnapshot {
-    return this.#store.read<ItemSnapshot>(() => {
-      const item = this.#store.get(id);
-      const { byItem, staleChecks } = this.#evaluate([item]);
-      return { item: evaluated(item, byItem), staleChecks };
+    return this.#store.read<ItemSnapshot>(() =>
+      this.#itemSnapshot(this.#store.get(id)),
+    );
+  }
+
+  create(
+    repository: GitRepository,
+    input: CreateBacklogItem,
+    conditions: readonly NamedConditionInput[],
+    by?: SessionWrite,
+  ): ItemSnapshot {
+    return this.#store.write<ItemSnapshot>(() =>
+      this.#itemSnapshot(
+        this.#store.create(
+          repository,
+          input,
+          this.#resolveConditions(conditions),
+          by,
+        ),
+      ),
+    );
+  }
+
+  /**
+   * The item is read first, so an item that does not exist is refused as
+   * `item` refuses it, before a condition row names it.
+   */
+  addConditions(
+    itemId: number,
+    conditions: readonly NamedConditionInput[],
+    by?: SessionWrite,
+  ): ConditionsAdded {
+    return this.#store.write<ConditionsAdded>(() => {
+      const item = this.#store.get(itemId);
+      const before = new Set(
+        this.#store.conditions.list([itemId]).map((condition) => condition.id),
+      );
+      this.#store.conditions.add(
+        itemId,
+        this.#resolveConditions(conditions),
+        by,
+      );
+      const snapshot = this.#itemSnapshot(item);
+      return {
+        ...snapshot,
+        added: snapshot.item.conditions
+          .map((condition) => condition.id)
+          .filter((id) => !before.has(id)),
+      };
     });
   }
 
@@ -170,6 +220,26 @@ export class StoredViews implements BacklogViews {
         ),
       };
     });
+  }
+
+  #itemSnapshot(item: BacklogItem): ItemSnapshot {
+    const { byItem, staleChecks } = this.#evaluate([item]);
+    return { item: evaluated(item, byItem), staleChecks };
+  }
+
+  /** Each clean condition with the ID of the repository it names. */
+  #resolveConditions(
+    conditions: readonly NamedConditionInput[],
+  ): ConditionInput[] {
+    return conditions.map((condition): ConditionInput =>
+      condition.kind === 'clean'
+        ? {
+            kind: 'clean',
+            repositoryId: this.#store.getRepository(condition.repository).id,
+            glob: condition.glob,
+          }
+        : condition,
+    );
   }
 
   #save(checks: readonly RanCheck[]): void {

@@ -16,6 +16,7 @@ import type {
   ConditionCheck,
   ConditionInput,
   ConditionState,
+  ConditionsAdded,
   CreateBacklogItem,
   DatabaseDiagnostics,
   EvaluatedItem,
@@ -25,6 +26,7 @@ import type {
   ItemSearch,
   ItemSnapshot,
   ItemsSnapshot,
+  NamedConditionInput,
   OpenDecision,
   RanCheck,
   ReadyAnswer,
@@ -321,6 +323,32 @@ class RemoteViews implements BacklogViews {
       scope,
       checks,
     ]);
+  }
+
+  create(
+    repository: GitRepository,
+    input: CreateBacklogItem,
+    conditions: readonly NamedConditionInput[],
+    by?: SessionWrite,
+  ): Promise<ItemSnapshot> {
+    return this.#call('views/create', OPERATIONS['views/create'].answer, [
+      repository,
+      input,
+      conditions,
+      by,
+    ]);
+  }
+
+  addConditions(
+    itemId: number,
+    conditions: readonly NamedConditionInput[],
+    by?: SessionWrite,
+  ): Promise<ConditionsAdded> {
+    return this.#call(
+      'views/addConditions',
+      OPERATIONS['views/addConditions'].answer,
+      [itemId, conditions, by],
+    );
   }
 }
 

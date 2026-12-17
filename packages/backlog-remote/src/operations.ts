@@ -84,16 +84,35 @@ const backlogFilters = z.object({
   status: status.optional(),
 });
 const filters = backlogFilters.optional();
-const conditionInput = z.discriminatedUnion('kind', [
+const createBacklogItem = z.object({
+  title: z.string(),
+  description: z.string().optional(),
+  kind,
+  workType,
+  source: z.string().optional(),
+});
+// Every input but clean, which names its repository by ID or by selector.
+const sharedConditionInputs = [
   z.object({ kind: z.literal('blocked-by'), blockingItemId: id }),
   z.object({
     kind: z.literal('published'),
     packageName: z.string(),
     range: z.string(),
   }),
-  z.object({ kind: z.literal('clean'), repositoryId: id, glob: z.string() }),
   z.object({ kind: z.literal('until'), text: z.string() }),
   z.object({ kind: z.literal('decision'), question: z.string() }),
+] as const;
+const conditionInput = z.discriminatedUnion('kind', [
+  ...sharedConditionInputs,
+  z.object({ kind: z.literal('clean'), repositoryId: id, glob: z.string() }),
+]);
+const namedConditionInput = z.discriminatedUnion('kind', [
+  ...sharedConditionInputs,
+  z.object({
+    kind: z.literal('clean'),
+    repository: z.string(),
+    glob: z.string(),
+  }),
 ]);
 const conditionState = z.enum(['met', 'not-met', 'unknown']);
 const conditionCheck = z.object({
@@ -164,6 +183,7 @@ const viewScope = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('all') }),
 ]);
 const staleChecks = z.array(checkedCondition);
+const itemSnapshot = z.object({ item: evaluatedItem, staleChecks });
 const ranChecks = z.array(
   z.object({
     condition: checkedCondition,
@@ -221,13 +241,7 @@ export const OPERATIONS = {
     effect: 'write',
     params: z.tuple([
       gitRepository,
-      z.object({
-        title: z.string(),
-        description: z.string().optional(),
-        kind,
-        workType,
-        source: z.string().optional(),
-      }),
+      createBacklogItem,
       z.array(conditionInput).optional(),
       by,
     ]),
@@ -399,7 +413,7 @@ export const OPERATIONS = {
   'views/item': {
     effect: 'read',
     params: z.tuple([id]),
-    answer: z.object({ item: evaluatedItem, staleChecks }),
+    answer: itemSnapshot,
   },
   'views/snapshot': {
     effect: 'read',
@@ -475,6 +489,21 @@ export const OPERATIONS = {
         ),
       }),
     ]),
+  },
+  'views/create': {
+    effect: 'write',
+    params: z.tuple([
+      gitRepository,
+      createBacklogItem,
+      z.array(namedConditionInput),
+      by,
+    ]),
+    answer: itemSnapshot,
+  },
+  'views/addConditions': {
+    effect: 'write',
+    params: z.tuple([id, z.array(namedConditionInput), by]),
+    answer: itemSnapshot.extend({ added: ids }),
   },
 } as const satisfies Record<
   OperationPath,

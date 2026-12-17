@@ -974,6 +974,124 @@ test('a stale check is answered for the caller to run, and once saved the next s
   );
 });
 
+test('a create answers the new item as the item view does, in one POST, with the repository of its clean condition resolved by the server', async () => {
+  await using backlog = await servedBacklog();
+  const { store, views, remote, posts } = backlog;
+  const target = store.registerRepository(parser);
+  const sent = posts.length;
+
+  const created = await remote.views.create(
+    text2sql,
+    { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+    [
+      { kind: 'until', text: 'a third consumer' },
+      { kind: 'clean', repository: 'parser', glob: 'src/**' },
+    ],
+    { session: 'session-a', action: 'add' },
+  );
+
+  assert.deepEqual(posts.slice(sent), ['/backlog/views/create']);
+  assert.deepEqual(created, views.item(created.item.id));
+  assert.deepEqual(
+    created.item.conditions.map((condition) =>
+      condition.kind === 'clean'
+        ? [condition.kind, condition.repositoryId, condition.glob]
+        : [condition.kind],
+    ),
+    [['until'], ['clean', target.id, 'src/**']],
+  );
+  assert.deepEqual(
+    created.staleChecks.map((condition) => condition.kind),
+    ['clean'],
+  );
+  const events = store.eventsOf('session-a', [created.item.id]);
+  assert.deepEqual(
+    events[created.item.id]?.map((event) => event.action),
+    ['add'],
+  );
+});
+
+test('a create whose clean condition names no repository is refused, and creates nothing', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+
+  await assert.rejects(
+    async () =>
+      await remote.views.create(
+        text2sql,
+        { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+        [{ kind: 'clean', repository: 'nowhere', glob: 'src/**' }],
+      ),
+    RepositoryNotFoundError,
+  );
+  assert.deepEqual(store.list(), []);
+});
+
+test('adding conditions answers the item as the item view does, in one POST, with the IDs of the conditions it added', async () => {
+  await using backlog = await servedBacklog();
+  const { store, views, remote, posts } = backlog;
+  const published: ConditionInput = {
+    kind: 'published',
+    packageName: '@zukhruf/rpc',
+    range: '^0.8.0',
+  };
+  const item = store.create(
+    text2sql,
+    { title: 'Adopt the parser', kind: 'feature', workType: 'internal' },
+    [published],
+  );
+  store.registerRepository(parser);
+  const sent = posts.length;
+
+  const { added, ...snapshot } = await remote.views.addConditions(
+    item.id,
+    [published, { kind: 'clean', repository: 'parser', glob: 'docs/**' }],
+    { session: 'session-a', action: 'wait' },
+  );
+
+  assert.deepEqual(posts.slice(sent), ['/backlog/views/addConditions']);
+  assert.deepEqual(snapshot, views.item(item.id));
+  assert.deepEqual(
+    added,
+    store.conditions
+      .list([item.id])
+      .filter((condition) => condition.kind === 'clean')
+      .map((condition) => condition.id),
+  );
+  const events = store.eventsOf('session-a', [item.id]);
+  assert.deepEqual(
+    events[item.id]?.map((event) => event.action),
+    ['wait'],
+  );
+});
+
+test('adding conditions to an item that does not exist, or with a clean condition of no repository, is refused and adds nothing', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const item = store.create(text2sql, {
+    title: 'Adopt the parser',
+    kind: 'feature',
+    workType: 'internal',
+  });
+
+  await assert.rejects(
+    async () =>
+      await remote.views.addConditions(item.id + 100, [
+        { kind: 'until', text: 'a third consumer' },
+      ]),
+    BacklogItemNotFoundError,
+  );
+  await assert.rejects(
+    async () =>
+      await remote.views.addConditions(item.id, [
+        { kind: 'until', text: 'a third consumer' },
+        { kind: 'clean', repository: 'nowhere', glob: 'docs/**' },
+      ]),
+    RepositoryNotFoundError,
+  );
+  assert.deepEqual(store.conditions.list([item.id]), []);
+});
+
 /**
  * Runs `ready` three times on a repository with a plain item and an item of
  * a never-checked published condition: without checks, with the checks it

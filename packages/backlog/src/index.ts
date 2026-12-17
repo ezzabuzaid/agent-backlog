@@ -40,11 +40,13 @@ export {
 } from './domain/condition.ts';
 export type {
   BacklogViews,
+  ConditionsAdded,
   EvaluatedItem,
   ItemQuery,
   ItemSelection,
   ItemSnapshot,
   ItemsSnapshot,
+  NamedConditionInput,
   RanCheck,
   ReadyAnswer,
   ViewScope,

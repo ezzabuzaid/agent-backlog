@@ -1,17 +1,19 @@
 import type {
   BacklogFilters,
   BacklogItem,
+  CreateBacklogItem,
   GitRepository,
 } from './backlog-item.ts';
 import type { MaybePromise } from './backlog.ts';
 import type {
   CheckedCondition,
   Condition,
+  ConditionInput,
   ConditionState,
   Readiness,
   ReadyEntry,
 } from './condition.ts';
-import type { ItemEvent } from './item-event.ts';
+import type { ItemEvent, SessionWrite } from './item-event.ts';
 import type { SearchWarning } from './item-search.ts';
 
 /**
@@ -91,6 +93,20 @@ export type ItemsSnapshot =
       items: (EvaluatedItem & { sessionEvents: ItemEvent[] })[];
     });
 
+/**
+ * A condition as a command names it: a clean condition names its repository
+ * by name or ID, which the write resolves in its own transaction.
+ */
+export type NamedConditionInput =
+  | Exclude<ConditionInput, { kind: 'clean' }>
+  | { kind: 'clean'; repository: string; glob: string };
+
+/** An item as of the write that added conditions to it. */
+export interface ConditionsAdded extends ItemSnapshot {
+  /** The IDs of the conditions it added; one the item had already is not. */
+  added: number[];
+}
+
 /** The result of an npm or Git check that the caller ran for a condition. */
 export interface RanCheck {
   condition: CheckedCondition;
@@ -108,9 +124,10 @@ export type ReadyAnswer =
   | { kind: 'marked'; items: ReadyEntry[] };
 
 /**
- * The reads of the backlog that answer a command in one call: each reads the
- * items and their conditions in one transaction, on the database clock, so
- * a backlog on another machine answers each in one round trip.
+ * The reads of the backlog, and the writes that answer what they wrote, that
+ * answer a command in one call: each reads the items and their conditions in
+ * one transaction, on the database clock, so a backlog on another machine
+ * answers each in one round trip.
  */
 export interface BacklogViews {
   /** The item with the ID, of any status, with its conditions. */
@@ -130,4 +147,23 @@ export interface BacklogViews {
     scope: ViewScope,
     checks?: readonly RanCheck[],
   ): MaybePromise<ReadyAnswer>;
+  /**
+   * Creates the item with its conditions in the repository of the checkout,
+   * which it registers, and answers it as `item` would, in one transaction.
+   */
+  create(
+    repository: GitRepository,
+    input: CreateBacklogItem,
+    conditions: readonly NamedConditionInput[],
+    by?: SessionWrite,
+  ): MaybePromise<ItemSnapshot>;
+  /**
+   * Adds the conditions to the item with the ID and answers it as `item`
+   * would, with the IDs of the conditions it added, in one transaction.
+   */
+  addConditions(
+    itemId: number,
+    conditions: readonly NamedConditionInput[],
+    by?: SessionWrite,
+  ): MaybePromise<ConditionsAdded>;
 }
