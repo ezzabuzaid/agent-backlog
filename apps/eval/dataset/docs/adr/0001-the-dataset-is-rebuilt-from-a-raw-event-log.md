@@ -2,7 +2,7 @@
 
 Status: accepted, 2026-12-17. Tracked in #8990. Survey: `~/.claude/scratch/research/eval-dataset-pipeline-practice.md`.
 
-Amended on 2026-12-17: the layers are built on Ezz's elt, not on a log of this project's own. Ezz wants the medallion shape as the framework for every eval dataset, so each layer goes to the package that owns its concept. Bronze is an elt copy into SQLite (`@eltjs/elt-sqlite`) by a new source, `@eltjs/source-claude-code` (elt #9067), whose tool-call stream declares `expiresBy`, so rows outlive transcripts that Claude Code deletes (elt README, "Expiring upstreams"). Silver is the rules of this project over that table. Gold stays `@zukhruf/evals`. The decisions below on split membership, frozen sets, dated sets, releases and the backup of the raw store stand; `backlog-calls.sqlite` and its key are replaced by the elt destination and the source's keys.
+Amended on 2026-12-17: the layers are built on Ezz's elt, not on a log of this project's own. Ezz wants the medallion shape as the framework for every eval dataset, so each layer goes to the package that owns its concept. Bronze is an elt copy into SQLite (`@eltjs/elt-sqlite`) by a new Claude Code source (#9067), our own code in this repo's `packages/` that uses elt as its machinery and never moves into the elt repo (Ezz, 2026-12-17). Its tool-call stream declares `expiresBy`, so rows outlive transcripts that Claude Code deletes (elt README, "Expiring upstreams"). Silver is the rules of this project over that table. Gold stays `@zukhruf/evals`. The decisions below on split membership, frozen sets, dated sets, releases and the backup of the raw store stand; `backlog-calls.sqlite` and its key are replaced by the elt destination and the source's keys.
 
 ## Context
 
