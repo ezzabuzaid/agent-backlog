@@ -63,6 +63,8 @@ Properties every build keeps: idempotent (running twice changes nothing), determ
 
 **Redaction.** Secrets are stripped at ingestion, before they land, because a credential has no analytic value (data minimization). Masking after landing is for sensitive values a consumer still needs; this framework has none today.
 
+**Output, not source.** Everything in the published folder (the parquet files and the card's YAML) is written by `build` from the project's declarations and is git-ignored; if `build` can make a file again, nobody edits it. The one human part is the card's prose (what the dataset is, its source, license, limits), kept by the project in a `card.md` that `build` places under the generated YAML.
+
 **Publishing.** Gold lives in the warehouse. The framework's last step writes it out as the consumer's format (for Hugging Face, `HfDatasetLayout` files and the card) and checks that no released set changed against the commit the consumer pins. Uploading is the consumer's own tool, the `hf` CLI, run as an Nx target; it prints the new commit, and moving a consumer's pin is a separate step. A Hugging Face dataset is a git repository: each upload is a commit, a consumer pins its 40-character id (or a tag), and old commits stay readable, so a pinned release never changes. Storage is Xet, which uploads only changed chunks, so re-uploading a growing file costs about its diff. The Hub reads Parquet, CSV/TSV, JSON/JSONL, Arrow and a few media formats, not SQLite, so gold is converted to parquet before upload; an elt destination that writes those files directly is elt #9310.
 
 ## The agent-backlog search eval in this shape
