@@ -72,7 +72,7 @@ The same parts: after the writes, read `corpus.jsonl` from the written folder, c
 
 `apps/eval/dataset/src/dataset/hf-download.ts` (the source) and `apps/eval/search/src/hf-download.ts` (the copy), recorded 2026-12-17, #9027.
 
-The same parts: `hfDownload(repo, revision, include)` runs `hf download <name> --repo-type <type> --revision <commit> --include <glob>… --format quiet` with `execFile` (no shell, no `--local-dir`), and reads the folder it prints with `new DirFileSystem(folder)` of `@zukhruf/fs` (fs ADR 0018). The different part: the comment that names the other copy. The two eval projects share no code (C13), so each holds its own. Interim rule: mirror every fix in both copies and name both files in the commit. The trigger, a third consumer, waits on a backlog item.
+The same parts: `hfDownload(repo, revision, include)` runs `hf download <name> --repo-type <type> --revision <commit> --include <glob>… --format quiet` with `execFile` (no shell, no `--local-dir`), and reads the folder it prints with `new DirFileSystem(folder)` of `@zukhruf/fs` (fs ADR 0018). The different part: the comment that names the other copy. The two eval projects share no code (C13), so each holds its own. Interim rule: mirror every fix in both copies and name both files in the commit. A third place exists in another repo: capricious `apps/scifact/src/collections/scifact.ts` (found 2026-12-18), so the extraction is due: zukhruf #9363.
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
