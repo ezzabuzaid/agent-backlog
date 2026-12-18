@@ -1,6 +1,6 @@
 # 5. Rules tag rows, and a blocking check stops the build before it writes
 
-Status: proposed, 2026-12-18 (design for review, #8990).
+Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 2. A dataset builder composes an elt pipeline and owns no SQL engine
 
-Status: proposed, 2026-12-18 (design for review, #8990).
+Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
 

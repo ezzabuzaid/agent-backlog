@@ -1,6 +1,6 @@
 # Glossary
 
-> **Design for review** (#8990). Words of `@agent-backlog/datasets`, and the word other systems use for each.
+> **Accepted on paper, 2026-12-18** (#8990). Words of `@agent-backlog/datasets`, and the word other systems use for each.
 
 | Term         | Meaning                                                                                                                                                      | Elsewhere                                               |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |

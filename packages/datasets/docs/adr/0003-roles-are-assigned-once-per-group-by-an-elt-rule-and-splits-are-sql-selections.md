@@ -1,6 +1,6 @@
 # 3. Roles are assigned once per group by an elt rule, and splits are SQL selections
 
-Status: proposed, 2026-12-18 (design for review, #8990).
+Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
 

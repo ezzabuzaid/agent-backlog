@@ -1,6 +1,6 @@
 # @agent-backlog/datasets
 
-> **Design for review.** This folder is the API on paper. It has no code, no `package.json` and no tsconfig. Nothing is built until Ezz rules on each decision below (#8990).
+> **Accepted on paper, 2026-12-18; not built yet.** Ezz approved the names, the builder, the release and role rules, and the gates (#8990). The code comes next.
 
 Builds a versioned evaluation dataset from raw sources in three layers, and writes each release as a Hugging Face dataset folder with a lock file. The layers are bronze (the source as it was copied), silver (facts of the domain) and gold (one consumer's shape). [elt](https://github.com/ezzabuzaid/elt) runs the copies and the derived tables; `@zukhruf/evals` writes the Hugging Face layout and card. This package adds what turns tables into a dataset release: releases, roles, splits, subsets, the gates and the lock file.
 
