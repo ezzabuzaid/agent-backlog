@@ -3,7 +3,6 @@ import { join } from 'node:path';
 
 import { open } from '@zukhruf/sqlite-open';
 
-/** A backlog item, with no source as ''. */
 export type Item = {
   readonly id: number;
   readonly title: string;
@@ -11,14 +10,12 @@ export type Item = {
   readonly source: string;
 };
 
-/** A query of the backlog and the item that answers it. */
 export type Pair = {
   readonly queryId: string;
   readonly query: string;
   readonly answer: number;
 };
 
-/** agent-backlog's database of every repo's items. */
 export class Backlog {
   readonly #path: string;
 
@@ -26,12 +23,10 @@ export class Backlog {
     this.#path = path;
   }
 
-  /** The database of this machine's agent-backlog. */
   static local(): Backlog {
     return new Backlog(join(homedir(), '.agent-backlog', 'backlog.sqlite'));
   }
 
-  /** Every item, by id. */
   items(): Item[] {
     using database = open(this.#path, { readOnly: true });
     return database
@@ -48,11 +43,6 @@ export class Backlog {
       }));
   }
 
-  /**
-   * Each item's history, by id: its creation and each event agent-backlog
-   * recorded of it, oldest first; and the time of the first event of any
-   * item, or null when none.
-   */
   itemHistory(): {
     readonly items: ReadonlyMap<number, ItemHistory>;
     readonly firstEvent: number | null;
@@ -94,7 +84,6 @@ export class Backlog {
     };
   }
 
-  /** The items that are done in agent-backlog's database today. */
   doneIds(): ReadonlySet<string> {
     using database = open(this.#path, { readOnly: true });
     return new Set(
@@ -106,10 +95,6 @@ export class Backlog {
   }
 }
 
-/**
- * An item's history as agent-backlog's database holds it: its creation and
- * the session and time of each of its events, oldest first.
- */
 export type ItemHistory = {
   readonly createdAtMs: number;
   readonly events: readonly {

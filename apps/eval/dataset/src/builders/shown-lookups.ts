@@ -10,20 +10,14 @@ import { AgentSearches } from '../sources/agent-searches/agent-searches.ts';
 import { Backlog } from '../sources/backlog.ts';
 
 // node --env-file=.env apps/eval/dataset/src/builders/shown-lookups.ts
-// It writes the filtered qrels to a fresh folder in the system's temporary
-// folder and prints the counts.
 
-// The field of a qrels row that this script reads.
 const QrelsRow = z.object({ 'query-id': z.string() });
 
-// The revision whose lookup qrels this script filters. The search root,
-// apps/eval/search/src/collections/agent-backlog.ts, pins its own revision.
 const LOOKUP_QRELS = await datasetAt(
   'fa8776b566c35e8dd624d96b5cab0aa60e77d358',
 );
 
-// Each split is filtered in place, not built again: the dev/test boundary is a
-// position in a sorted list, so a new build would move test queries to dev.
+// Filtered in place, not rebuilt: a new build would move test queries to dev.
 const FILES = ['search', 'similar'].flatMap((subset) =>
   ['dev', 'test', 'fresh'].map((split) => `qrels/${subset}/${split}.jsonl`),
 );
@@ -32,8 +26,7 @@ const items = Backlog.local().items();
 // 60 days reach back past the first query of every split.
 const searches = await new AgentSearches(60).pairs(items);
 const shown = new Set(searches.pairs.map(({ queryId }) => queryId));
-// Why a row fails the rule; a row of no rebuilt lookup is unverified: its
-// transcript is gone or unreadable, so nothing shows that its search showed it.
+// A row of no rebuilt lookup is unverified: its transcript is gone or unreadable.
 function why(queryId: string) {
   if (shown.has(queryId)) return 'kept';
   if (searches.unshown.has(queryId)) return 'unshown';
@@ -42,8 +35,7 @@ function why(queryId: string) {
   return 'unverified';
 }
 
-// Not disposed: the folder outlives the script, so its files can be read at the
-// path that the script prints last.
+// Not disposed: the folder outlives the script, to be published from the printed path.
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-shown-',
 );
@@ -51,7 +43,6 @@ const counts: Record<string, Record<string, number>> = {};
 for (const path of FILES) {
   const text = await readFile(LOOKUP_QRELS, path, 'utf8');
   const lines = text.split('\n');
-  // The file's last line break leaves an empty last entry that is no row.
   const trailing = lines.at(-1) === '';
   const rows = trailing ? lines.slice(0, -1) : lines;
   const grouped = Object.groupBy(rows, (line) => {

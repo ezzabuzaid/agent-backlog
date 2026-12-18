@@ -7,22 +7,15 @@ import {
 
 import type { BashCall } from './bash-calls.ts';
 
-// Once per process: the eval compiles the installed sh-syntax main.wasm and keeps one parser.
+// Loading compiles the parser's wasm, so it runs once per process.
 const shell = await ShellParser.load();
 
-/**
- * The kind of a backlog search: `search` by keywords (`list --search` before
- * #8815, `items list -q|--query` since), `similar` by meaning (`--similar`).
- */
+/** `search` matches keywords, `similar` matches meaning. */
 export type Flag = 'search' | 'similar';
 
-/** A search of the backlog. */
 export type Search = { readonly query: string; readonly flag: Flag };
 
-/**
- * What one `agent-backlog` call in a command line does, for the pairing, with
- * the Bash call of its command line: the calls of one line share its output.
- */
+/** The calls of one command line share its output, so each keeps its line. */
 export type BacklogCall =
   | {
       readonly kind: 'search';
@@ -32,28 +25,15 @@ export type BacklogCall =
   | { readonly kind: 'list' }
   | { readonly kind: 'pick'; readonly id: number; readonly line: BashCall };
 
-/** A grammar of the agent-backlog CLI, as the transcripts hold its calls. */
 interface Grammar {
-  /**
-   * The flags of a keyword or meaning search, by the list command that takes
-   * them.
-   */
   readonly searches: ReadonlyMap<string, readonly (readonly [string, Flag])[]>;
-  /** Every command that takes the id of the item it acts on. */
   readonly picks: ReadonlySet<string>;
-  /**
-   * The command an agent-backlog call ran and the words after it. None when
-   * the command is not known.
-   */
   command(
     args: readonly Word[],
   ): { readonly name: string; readonly rest: readonly Word[] } | undefined;
 }
 
-/**
- * The grammar the transcripts before #8815 hold: the verb (`list`, `show`)
- * is the command.
- */
+/** The older CLI, which older transcripts hold: the verb is the command. */
 const VERB: Grammar = {
   searches: new Map([
     [
@@ -81,14 +61,9 @@ const VERB: Grammar = {
   },
 };
 
-/** The nouns of the noun-verb grammar; each runs its list verb when no verb follows. */
 const NOUNS = new Set(['items', 'conditions', 'repos']);
 
-/**
- * The noun-verb grammar since #8815: the noun and verb (`items list`) are the
- * command, and a noun with no verb, or with an option next, runs
- * `<noun> list`.
- */
+/** A noun with no verb, or with an option next, runs `<noun> list`. */
 const NOUN_VERB: Grammar = {
   searches: new Map([
     [
@@ -100,8 +75,7 @@ const NOUN_VERB: Grammar = {
       ],
     ],
   ]),
-  // `conditions resolve` takes a condition id, as `met` did before #8815, so
-  // it is no pick.
+  // `conditions resolve` takes a condition id, not an item id, so it is no pick.
   picks: new Set([
     'items inspect',
     'items update',
@@ -123,7 +97,6 @@ const NOUN_VERB: Grammar = {
   },
 };
 
-/** Every backlog call of the command lines, in the order they ran. */
 export async function backlogCalls(
   calls: readonly BashCall[],
 ): Promise<BacklogCall[]> {
@@ -138,11 +111,7 @@ export async function backlogCalls(
   return found;
 }
 
-/**
- * The commands of a Bash line that run agent-backlog, behind any wrapper such
- * as npx, as the shell runs them; the ones before a script the shell cannot
- * parse when one is met.
- */
+/** Keeps the commands found before a script the shell cannot parse. */
 async function backlogCommands(line: string): Promise<ProgramCommand[]> {
   const commands: ProgramCommand[] = [];
   try {
@@ -160,10 +129,6 @@ async function backlogCommands(line: string): Promise<ProgramCommand[]> {
   return commands;
 }
 
-/**
- * The backlog call of one agent-backlog command, in the Bash call of its
- * command line, read in the grammar its first word belongs to.
- */
 function backlogCall(
   { args }: ProgramCommand,
   line: BashCall,
@@ -191,11 +156,7 @@ function backlogCall(
   return undefined;
 }
 
-/**
- * The value of `--flag <value>` or `--flag=<value>` among the words; none when
- * the flag is missing or its value holds an expansion the transcript does not
- * know.
- */
+/** None when the flag's value holds an expansion the transcript does not know. */
 function flagValue(words: readonly Word[], flag: string): string | undefined {
   for (const [index, word] of words.entries()) {
     if (word.kind === 'unknown') {

@@ -5,11 +5,7 @@ import { synthesize, type zdrModel } from './model.ts';
 import { type Plan } from './plan.ts';
 import { overlap, tokens } from './sampling.ts';
 
-/**
- * A job's synthetic pairs: each stratum's order is walked in waves until its
- * quota is kept. `spent` is what the run spent before the job, and the result's
- * `spent` what it spent after: the calls that the cache did not answer.
- */
+/** `spent` counts only the calls the cache did not answer. */
 export async function generate({
   plan: { job, examples, strata, limit },
   model,
@@ -47,8 +43,7 @@ export async function generate({
   for (const { order, quota } of strata) {
     let kept = 0;
     let next = 0;
-    // Each wave asks for what is still missing, so no target past the one
-    // that fills the quota is sent.
+    // Each wave asks only for what is still missing, so no paid call goes past the quota.
     while (kept < quota) {
       const wave = order.slice(next, next + quota - kept);
       if (wave.length === 0)

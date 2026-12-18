@@ -27,8 +27,7 @@ import {
   writeItemHistory,
 } from './cards.ts';
 
-// The configs of the dataset at 4960126, the snapshot fresh-collections.ts
-// reads, as a build of parquet files names them.
+// The configs of the snapshot fresh-collections.ts reads.
 const SNAPSHOT_4960126 = `---
 configs:
 - config_name: duplicate-queries

@@ -4,14 +4,8 @@ import { promisify } from 'node:util';
 import { DirFileSystem } from '@zukhruf/fs';
 
 /**
- * The files of a Hugging Face repository at a commit that the globs name, in
- * the folder of that commit in huggingface_hub's cache, which `hf download`
- * prints (@zukhruf/fs ADR 0018). The `hf` CLI reads `HF_TOKEN` itself. No
- * `--local-dir`: it writes the time of the download into the folder, so the
- * folder's snapshot would change at each download.
- *
- * apps/eval/search/src/hf-download.ts holds a copy of it (docs/copied-code.md
- * C18).
+ * No `--local-dir`: it writes the download time into the folder, so the snapshot would change each time.
+ * Copy in apps/eval/search/src/hf-download.ts: mirror a change in both.
  */
 export async function hfDownload(
   repo: { readonly type: 'dataset' | 'model'; readonly name: string },

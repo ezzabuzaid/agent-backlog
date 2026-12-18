@@ -13,9 +13,7 @@ import { AgentSearches } from '../sources/agent-searches/agent-searches.ts';
 import { Backlog, type Pair } from '../sources/backlog.ts';
 import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 
-// The snapshot whose queries every system has been tuned and compared on.
-// The fresh split holds only queries it lacks, over its corpus, and adds
-// files to the dataset without changing one of its files but the card.
+// The snapshot every system was tuned on; the fresh split holds only queries it lacks.
 const SEEN = await datasetAt('4960126dcee6d16bf2492d919a293c05cbf2ea01');
 
 const lookups = await new HfDatasetLayout({
@@ -30,9 +28,7 @@ const seen = new Set([
   ...lookups.queries.keys(),
   ...duplicateTopics.queries.keys(),
 ]);
-// A lookup id hashes its query and its answer, so a new answer gives a new id
-// for a query text that systems were already scored on; a fresh query is new
-// by its text too.
+// A lookup id hashes its answer too, so a seen query text can come back under a new id.
 const seenTexts = new Set([
   ...lookups.queries.values(),
   ...duplicateTopics.queries.values(),
@@ -59,13 +55,11 @@ console.log(
   `${searches.dropped.size} lookups name an item the backlog lacks; ${searches.unshown.size} picked an item their search did not show, ${searches.sameLine.size} picked it in the search's own command line.`,
 );
 
-// Not disposed: the folder outlives the script, so its files can be read at the
-// path that the script prints last.
+// Not disposed: the folder outlives the script, to be published from the printed path.
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-fresh-',
 );
-// The fresh queries go to files of their own, so queries.jsonl and
-// duplicate/queries.jsonl keep their bytes.
+// Fresh queries go to files of their own, so the existing queries files keep their bytes.
 await writeFile(
   join(repo, CARD),
   withFreshSplits(
@@ -80,8 +74,7 @@ for (const subset of ['search', 'similar'] as const)
       ignoreIdenticalIds: false,
     }),
   );
-// Each duplicate query is an item's title; an item filed after the snapshot
-// is not in its corpus, and one filed before it is, so score drops it.
+// A query item filed before the snapshot is in its corpus, so score drops it.
 await write(
   'duplicate',
   pairsCollection(corpus, subsets.duplicate.kept, {
@@ -89,9 +82,7 @@ await write(
   }),
 );
 
-// Every fresh answer is a document of the snapshot, so the corpus that the
-// writes give back is the snapshot's to the byte, and publishing it changes
-// no file of the dataset.
+// Publishing must change no existing file of the dataset.
 if (
   !(await readFile(new DirFileSystem(repo), 'corpus.jsonl')).equals(
     await readFile(SEEN, 'corpus.jsonl'),
@@ -108,8 +99,6 @@ console.log(
   }),
 );
 
-// The pairs whose query, by id and by text, the snapshot lacks and whose
-// answer its corpus holds.
 function fresh(pairs: readonly Pair[]): {
   readonly kept: readonly Pair[];
   readonly seen: number;

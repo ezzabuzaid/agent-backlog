@@ -1,22 +1,14 @@
-/**
- * The two jobs a synthetic query stands in for: the text an agent gives
- * `items list --similar` to find an item, and the title an agent files for
- * the same work again, not knowing the item exists.
- */
 export type Job = 'similar' | 'duplicate';
 
-/** A document of the corpus, as the systems index it. */
 export type Document = {
   readonly id: string;
   readonly title: string;
   readonly text: string;
 };
 
-/** A real query of a job and the document that answers it. */
 export type Example = { readonly query: string; readonly item: Document };
 
-// Promptagator's prompt holds at most 8 examples; each item is cut so the
-// prompt of the costliest candidate stays small.
+// Cut so the prompt of the costliest candidate stays small.
 const EXAMPLE_CHARACTERS = 600;
 const TARGET_CHARACTERS = 2_000;
 
@@ -31,7 +23,6 @@ export const JOBS = {
   },
 } as const satisfies Record<Job, { task: string; label: string }>;
 
-/** The prompt of one target: the job, the real examples, then the target. */
 export function prompt(
   job: Job,
   examples: readonly Example[],

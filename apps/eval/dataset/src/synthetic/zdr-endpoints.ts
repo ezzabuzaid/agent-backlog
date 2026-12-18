@@ -3,11 +3,8 @@ import { z } from 'zod';
 import { type Plan } from './plan.ts';
 import { type Document, type Example, type Job, prompt } from './prompt.ts';
 
-/** The most a ZDR endpoint of the model charges a token, in and out. */
 export type Price = { readonly prompt: number; readonly completion: number };
 
-// The costliest ZDR endpoint of the model, so the estimate is a bound
-// whichever of them OpenRouter routes to.
 const ZdrEndpoints = z.object({
   data: z.array(
     z.object({
@@ -18,10 +15,7 @@ const ZdrEndpoints = z.object({
   ),
 });
 
-/**
- * The model's endpoints on OpenRouter's Zero Data Retention list: how many,
- * their provider names and the highest price among them.
- */
+// The highest price, so the estimate bounds whichever endpoint OpenRouter routes to.
 export async function zdrEndpoints(model: string): Promise<{
   readonly count: number;
   readonly names: ReadonlySet<string>;
@@ -46,8 +40,7 @@ export async function zdrEndpoints(model: string): Promise<{
   };
 }
 
-// 3 characters a token is below a tokenizer's average for English and code,
-// and the pilot measured up to 1.25 times that, so the count is high.
+// 3 characters a token, times the pilot's measured 1.25, overcounts on purpose.
 const promptTokens = (
   job: Job,
   examples: readonly Example[],
@@ -57,10 +50,6 @@ const promptTokens = (
   return Math.ceil(((system.length + text.length) / 3) * 1.25);
 };
 
-/**
- * The bound of a job's cost: the targets the calls of each stratum can reach,
- * their prompt tokens, and every call at its most output tokens.
- */
 export function jobEstimate(
   { job, examples, strata }: Plan,
   price: Price,

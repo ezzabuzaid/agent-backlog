@@ -15,18 +15,12 @@ import {
 import { Backlog } from '../sources/backlog.ts';
 
 // node --env-file=.env apps/eval/dataset/src/builders/lookup-context.ts
-// It writes the lookup queries with the context of their search, each corpus
-// item's history and the card that names their files to a fresh folder in
-// the system's temporary folder and prints the counts (#8281 screen 2).
 
-// The fields of a corpus or queries row that this script reads; a queries row
-// keeps every other field.
+// Loose, so a queries row keeps every other field.
 const IdRow = z.looseObject({ _id: z.string() });
 const QrelsRow = z.object({ 'query-id': z.string() });
 
-// The revision whose lookup qrels hold only the pairs whose search showed the
-// item. The search root, apps/eval/search/src/collections/agent-backlog.ts,
-// pins its own revision.
+// The revision whose lookup qrels hold only the pairs whose search showed the item.
 const PINNED = await datasetAt('2af7205b0a44aa9f0f623ea859b647e454e1df11');
 
 const QUERIES = ['queries.jsonl', 'fresh-queries.jsonl'];
@@ -34,8 +28,7 @@ const QRELS = ['search', 'similar'].flatMap((subset) =>
   ['dev', 'test', 'fresh'].map((split) => `qrels/${subset}/${split}.jsonl`),
 );
 
-// The history comes first: it reads no transcript, so a corpus item that the
-// backlog lacks stops the recipe before the long read.
+// The history comes first, so a corpus item the backlog lacks stops the recipe before the long transcript read.
 const backlog = Backlog.local();
 const { items: histories, firstEvent } = backlog.itemHistory();
 if (firstEvent === null) throw new Error('The backlog has no item event.');
@@ -62,8 +55,7 @@ const contexts = new Map<string, SearchContext>(
   searches.pairs.map(({ queryId, at, session }) => [queryId, { at, session }]),
 );
 
-// Not disposed: the folder outlives the script, so its files can be read at the
-// path that the script prints last.
+// Not disposed: the folder outlives the script, to be published from the printed path.
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-context-',
 );
@@ -74,19 +66,15 @@ await writeFile(
     QUERIES,
   ).toString(),
 );
-// Each corpus item's history, in the corpus order, so a system can take its
-// signals as of a query's time T (apps/eval/search/src/search/item-history.ts).
+// So a system can take an item's signals as of a query's time.
 await writeItemHistory(repo, corpus);
 const written: SearchContext[] = [];
 const lacking: string[] = [];
 for (const path of QUERIES) {
   const text = await readFile(PINNED, path, 'utf8');
   const lines = text.split('\n');
-  // The file's last line break leaves an empty last entry that is no row.
   const trailing = lines.at(-1) === '';
-  // Only the judged rows: the layout parses every row of the file with the
-  // lookup's QueryFormat, and an unjudged row is a pick the shown filter
-  // dropped, whose search no context is written for.
+  // The layout parses every row with the lookup's QueryFormat, and an unjudged row gets no context.
   const rows = (trailing ? lines.slice(0, -1) : lines).flatMap((row) => {
     const fields = IdRow.parse(JSON.parse(row));
     const { _id: queryId } = fields;
@@ -97,8 +85,7 @@ for (const path of QUERIES) {
       return [row];
     }
     written.push(context);
-    // The row was written by JSON.stringify, so it gives back every byte of
-    // the row with the context's fields after them.
+    // The row was written by JSON.stringify, so this keeps its bytes and appends the context.
     return [JSON.stringify({ ...fields, ...context })];
   });
   await writeFile(join(repo, path), rows.join('\n') + (trailing ? '\n' : ''));

@@ -17,8 +17,7 @@ import { Backlog, type Pair } from '../sources/backlog.ts';
 import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 
 const items = Backlog.local().items();
-// The text that agent-backlog's index searches with the title: the
-// description and the source, each one when it is not empty, one per line.
+// The text agent-backlog's index searches besides the title.
 const corpus = new MemoryCorpus(
   new Map(
     items.map(({ id, title, description, source }) => [
@@ -30,18 +29,14 @@ const corpus = new MemoryCorpus(
 const duplicates = new DuplicateNotes().pairs(items);
 const searches = await new AgentSearches(14).pairs(items);
 
-// A write adds the rows that the shared files lack and changes none, so each
-// build writes a fresh folder, outside the repository: its files hold the
-// private text of every backlog.
-// Not disposed: the folder outlives the script, so its files can be read at the
-// path that the script prints last.
+// Outside the repository, since its files hold private backlog text. Not disposed: the folder
+// outlives the script, to be published from the printed path.
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-',
 );
 await writeFile(join(repo, CARD), snapshotCard().toString());
 
-// The item an agent opened came from the list of the command it ran, so each
-// flag is a subset of its own.
+// The picked item came from the list its flag printed, so each flag is a subset of its own.
 const flags = Object.groupBy(searches.pairs, ({ flag }) => flag);
 for (const subset of ['search', 'similar'] as const) {
   const [dev, test] = halves(flags[subset] ?? []);
@@ -56,7 +51,7 @@ for (const subset of ['search', 'similar'] as const) {
     pairsCollection(corpus, test, { ignoreIdenticalIds: false }),
   );
 }
-// Each duplicate query is an item's title, and the item is in the corpus.
+// Each duplicate query is an item's title, and the item itself is in the corpus.
 await write(
   'duplicate',
   'test',
@@ -84,11 +79,7 @@ console.log(
   }),
 );
 
-// The pairs sorted by the sha256 of each query id, the first half (rounded
-// up) dev and the rest test, so the halves are equal and the split depends on
-// neither the query's text nor any score. Dev picks a system and test
-// confirms it once, as PyTerrier tunes on train topics and reports on test
-// topics.
+// Split by the hash of the query id, so it depends on neither the query's text nor any score.
 function halves(
   pairs: readonly Pair[],
 ): [dev: readonly Pair[], test: readonly Pair[]] {

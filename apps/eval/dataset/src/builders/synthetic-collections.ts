@@ -18,11 +18,8 @@ import { type Real, plan } from '../synthetic/plan.ts';
 import { type Document, type Job } from '../synthetic/prompt.ts';
 import { jobEstimate, zdrEndpoints } from '../synthetic/zdr-endpoints.ts';
 
-// node --env-file=.env apps/eval/dataset/src/builders/synthetic-collections.ts
-//   [estimate | write]
-// estimate prints the bound of the cost and sends nothing; write also
-// generates the queries and writes the subsets to a fresh folder in the
-// system's temporary folder, whose files the publish-update target publishes.
+// node --env-file=.env apps/eval/dataset/src/builders/synthetic-collections.ts [estimate | write]
+// estimate sends nothing; write generates the queries into a temporary folder for publish-update.
 
 const { positionals } = parseArgs({ allowPositionals: true });
 const step = positionals[0] ?? 'estimate';
@@ -31,18 +28,15 @@ if (step !== 'estimate' && step !== 'write')
 
 const SNAPSHOT = await datasetAt('930a600d180c24734a2ece009fa99c8098b43910');
 
-// The model that the pilot of #8214 picked for both jobs, at the settings it
-// was measured with.
+// The pilot's pick, at the settings it was measured with.
 const MODEL = 'qwen/qwen4-35b-a3b';
 const MAX_OUTPUT_TOKENS = 256;
 const KEPT = 300;
-// The pilot kept half of its similar queries; a job that needs more calls
-// than this stops before it spends past the estimate.
+// The pilot kept half of its similar queries; a job stops here so it never spends past the estimate.
 const MAX_CALLS = 4 * KEPT;
-// Ezz's approval of #8214's full run, in dollars.
+// Dollars.
 const BUDGET = 10;
-// The pilot's seeds: the same examples, and its targets' order, of which
-// this run takes the targets after the pilot's.
+// The pilot's seed, so this run keeps its examples and takes the targets after the pilot's.
 const SEED = '8214-step2a';
 const EXAMPLES = 8;
 const PILOT_TARGETS = 40;
@@ -77,8 +71,7 @@ const real = async (subset: string, split: string): Promise<Real[]> => {
   });
 };
 const similarDev = await real('similar', 'dev');
-// A duplicate pair counts when the item it names was filed before the query
-// item, so the agent could have found it (#8233).
+// Only an item filed before the query item could have been found.
 const duplicates = (await real('duplicate', 'test')).filter(
   ({ id, answer }) => Number(answer) < Number(id),
 );
@@ -86,7 +79,6 @@ const reals: Record<Job, readonly Real[]> = {
   similar: [...similarDev, ...(await real('similar', 'test'))],
   duplicate: duplicates,
 };
-// Few-shot examples come from real dev queries only.
 const examplePool: Record<Job, readonly Real[]> = {
   similar: similarDev,
   duplicate: duplicates,
@@ -124,7 +116,7 @@ const estimate = jobs.reduce((total, jobPlan) => {
 console.log(
   `${MODEL} on ${endpoints.count} ZDR endpoints, at most $${(endpoints.price.prompt * 1e6).toFixed(3)} in and $${(endpoints.price.completion * 1e6).toFixed(3)} out per million tokens: at most $${estimate.toFixed(4)} of the $${BUDGET} budget.`,
 );
-// A call to the model is paid, so the bound decides before any call.
+// A call is paid, so the bound decides before any call.
 if (estimate > BUDGET)
   throw new Error(`The estimate is above the budget; nothing is sent.`);
 if (step === 'estimate') process.exit(0);
@@ -142,14 +134,11 @@ const model = zdrModel(MODEL, store, {
 const semaphore = new SemaphoreSlim(8);
 const served = new Map<string, number>();
 
-// Not disposed: the folder outlives the script, so its files can be read at the
-// path that the script prints last.
+// Not disposed: the folder outlives the script, to be published from the printed path.
 const { path: repo } = await new TemporaryFiles().directory(
   'agent-backlog-search-synthetic-',
 );
-// The snapshot's corpus, so every write keeps its bytes, and a card whose
-// configs send each subset's queries to a file of its own, so queries.jsonl
-// keeps its bytes too.
+// The snapshot's corpus and a card with a queries file per subset, so both existing files keep their bytes.
 const corpusBytes = await readFile(SNAPSHOT, 'corpus.jsonl');
 await writeFile(join(repo, 'corpus.jsonl'), corpusBytes);
 await writeFile(
@@ -165,8 +154,6 @@ console.log(
   `Spent $${spent.toFixed(4)}; ${hits.size} answers came from the cache. Served by ${[...served].map(([endpoint, count]) => `${endpoint} ${count}`).join(', ')}, all on the ZDR list.`,
 );
 
-// Each job's synthetic subset, written to the folder; it returns what the
-// calls that the cache did not answer cost.
 async function writeSubsets(): Promise<number> {
   let spent = 0;
   for (const jobPlan of jobs) {
@@ -189,8 +176,7 @@ async function writeSubsets(): Promise<number> {
     console.log(
       `${jobPlan.job}: ${generated.calls} calls, ${generated.pairs.length} queries kept.`,
     );
-    // A synthetic query is no document of the corpus, and its id is no item's,
-    // so the scorer keeps every ranked item, its answer too.
+    // A synthetic query's id is no item's, so the scorer must keep every ranked item.
     await new HfDatasetLayout({
       subset: `${jobPlan.job}-synthetic`,
       split: 'test',

@@ -20,16 +20,12 @@ import {
   prompt,
 } from './prompt.ts';
 
-// The cache of every generation, so a re-run pays nothing: this project's own
-// file, begun on 2026-12-16 (#8778) as a copy of the search root's cache
-// (apps/eval/search/src/indexing/collection-index.ts). Its table and store are
-// written twice (strike 2): mirror a change in both files.
+// Strike-2 copy of apps/eval/search/src/indexing/collection-index.ts's cache: mirror a change in both.
 const CACHE = fileURLToPath(
   new URL('../../output/cache/model-cache.sqlite', import.meta.url),
 );
 const CACHE_TABLE = 'model_cache';
 
-/** The store of the model cache; the scope closes its database. */
 export function modelCache(scope: DisposableStack): ModelCacheStore {
   const database = open(CACHE, { timeout: 10_000 });
   scope.defer(() => database.close());
@@ -38,13 +34,7 @@ export function modelCache(scope: DisposableStack): ModelCacheStore {
   });
 }
 
-/**
- * A chat model on OpenRouter that only Zero Data Retention endpoints may
- * serve (provider routing `zdr`): OpenRouter refuses the call when the model
- * has none. Each answer is kept in the store, and a kept answer calls nothing.
- * A query is one line, so the model reasons at the least effort its endpoints
- * take: `none`, or `minimal` where reasoning cannot be turned off.
- */
+// A query is one line, so reasoning takes the least effort the endpoints allow.
 export function zdrModel(
   modelId: string,
   store: ModelCacheStore,
@@ -69,7 +59,6 @@ export function zdrModel(
   });
 }
 
-/** What one call gave: the query, the endpoint that served it and its cost. */
 export type Synthesized = {
   readonly query: string;
   readonly finishReason: string;
@@ -80,13 +69,11 @@ export type Synthesized = {
   readonly outputTokens: number | undefined;
 };
 
-// The fields of OpenRouter's provider metadata that a generation reads.
 const OpenRouterMetadata = z.object({
   provider: z.string().optional(),
   usage: z.object({ cost: z.number().optional() }).optional(),
 });
 
-/** The query that the model writes for the target, on its first line. */
 export async function synthesize(
   model: ReturnType<typeof zdrModel>,
   job: Job,

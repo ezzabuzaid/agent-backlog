@@ -1,20 +1,18 @@
 import { type Document, type Example, type Job } from './prompt.ts';
 import { overlap, quantile, sampleTargets, seeded } from './sampling.ts';
 
-/** A real query, its id and the item that answers it. */
 export type Real = {
   readonly id: string;
   readonly query: string;
   readonly answer: string;
 };
 
-/** Targets of one status in the seeded order, and how many of them to keep. */
+/** Targets of one status (done or not) in the seeded order. */
 export type Stratum = {
   readonly order: readonly Document[];
   readonly quota: number;
 };
 
-/** A job's few-shot examples, its targets and its overlap limit. */
 export type Plan = {
   readonly job: Job;
   readonly examples: readonly Example[];
@@ -22,11 +20,7 @@ export type Plan = {
   readonly limit: number;
 };
 
-/**
- * The plan of one job: examples from its pool, then the targets after the
- * pilot's in the status mix of its real answers, and the overlap limit at the
- * 90th percentile of its real queries.
- */
+// Targets follow the pilot's, in the status mix of the job's real answers.
 export function plan({
   job,
   items,
@@ -72,7 +66,6 @@ export function plan({
     });
   const pilot = sample(pilotTargets, doneShare, exampleIds);
   const exclude = new Set([...exampleIds, ...pilot.map(({ id }) => id)]);
-  // Each status in the seeded order, to walk down until its share is kept.
   const doneKept = Math.round(kept * doneShare);
   const strata = [
     { order: sample(items.length, 1, exclude), quota: doneKept },
