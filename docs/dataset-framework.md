@@ -176,15 +176,15 @@ A gap found later is verified the same way (file and line, and a probe for behav
 
 ## Status
 
-| Step                                                                                                                                | State                            | Record                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------------------- |
-| A. trajectory gives tool calls with results, exports `walkSteps`                                                                    | done                             | deepagents aefc4fc (7.118.0), a0b6f7a (7.119.0) |
-| B. `coding-agent-sessions` source: `sessions`, `steps`, `tool_calls`; never deletes                                                 | done                             | 765e15c, 3af0dc6, fa05a6b                       |
-| C. `extract` into `bronze.sqlite`; backup uploaded                                                                                  | done                             | c1c39ae; HF commit 957e01f                      |
-| D. `build`: silver and gold tables                                                                                                  | next                             | #8990                                           |
-| E. `synthesize` in the new shape                                                                                                    | to do                            | #8990                                           |
-| C2. the layer split: `bronze.sqlite` apart from `warehouse.sqlite`; `src/bronze`, `src/silver` and `src/gold`; the direction test   | to do                            | #9352                                           |
-| C3. the framework and the Claude Code source move to littlebit, once littlebit publishes                                            | to do                            | #9370                                           |
-| C4. `@agent-backlog/datasets`: paper accepted, scaffolded; units Release → GroupRoles → Split/Subset → ReleaseLock → DatasetBuilder | in progress                      | 8612386, 867f7c3, d4eb6be; #8990                |
-| F. delete the old builders and rewrite the README                                                                                   | to do                            | #8990, closes #8991, #8992, #8993               |
-| G. first release: `publish`, re-pin the search eval                                                                                 | waits for Ezz's go and elt #9250 | #8990                                           |
+| Step                                                                                                                                      | State                            | Record                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------------------- |
+| A. trajectory gives tool calls with results, exports `walkSteps`                                                                          | done                             | deepagents aefc4fc (7.118.0), a0b6f7a (7.119.0) |
+| B. `coding-agent-sessions` source: `sessions`, `steps`, `tool_calls`; never deletes                                                       | done                             | 765e15c, 3af0dc6, fa05a6b                       |
+| C. `extract` into `bronze.sqlite`; backup uploaded                                                                                        | done                             | c1c39ae; HF commit 957e01f                      |
+| D. `build`: silver and gold tables                                                                                                        | next                             | #8990                                           |
+| E. `synthesize` in the new shape                                                                                                          | to do                            | #8990                                           |
+| C2. the layer split: `bronze.sqlite` apart from `warehouse.sqlite`; `src/bronze`, `src/silver` and `src/gold`; the direction test         | to do                            | #9352                                           |
+| C3. the framework and the Claude Code source move to littlebit, once littlebit publishes                                                  | to do                            | #9370                                           |
+| C4. `@agent-backlog/datasets`: paper accepted, scaffolded, Release and GroupRoles built; next Split/Subset → ReleaseLock → DatasetBuilder | in progress                      | 8612386, 867f7c3, d4eb6be; #8990                |
+| F. delete the old builders and rewrite the README                                                                                         | to do                            | #8990, closes #8991, #8992, #8993               |
+| G. first release: `publish`, re-pin the search eval                                                                                       | waits for Ezz's go and elt #9250 | #8990                                           |
