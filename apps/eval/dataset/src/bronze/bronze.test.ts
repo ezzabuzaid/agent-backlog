@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
@@ -10,8 +10,6 @@ import { extract } from './bronze.ts';
 
 const A = '7f1c2a90-0000-4000-8000-0000000000a1';
 
-// The entries take their shape from @agent-backlog/coding-agent-sessions'
-// test fixtures, as Claude Code 2.1.332 writes them.
 type Entry = Record<string, unknown>;
 
 const common = (sessionId: string, at: Date) => ({
@@ -131,15 +129,20 @@ test('extract copies the transcripts into bronze once, and a second run with no 
   );
 });
 
-test('extract refuses a cleanupPeriodDays that Claude Code itself rejects', async () => {
+test('a transcript removed from Claude Code keeps its rows in bronze', async () => {
   await using dir = await new TemporaryFiles().directory('bronze-');
   const root = join(dir.path, 'claude');
   const path = join(dir.path, 'raw', 'bronze.sqlite');
-  await mkdir(root, { recursive: true });
-  await writeFile(
-    join(root, 'settings.json'),
-    JSON.stringify({ cleanupPeriodDays: 0 }),
-  );
+  const at = new Date(Date.now() - 86_400_000);
+  await transcript(root, A, backlogSearch(A, at), at);
+  await extract({ root, path });
 
-  await assert.rejects(extract({ root, path }), { name: 'ZodError' });
+  await rm(join(root, 'projects', '-work', `${A}.jsonl`));
+  const after = await extract({ root, path });
+
+  assert.deepEqual(after, [
+    { stream: 'sessions', written: 0, deleted: 0, rows: 1 },
+    { stream: 'steps', written: 0, deleted: 0, rows: 2 },
+    { stream: 'tool_calls', written: 0, deleted: 0, rows: 1 },
+  ]);
 });

@@ -37,7 +37,7 @@ const properties = {
     format: 'date-time',
     precision: 3,
     description:
-      'The last change of the session’s transcript, in UTC: its file time when the store listed it. The agent deletes a transcript by this age, so a row whose session the agent removed after its retention stays.',
+      'The last change of the session’s transcript, in UTC: its file time when the store listed it.',
   },
 } as const;
 
@@ -53,8 +53,6 @@ export const sessionsStream = new Stream({
   primaryKey: ['session_id'],
   supportedSyncModes: ['full_refresh', 'incremental'],
   sourceDefinedCursor: true,
-  emitsDeletes: true,
-  expiresBy: 'changed_at',
 });
 
 export function sessionRecords(

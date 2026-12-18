@@ -12,7 +12,6 @@ import {
   type CopyConfiguration,
   type ExtractionCoverage,
   type PartitionStates,
-  type PipelineClock,
   Source,
   type SourceMessage,
   type Stream,
@@ -20,7 +19,6 @@ import {
   resumeGroupedSnapshot,
 } from '@eltjs/elt';
 import { Period } from '@zukhruf/async';
-import { Retention } from '@zukhruf/snapshot-differential';
 
 import { sessionRecords, sessionsStream } from './streams/sessions-stream.ts';
 import { stepRecords, stepsStream } from './streams/steps-stream.ts';
@@ -49,31 +47,22 @@ const decoderVersion = trajectoryPackage.version;
 // its own.
 const pollIntervalMs = 60_000;
 
-const dayMs = 86_400_000;
-const firstYear = Date.parse('0001-01-01T00:00:00.000Z');
-// The agent deletes by its own clock before a read sees the result; an hour
-// inside the limit absorbs a daylight-saving shift (as source-apple-safari).
-const marginMs = 3_600_000;
-
 // One listing of the store for a read, so every stream covers the same
-// sessions, and the instant from which the agent keeps transcripts.
+// sessions.
 class StoreRead<Session> implements AsyncDisposable {
   readonly listings: readonly Listing<Session>[];
-  readonly horizon: string;
 
-  constructor(listings: readonly Listing<Session>[], horizon: string) {
+  constructor(listings: readonly Listing<Session>[]) {
     this.listings = listings;
-    this.horizon = horizon;
   }
 
   async [Symbol.asyncDispose]() {}
 }
 
 // Copies the sessions of one coding agent's trajectory store: one row per
-// session, one per step and one per tool call of it and of its subagents. `retentionDays` is how
-// long the agent keeps a transcript after its last change (Claude Code's
-// cleanupPeriodDays); a row whose transcript the agent removed after that
-// stays.
+// session, one per step and one per tool call of it and of its subagents. The
+// streams declare no deletions: a transcript the store no longer lists keeps
+// its rows, whether the agent cleaned it up, moved it or failed to list it.
 export class CodingAgentSessionsSource<Session> extends Source<
   StoreRead<Session>
 > {
@@ -83,23 +72,11 @@ export class CodingAgentSessionsSource<Session> extends Source<
   readonly steps = catalog.get(stepsStream.name);
   readonly toolCalls = catalog.get(toolCallsStream.name);
   readonly store: Store<Session>;
-  readonly retentionDays: number;
 
-  constructor({
-    store,
-    retentionDays,
-  }: {
-    store: Store<Session>;
-    retentionDays: number;
-  }) {
+  constructor({ store }: { store: Store<Session> }) {
     super();
-    if (!Number.isInteger(retentionDays) || retentionDays < 1)
-      throw new RangeError(
-        `retentionDays must be a whole number of days from 1; got ${retentionDays}`,
-      );
     this.identity = `coding-agent-sessions:${store.adapter.agent}`;
     this.store = store;
-    this.retentionDays = retentionDays;
     Object.freeze(this);
   }
 
@@ -107,23 +84,15 @@ export class CodingAgentSessionsSource<Session> extends Source<
     _streams: readonly Stream[],
     _signal: AbortSignal | undefined,
     _states: unknown,
-    clock: PipelineClock,
   ): Promise<StoreRead<Session>> {
-    const horizon = new Date(
-      Math.max(
-        firstYear,
-        clock.Date.now() - this.retentionDays * dayMs + marginMs,
-      ),
-    ).toISOString();
     return new StoreRead(
       await Array.fromAsync(this.store.sessions({ since: new Date(0) })),
-      horizon,
     );
   }
 
   override coverage(): ExtractionCoverage {
     return {
-      description: `Every session the ${this.store.adapter.agent} store holds now, with its subagents. A session the agent removed within its retention of ${this.retentionDays} days is deleted; one it removed after stays.`,
+      description: `Every session the ${this.store.adapter.agent} store has listed, with its subagents. A session the store no longer lists keeps its rows.`,
       selection: {},
     };
   }
@@ -175,7 +144,7 @@ export class CodingAgentSessionsSource<Session> extends Source<
       })),
       snapshot,
       states,
-      { policy: new Retention(read.horizon), signal },
+      { signal },
     );
   }
 }

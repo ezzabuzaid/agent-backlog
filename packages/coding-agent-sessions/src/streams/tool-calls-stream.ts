@@ -40,8 +40,7 @@ const properties = {
     type: 'string',
     format: 'date-time',
     precision: 3,
-    description:
-      'When the agent wrote the step that made the call, in UTC. The agent deletes a whole transcript once its last change is older than its retention, so a call is never kept longer than its own time; a row whose session the agent removed after that stays.',
+    description: 'When the agent wrote the step that made the call, in UTC.',
   },
   tool: {
     type: 'string',
@@ -83,8 +82,6 @@ export const toolCallsStream = new Stream({
   primaryKey: ['session_id', 'trajectory_id', 'tool_call_id'],
   supportedSyncModes: ['full_refresh', 'incremental'],
   sourceDefinedCursor: true,
-  emitsDeletes: true,
-  expiresBy: 'timestamp',
 });
 
 // A call without a time is a transcript this source cannot place, as a step

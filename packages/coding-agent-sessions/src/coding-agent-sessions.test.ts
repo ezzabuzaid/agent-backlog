@@ -192,10 +192,9 @@ function headlessSession(root: string, at: Date) {
 
 // A pipeline that copies every stream of a Claude Code store at `root` into a
 // SQLite file in `directory`.
-function copy(root: string, directory: string, retentionDays = 30) {
+function copy(root: string, directory: string) {
   const source = new CodingAgentSessionsSource({
     store: new ClaudeCodeStore({ root }),
-    retentionDays,
   });
   const out = join(directory, 'out.sqlite');
   const destination = new SQLiteDestination({ path: out });
@@ -507,40 +506,24 @@ test('a second pass over unchanged transcripts writes nothing, and an appended s
   );
 });
 
-test('a transcript removed within its retention deletes its rows', async () => {
+test('a transcript removed from the store keeps its sessions, steps and tool calls rows', async () => {
   await using dir = await new TemporaryFiles().directory('sessions-removed-');
   const at = new Date(Date.now() - dayMs);
-  const path = await headlessSession(dir.path, at);
-  await sessionWithSubagent(dir.path, at);
-  const { read, written } = copy(dir.path, dir.path, 30);
+  const later = new Date(at.getTime() + 60_000);
+  await sessionWithToolCalls(dir.path, at, later);
+  await headlessSession(dir.path, at);
+  const { read, written } = copy(dir.path, dir.path);
   await written();
-
-  await rm(path);
-  const counts = await written();
-
-  assert.deepEqual(counts, {
-    sessions: { count: 0, deleted: 1 },
-    steps: { count: 0, deleted: 2 },
-    tool_calls: { count: 0, deleted: 0 },
+  const everything = () => ({
+    sessions: read('select * from sessions order by session_id'),
+    steps: read(stepsQuery),
+    toolCalls: read(
+      'select * from tool_calls order by session_id, trajectory_id, tool_call_id',
+    ),
   });
-  assert.deepEqual(read('select session_id from sessions'), [
-    { session_id: A },
-  ]);
-  assert.deepEqual(
-    read(`select count(*) n from steps where session_id = '${B}'`),
-    [{ n: 0 }],
-  );
-});
+  const before = everything();
 
-test('a transcript the agent removed after its retention keeps its rows', async () => {
-  await using dir = await new TemporaryFiles().directory('sessions-expired-');
-  const old = new Date(Date.now() - 40 * dayMs);
-  const path = await headlessSession(dir.path, old);
-  await sessionWithSubagent(dir.path, new Date(Date.now() - dayMs));
-  const { read, written } = copy(dir.path, dir.path, 30);
-  await written();
-
-  await rm(path);
+  await rm(join(dir.path, 'projects', '-work'), { recursive: true });
   const counts = await written();
 
   assert.deepEqual(counts, {
@@ -548,22 +531,8 @@ test('a transcript the agent removed after its retention keeps its rows', async 
     steps: { count: 0, deleted: 0 },
     tool_calls: { count: 0, deleted: 0 },
   });
-  assert.deepEqual(
-    read('select session_id from sessions order by session_id'),
-    [{ session_id: A }, { session_id: B }],
-  );
-  assert.deepEqual(
-    read(`select count(*) n from steps where session_id = '${B}'`),
-    [{ n: 2 }],
-  );
-});
-
-test('a retention of part of a day is refused', async () => {
-  await using dir = await new TemporaryFiles().directory('sessions-retention-');
-  const store = new ClaudeCodeStore({ root: dir.path });
-
-  assert.throws(
-    () => new CodingAgentSessionsSource({ store, retentionDays: 0.5 }),
-    RangeError,
-  );
+  assert.deepEqual(everything(), before);
+  assert.deepEqual(read('select distinct session_id from tool_calls'), [
+    { session_id: D },
+  ]);
 });

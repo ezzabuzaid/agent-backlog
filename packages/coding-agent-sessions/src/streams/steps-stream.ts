@@ -37,8 +37,7 @@ const properties = {
     type: 'string',
     format: 'date-time',
     precision: 3,
-    description:
-      'When the agent wrote the step, in UTC. The agent deletes a whole transcript once its last change is older than its retention, so a step is never kept longer than its own time; a row whose session the agent removed after that stays.',
+    description: 'When the agent wrote the step, in UTC.',
   },
   message: {
     type: 'string',
@@ -64,8 +63,6 @@ export const stepsStream = new Stream({
   primaryKey: ['session_id', 'trajectory_id', 'step_id'],
   supportedSyncModes: ['full_refresh', 'incremental'],
   sourceDefinedCursor: true,
-  emitsDeletes: true,
-  expiresBy: 'timestamp',
 });
 
 function text(message: Step['message']): string {
