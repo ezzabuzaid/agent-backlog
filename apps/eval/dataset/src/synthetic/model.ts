@@ -1,11 +1,12 @@
 import { fileURLToPath } from 'node:url';
 
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
+import { SqliteDatabase } from '@zukhruf/database/sqlite';
 import {
   type LanguageModelCacheHit,
+  ModelCacheStore,
   cacheMiddleware,
 } from '@zukhruf/model-middleware';
-import { SqliteModelCacheStore } from '@zukhruf/model-middleware/sqlite';
 import { open } from '@zukhruf/sqlite-open';
 import { generateText, wrapLanguageModel } from 'ai';
 import { z } from 'zod';
@@ -29,13 +30,12 @@ const CACHE = fileURLToPath(
 const CACHE_TABLE = 'model_cache';
 
 /** The store of the model cache; the scope closes its database. */
-export function modelCache(scope: DisposableStack): SqliteModelCacheStore {
+export function modelCache(scope: DisposableStack): ModelCacheStore {
   const database = open(CACHE, { timeout: 10_000 });
   scope.defer(() => database.close());
-  SqliteModelCacheStore.declaration(CACHE_TABLE).apply(database, {
-    rows: 'keep',
+  return new ModelCacheStore(new SqliteDatabase(database), {
+    table: CACHE_TABLE,
   });
-  return new SqliteModelCacheStore({ database, table: CACHE_TABLE });
 }
 
 /**
@@ -47,7 +47,7 @@ export function modelCache(scope: DisposableStack): SqliteModelCacheStore {
  */
 export function zdrModel(
   modelId: string,
-  store: SqliteModelCacheStore,
+  store: ModelCacheStore,
   {
     reasoning,
     onHit,

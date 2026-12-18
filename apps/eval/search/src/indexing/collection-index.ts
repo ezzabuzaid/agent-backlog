@@ -7,10 +7,13 @@ import { SQLiteSyncHistory, warehouse } from '@eltjs/elt-sqlite';
 import type { ChunkingOptions } from '@eltjs/vectorizer/sqlite';
 import { Tokenizer } from '@huggingface/tokenizers';
 import { SemaphoreSlim } from '@zukhruf/async';
+import { SqliteDatabase } from '@zukhruf/database/sqlite';
 import type { Topics } from '@zukhruf/evals/ranking';
 import { readFile } from '@zukhruf/fs';
-import { embeddingCacheMiddleware } from '@zukhruf/model-middleware';
-import { SqliteModelCacheStore } from '@zukhruf/model-middleware/sqlite';
+import {
+  ModelCacheStore,
+  embeddingCacheMiddleware,
+} from '@zukhruf/model-middleware';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 
@@ -61,11 +64,7 @@ export async function indexCollection(
   await mkdir(INDEXES, { recursive: true });
   const cache = open(CACHE, { timeout: 10_000 });
   scope.defer(() => cache.close());
-  SqliteModelCacheStore.declaration(CACHE_TABLE).apply(cache, {
-    rows: 'keep',
-  });
-  const store = new SqliteModelCacheStore({
-    database: cache,
+  const store = new ModelCacheStore(new SqliteDatabase(cache), {
     table: CACHE_TABLE,
   });
   const model = wrapEmbeddingModel({

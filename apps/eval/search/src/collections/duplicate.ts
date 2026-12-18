@@ -1,7 +1,7 @@
 import { CollectionLoader } from '@capricious/cli/collection';
 import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 
-import { dataset, scale } from './agent-backlog.ts';
+import { dataset, grades } from './agent-backlog.ts';
 
 // Each query is an item's title, and the item is in the corpus, so score drops
 // it. There is no dev split (#8233): test is where the systems are compared,
@@ -10,6 +10,6 @@ import { dataset, scale } from './agent-backlog.ts';
 export default new CollectionLoader(
   dataset,
   (split) => new HfDatasetLayout({ subset: 'duplicate', split }),
-  scale,
+  grades,
   { ignoreIdenticalIds: true, splits: ['test', 'fresh'] },
 );

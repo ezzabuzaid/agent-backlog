@@ -1,4 +1,4 @@
-import type { GradeScale } from '@capricious/assessor';
+import { HumanGrades } from '@capricious/cli/collection';
 
 import { hfDownload } from '../hf-download.ts';
 import '../startup.ts';
@@ -19,4 +19,7 @@ export const dataset = await hfDownload(
 
 // A person's or an agent's act gives each pair a 1. A judge's 2 or more counts
 // as that 1: TREC DL's relevance level for UMBRELA's 0 to 3.
-export const scale: GradeScale = { relevance: 'binary', relevanceLevel: 2 };
+export const grades = new HumanGrades({
+  relevance: 'binary',
+  relevanceLevel: 2,
+});
