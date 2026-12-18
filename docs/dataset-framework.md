@@ -61,7 +61,7 @@ Properties every build keeps: idempotent (running twice changes nothing), determ
 
 **Redaction.** Secrets are stripped at ingestion, before they land, because a credential has no analytic value (data minimization). Masking after landing is for sensitive values a consumer still needs; this framework has none today.
 
-**Publishing.** Gold lives in the warehouse. The framework's last step writes it out as the consumer's format (for Hugging Face, `HfDatasetLayout` files and the card) and checks that no released set changed against the commit the consumer pins. Uploading is the consumer's own tool, the `hf` CLI, run as an Nx target; it prints the new commit, and moving a consumer's pin is a separate step.
+**Publishing.** Gold lives in the warehouse. The framework's last step writes it out as the consumer's format (for Hugging Face, `HfDatasetLayout` files and the card) and checks that no released set changed against the commit the consumer pins. Uploading is the consumer's own tool, the `hf` CLI, run as an Nx target; it prints the new commit, and moving a consumer's pin is a separate step. A Hugging Face dataset is a git repository: each upload is a commit, a consumer pins its 40-character id (or a tag), and old commits stay readable, so a pinned release never changes. Storage is Xet, which uploads only changed chunks, so re-uploading a growing file costs about its diff. The Hub reads Parquet, CSV/TSV, JSON/JSONL, Arrow and a few media formats, not SQLite, so gold is converted to parquet before upload; an elt destination that writes those files directly is elt #9310.
 
 ## The agent-backlog search eval in this shape
 
@@ -116,6 +116,7 @@ Verified 2026-12-18 against source and with probes (reports `~/.claude/scratch/r
 | later | elt #9252                             | no partitions on derived datasets                                                                                        | per-day rebuilds and backfills                                                          |
 | later | elt #9251                             | no lineage beyond a 1:1 key                                                                                              | tracing gold to bronze                                                                  |
 | later | elt #9208                             | no redaction stage at ingestion                                                                                          | the redacted backup (#9209)                                                             |
+| later | elt #9310                             | no destination writes Hugging Face dataset files (parquet per config and split, with the card)                           | conversion code after the pipeline                                                      |
 | later | elt #9100                             | a stream schema cannot express a discriminated row                                                                       | type safety                                                                             |
 | later | deepagents #9076, #9089, #9081, #9077 | full persisted outputs; entrypoint and run chain on a listing; per-agent call fields; listing reads 64 KB per transcript | other golds; speed                                                                      |
 
