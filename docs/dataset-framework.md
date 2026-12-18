@@ -87,11 +87,11 @@ backlog.items ───────► silver.duplicate_pairs ──────
 backlog.items ───────► gold.corpus ───────────────────────────┴─► gold.qrels ───┘
 ```
 
-| Layer  | Tables                                                                                                                                                                                                                 | State             |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| Bronze | `sessions`, `steps`, `tool_calls` of every Claude Code session on the machine                                                                                                                                          | built (`extract`) |
-| Silver | `backlog_calls` (each agent-backlog call parsed: search, list or pick, query, flag, item), `lookups` (a search paired with the next pick, with the shown rule, time and session), `duplicate_pairs` (from item notes)  | to build          |
-| Gold   | `corpus(_id, title, text)`, `queries(_id, text, at, session, subset, split)`, `qrels(query-id, corpus-id, score, subset, split)`; subsets `search`, `similar`, `duplicate`, `similar-synthetic`, `duplicate-synthetic` | to build          |
+| Layer  | Tables                                                                                                                                                                                                                                                       | State             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| Bronze | `sessions`, `steps`, `tool_calls` of every Claude Code session on the machine                                                                                                                                                                                | built (`extract`) |
+| Silver | `backlog_calls` (rule: each agent-backlog call parsed: search, list or pick, query, flag, item, the ids its output printed), `lookups` (SQL: a search paired with the next pick, with the shown rule, time and session), `duplicate_pairs` (from item notes) | to build          |
+| Gold   | `corpus(_id, title, text)`, `queries(_id, text, at, session, subset, split)`, `qrels(query-id, corpus-id, score, subset, split)`; subsets `search`, `similar`, `duplicate`, `similar-synthetic`, `duplicate-synthetic`                                       | to build          |
 
 Commands, as Nx targets of `eval-dataset`:
 
@@ -141,6 +141,7 @@ A gap found later is verified the same way (file and line, and a probe for behav
 - Model a new dataset as assets in the three layers. Do not write a script that edits a published dataset.
 - Bronze copies the source as it is and never deletes; choosing columns, parsing and pairing are silver.
 - Put a rule that changes rows behind a rule version, so its asset and everything below it rebuild.
+- A step that reads one input row and needs code (a shell grammar, a regex, a hash SQLite lacks) is a rule (`ComputedDataset`); a step that relates rows (pair, order, join, group, select) is SQL (`View`). A rule writes what a later SQL step needs as columns, so no SQL step calls code: `backlog_calls` stores each call's transcript, order, line and the item ids its output printed; `lookups` pairs each pick with the call before it (`LAG`) when that call is a search. Checked on 2026-12-18 against the old state machine on seven cases (search then pick, a list between, two picks, two searches, a pick alone, one line, an unprinted pick): same pairs, same shown values.
 - Give each query its role once from its normalized text and its release from when it was first seen, store both, and declare each split as a selection over them with a minimum size.
 - Gold uses the consumer's own format and names; publishing is a separate step, and a paid regrade waits for Ezz's go.
 - Use elt for sources, copies and derived datasets; use `@zukhruf/evals` for gold; read sessions only through `@deepagents/trajectory`. A missing capability is filed in its owner repo, not built around in this repo.
