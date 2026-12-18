@@ -17,7 +17,7 @@ import type { Declaration } from './warehouse.ts';
 
 // Raise it whenever the grammar, the shown rule or this rule changes the calls
 // of an unchanged tool call, so each one is parsed again.
-const ruleVersion = 1;
+const ruleVersion = 2;
 
 const output = {
   session_id: {

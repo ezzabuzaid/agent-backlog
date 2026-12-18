@@ -33,6 +33,18 @@ interface Grammar {
   ): { readonly name: string; readonly rest: readonly Word[] } | undefined;
 }
 
+/**
+ * The verb CLI took these before its command: its node:util parseArgs booleans
+ * (help ends the run instead), then its commander globals (b013249).
+ */
+const VERB_GLOBALS = new Set([
+  '--json',
+  '--all-repos',
+  '--yes',
+  '-y',
+  '--non-interactive',
+]);
+
 /** The older CLI, which older transcripts hold: the verb is the command. */
 const VERB: Grammar = {
   searches: new Map([
@@ -55,13 +67,19 @@ const VERB: Grammar = {
     'decide',
   ]),
   command(args) {
-    const [first] = args;
+    const [first, ...rest] = afterGlobals(args, VERB_GLOBALS);
     if (first?.kind !== 'known') return undefined;
-    return { name: first.value, rest: args.slice(1) };
+    return { name: first.value, rest };
   },
 };
 
 const NOUNS = new Set(['items', 'conditions', 'repos']);
+
+/**
+ * The boolean options of rootCommand in apps/cli, which commander takes before
+ * the noun and between noun and verb; -v and --help end the run instead.
+ */
+const NOUN_GLOBALS = new Set(['--json', '--non-interactive', '--no-color']);
 
 /** A noun with no verb, or with an option next, runs `<noun> list`. */
 const NOUN_VERB: Grammar = {
@@ -85,15 +103,17 @@ const NOUN_VERB: Grammar = {
     'conditions add',
   ]),
   command(args) {
-    const [first, second] = args;
-    if (first?.kind !== 'known') return undefined;
+    const [noun, ...afterNoun] = afterGlobals(args, NOUN_GLOBALS);
+    if (noun?.kind !== 'known') return undefined;
+    const fromVerb = afterGlobals(afterNoun, NOUN_GLOBALS);
+    const [verb] = fromVerb;
     if (
-      second === undefined ||
-      (second.kind === 'known' && second.value.startsWith('-'))
+      verb === undefined ||
+      (verb.kind === 'known' && verb.value.startsWith('-'))
     )
-      return { name: `${first.value} list`, rest: args.slice(1) };
-    if (second.kind !== 'known') return undefined;
-    return { name: `${first.value} ${second.value}`, rest: args.slice(2) };
+      return { name: `${noun.value} list`, rest: fromVerb };
+    if (verb.kind !== 'known') return undefined;
+    return { name: `${noun.value} ${verb.value}`, rest: fromVerb.slice(1) };
   },
 };
 
@@ -133,9 +153,9 @@ function backlogCall(
   { args }: ProgramCommand,
   line: BashCall,
 ): BacklogCall | undefined {
-  const [first] = args;
-  if (first?.kind !== 'known') return undefined;
-  const grammar = NOUNS.has(first.value) ? NOUN_VERB : VERB;
+  const [first] = afterGlobals(args, NOUN_GLOBALS);
+  const grammar =
+    first?.kind === 'known' && NOUNS.has(first.value) ? NOUN_VERB : VERB;
   const called = grammar.command(args);
   if (!called) return undefined;
   const { name, rest } = called;
@@ -154,6 +174,16 @@ function backlogCall(
     if (/^\d+$/.test(id)) return { kind: 'pick', id: Number(id), line };
   }
   return undefined;
+}
+
+function afterGlobals(
+  words: readonly Word[],
+  globals: ReadonlySet<string>,
+): readonly Word[] {
+  const start = words.findIndex(
+    (word) => word.kind !== 'known' || !globals.has(word.value),
+  );
+  return start === -1 ? [] : words.slice(start);
 }
 
 /** None when the flag's value holds an expansion the transcript does not know. */

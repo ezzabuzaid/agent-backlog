@@ -1,13 +1,11 @@
-import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ClaudeCodeStore } from '@deepagents/trajectory';
 import { Connection, Copy, Pipeline } from '@eltjs/elt';
 import {
-  SQLiteDestination,
+  type SQLiteDestination,
   SQLiteSyncHistory,
-  warehouse,
+  type SQLiteTable,
 } from '@eltjs/elt-sqlite';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { open } from '@zukhruf/sqlite-open';
@@ -15,10 +13,53 @@ import { z } from 'zod';
 
 import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
 
+import { openDestination } from '../destination.ts';
+
 // Git-ignored; move it, never delete it: the transcripts it copied may be gone.
 export const bronzePath = fileURLToPath(
   new URL('../../output/raw/bronze.sqlite', import.meta.url),
 );
+
+export type Bronze = {
+  readonly destination: SQLiteDestination;
+  readonly connection: Connection<SQLiteTable>;
+  /** Each table of bronze by the name of the stream it copies. */
+  readonly tables: ReadonlyMap<string, SQLiteTable>;
+};
+
+/**
+ * Bronze's file and the connection that copies the transcripts under `root`
+ * into it. A pipeline whose derived datasets read bronze runs this connection,
+ * since elt reads only a table that a copy of the same pipeline loads.
+ */
+export async function openBronze({
+  root,
+  path,
+}: {
+  root: string;
+  path: string;
+}): Promise<Bronze> {
+  const source = new CodingAgentSessionsSource({
+    store: new ClaudeCodeStore({ root }),
+  });
+  const destination = await openDestination(path);
+  const steps = [source.sessions, source.steps, source.toolCalls].map(
+    (stream) =>
+      new Copy(stream, destination.table(stream.name), {
+        id: stream.name,
+        syncMode: 'incremental',
+        destinationSyncMode: 'append_dedup',
+      }),
+  );
+  const tables = new Map(steps.map(({ from, to }) => [from.name, to]));
+  const connection = new Connection({
+    name: 'coding-agent-sessions',
+    source,
+    destination,
+    steps,
+  });
+  return { destination, connection, tables };
+}
 
 export type StreamCount = {
   readonly stream: string;
@@ -34,34 +75,11 @@ export async function extract({
   root: string;
   path: string;
 }): Promise<StreamCount[]> {
-  const source = new CodingAgentSessionsSource({
-    store: new ClaudeCodeStore({ root }),
-  });
-  // Private transcripts.
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const destination = new SQLiteDestination({ path });
-  {
-    using database = open(path);
-    warehouse.apply(database, { rows: 'keep' });
-  }
+  const { connection } = await openBronze({ root, path });
   const pipeline = new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
-    connections: [
-      new Connection({
-        name: 'coding-agent-sessions',
-        source,
-        destination,
-        steps: [source.sessions, source.steps, source.toolCalls].map(
-          (stream) =>
-            new Copy(stream, destination.table(stream.name), {
-              id: stream.name,
-              syncMode: 'incremental',
-              destinationSyncMode: 'append_dedup',
-            }),
-        ),
-      }),
-    ],
+    connections: [connection],
     admission: new SemaphoreSlim(1),
   });
   const results = await pipeline.run();

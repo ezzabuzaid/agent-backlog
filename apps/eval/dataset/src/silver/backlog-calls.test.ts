@@ -3,21 +3,15 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { ClaudeCodeStore } from '@deepagents/trajectory';
-import { Connection, Copy, Pipeline } from '@eltjs/elt';
-import {
-  SQLiteDestination,
-  SQLiteSyncHistory,
-  warehouse,
-} from '@eltjs/elt-sqlite';
+import { Pipeline } from '@eltjs/elt';
+import { SQLiteSyncHistory } from '@eltjs/elt-sqlite';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
-
+import { openBronze } from '../bronze/bronze.ts';
+import { openDestination } from '../destination.ts';
 import { silverBacklogCalls } from './backlog-calls.ts';
-import { openWarehouse } from './warehouse.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000b1';
 
@@ -99,36 +93,17 @@ async function build(folder: string, calls: readonly Bash[]) {
   await writeFile(file, transcript(at, calls));
   await utimes(file, at, at);
 
-  const source = new CodingAgentSessionsSource({
-    store: new ClaudeCodeStore({ root }),
-  });
-  const bronze = new SQLiteDestination({
+  const bronze = await openBronze({
+    root,
     path: join(folder, 'raw', 'bronze.sqlite'),
   });
-  await mkdir(dirname(bronze.path), { recursive: true });
-  {
-    using database = open(bronze.path);
-    warehouse.apply(database, { rows: 'keep' });
-  }
-  const toolCalls = bronze.table(source.toolCalls.name);
-  const into = await openWarehouse(join(folder, 'warehouse.sqlite'));
+  const toolCalls =
+    bronze.tables.get('tool_calls') ?? assert.fail('bronze has no tool_calls');
+  const into = await openDestination(join(folder, 'warehouse.sqlite'));
   await new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
-    connections: [
-      new Connection({
-        name: 'coding-agent-sessions',
-        source,
-        destination: bronze,
-        steps: [
-          new Copy(source.toolCalls, toolCalls, {
-            id: source.toolCalls.name,
-            syncMode: 'incremental',
-            destinationSyncMode: 'append_dedup',
-          }),
-        ],
-      }),
-    ],
+    connections: [bronze.connection],
     derived: [
       silverBacklogCalls({
         ref: (name) =>
@@ -335,5 +310,90 @@ test('a Bash call that runs no agent-backlog gives no row', async () => {
   ]);
 
   assert.deepEqual(lines, []);
+  assert.deepEqual(calls, []);
+});
+
+test('a search and a pick with a global option before the noun give the rows they give without it', async () => {
+  await using plain = await new TemporaryFiles().directory('silver-');
+  await using global = await new TemporaryFiles().directory('silver-');
+
+  const without = await build(plain.path, [
+    {
+      id: 'toolu-search',
+      command: 'agent-backlog items list -q "release lock"',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-pick',
+      command: 'agent-backlog items inspect 9393',
+      output: '◇  #9393 · feature · change · open',
+    },
+  ]);
+  const withGlobal = await build(global.path, [
+    {
+      id: 'toolu-search',
+      command: 'agent-backlog --json items list -q "release lock"',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-pick',
+      command: 'agent-backlog --json items inspect 9393',
+      output: '◇  #9393 · feature · change · open',
+    },
+  ]);
+
+  assert.equal(without.calls.length, 2);
+  assert.deepEqual(withGlobal.calls, without.calls);
+});
+
+test('global options between the noun and the verb are skipped as the CLI skips them', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-between',
+      command:
+        'agent-backlog --non-interactive items --no-color inspect 9393 && agent-backlog --no-color items --json -q "release lock"',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    calls.map(({ kind, item_id, query }) => ({ kind, item_id, query })),
+    [
+      { kind: 'pick', item_id: 9393, query: null },
+      { kind: 'search', item_id: null, query: 'release lock' },
+    ],
+  );
+});
+
+test('the verb form of the older CLI skips --json before its verb', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-old-json',
+      command: 'agent-backlog --json show 12',
+      output: '{"id": 12}',
+    },
+  ]);
+
+  assert.deepEqual(
+    calls.map(({ kind, item_id }) => ({ kind, item_id })),
+    [{ kind: 'pick', item_id: 12 }],
+  );
+});
+
+test('--version before the noun ends the run, so it gives no call', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-version',
+      command: 'agent-backlog -v items inspect 9393',
+      output: '0.0.0',
+    },
+  ]);
+
   assert.deepEqual(calls, []);
 });

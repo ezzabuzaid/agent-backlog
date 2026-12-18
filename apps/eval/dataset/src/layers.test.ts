@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 
-import { ClaudeCodeStore } from '@deepagents/trajectory';
 import { SQLiteDestination, View } from '@eltjs/elt-sqlite';
+import { TemporaryFiles } from '@zukhruf/fs';
 
-import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
-
+import { openBronze } from './bronze/bronze.ts';
 import { silver } from './silver/silver.ts';
 import type { Declaration } from './silver/warehouse.ts';
 
 const layers = ['bronze', 'silver', 'gold'] as const;
 type Layer = (typeof layers)[number];
 
-// The tables extract copies into bronze.sqlite: one for each stream of the source.
-const source = new CodingAgentSessionsSource({
-  store: new ClaudeCodeStore({ root: '/nowhere' }),
+await using folder = await new TemporaryFiles().directory('layers-');
+const { tables } = await openBronze({
+  root: join(folder.path, 'claude'),
+  path: join(folder.path, 'bronze.sqlite'),
 });
-const bronze: ReadonlySet<string> = new Set(
-  [source.sessions, source.steps, source.toolCalls].map(({ name }) => name),
-);
+const bronze: ReadonlySet<string> = new Set(tables.keys());
 
 function findLayer(name: string): Layer | undefined {
   if (bronze.has(name)) return 'bronze';

@@ -3,10 +3,13 @@ import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
+import { Pipeline } from '@eltjs/elt';
+import { SQLiteSyncHistory } from '@eltjs/elt-sqlite';
+import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { extract } from './bronze.ts';
+import { extract, openBronze } from './bronze.ts';
 
 const A = '7f1c2a90-0000-4000-8000-0000000000a1';
 
@@ -145,4 +148,35 @@ test('a transcript removed from Claude Code keeps its rows in bronze', async () 
     { stream: 'steps', written: 0, deleted: 0, rows: 2 },
     { stream: 'tool_calls', written: 0, deleted: 0, rows: 1 },
   ]);
+});
+
+test('openBronze names each table by its stream, and its connection run as a pipeline fills them with the rows extract counts', async () => {
+  await using dir = await new TemporaryFiles().directory('bronze-');
+  const root = join(dir.path, 'claude');
+  const at = new Date(Date.now() - 86_400_000);
+  await transcript(root, A, backlogSearch(A, at), at);
+  const path = join(dir.path, 'raw', 'bronze.sqlite');
+  const bronze = await openBronze({ root, path });
+
+  const results = await new Pipeline({
+    clock: globalThis,
+    history: new SQLiteSyncHistory(),
+    connections: [bronze.connection],
+    admission: new SemaphoreSlim(1),
+  }).run();
+
+  using database = open(path, { readOnly: true });
+  assert.deepEqual(
+    [...bronze.tables].map(([stream, table]) => ({
+      stream,
+      written: results.find(({ copy }) => copy.to === table)?.count,
+      rows: database.prepare(`select count(*) as n from "${table.name}"`).get()
+        ?.n,
+    })),
+    [
+      { stream: 'sessions', written: 1, rows: 1 },
+      { stream: 'steps', written: 2, rows: 2 },
+      { stream: 'tool_calls', written: 1, rows: 1 },
+    ],
+  );
 });
