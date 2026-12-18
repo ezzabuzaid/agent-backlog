@@ -25,7 +25,7 @@ The CLI's `searchRetrievers` wiring is spelled out in each system file, which bu
 Why: every system of this app embeds, so it always needs the server; the CLI's keyword search needs none.
 
 **`apps/eval/search/src/startup.ts` → `startup.ts`.**
-The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and `HF_TOKEN`, the devbox's Hugging Face login that reads the private dataset (#8811; the synthetic query generator moved to `apps/eval/dataset/src/synthetic/model.ts`, whose own `startup.ts` reads the same token, #8778), and exports the parsed `settings` that the dataset's file system reads its token from.
+The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and `HF_TOKEN`, the devbox's Hugging Face login that reads the private dataset (#8811; the synthetic query generator moved to `apps/eval/dataset/src/synthetic/model.ts`, whose own `startup.ts` reads the same token, #8778), and exports the parsed `settings`; the `hf` CLI that downloads the dataset (`src/hf-download.ts`) reads `HF_TOKEN` from the environment itself.
 
 **`packages/search/src/backlog-search.ts` (`searchIndex`) → `search/search-index.ts`.**
 
