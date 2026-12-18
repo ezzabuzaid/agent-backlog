@@ -22,6 +22,7 @@ This framework replaces that with one shape that every future dataset uses: **EL
 | Bronze never deletes a row. A source declares no deletions.                                                                                                                          | 2026-12-18 |
 | Claude Code itself never deletes a session: `cleanupPeriodDays` stays 36500 on every machine, and no settings file may lower it (guardrail agent-plugin #9221).                      | 2026-12-18 |
 | Gold is the Hugging Face dataset format (BEIR/MTEB retrieval columns, subsets and splits).                                                                                           | 2026-12-18 |
+| Publishing is not code: the framework writes gold as a Hugging Face layout folder, and the `hf` CLI uploads it (an Nx target). No publication class wraps the CLI.                   | 2026-12-18 |
 | Redaction of secrets belongs in elt, at ingestion (elt #9208). Until it exists, the bronze backup is uploaded unredacted to a private repo.                                          | 2026-12-18 |
 | Every verified elt gap below is in elt's scope; elt is the medallion asset graph's machinery.                                                                                        | 2026-12-18 |
 | The framework may be built now; no elt gap blocks building. Data checks (elt #9250) must exist before the first publish to a paid judge.                                             | 2026-12-18 |
@@ -60,7 +61,7 @@ Properties every build keeps: idempotent (running twice changes nothing), determ
 
 **Redaction.** Secrets are stripped at ingestion, before they land, because a credential has no analytic value (data minimization). Masking after landing is for sensitive values a consumer still needs; this framework has none today.
 
-**Publishing.** Gold lives in the warehouse; publishing writes it out in the consumer's format and uploads it. It is a separate, thin step.
+**Publishing.** Gold lives in the warehouse. The framework's last step writes it out as the consumer's format (for Hugging Face, `HfDatasetLayout` files and the card) and checks that no released set changed against the commit the consumer pins. Uploading is the consumer's own tool, the `hf` CLI, run as an Nx target; it prints the new commit, and moving a consumer's pin is a separate step.
 
 ## The agent-backlog search eval in this shape
 
@@ -83,9 +84,9 @@ Commands, as Nx targets of `eval-dataset`:
 | Command                           | Does                                                                                                                                                                                                                              |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npx nx run eval-dataset:extract` | copies the machine's Claude Code sessions into `apps/eval/dataset/output/raw/bronze.sqlite` (git-ignored; move it, never delete it). First run about 28 minutes and 7 GB; later runs read only changed sessions (about 1 minute). |
-| `build` (to add)                  | bronze → silver → gold tables in the warehouse                                                                                                                                                                                    |
+| `build` (to add)                  | bronze → silver → gold tables in the warehouse, then gold as a Hugging Face layout folder with its card                                                                                                                           |
 | `synthesize` (to move)            | the paid step that writes synthetic queries; keeps its `estimate` gate and its model cache                                                                                                                                        |
-| `publish` (to add)                | gold → `HfDatasetLayout` files → `hf upload`; re-pinning the search eval costs a paid regrade, so it waits for Ezz's go                                                                                                           |
+| `publish`                         | `hf upload` of the folder `build` wrote (the existing `publish-snapshot` target); it prints the commit. Re-pinning the search eval costs a paid regrade, so it waits for Ezz's go                                                 |
 
 The bronze file is backed up to the private dataset repo `ezzabuzaid/agent-backlog-search-raw` (unredacted; #9209 switches it to a redacted copy after elt #9208).
 
