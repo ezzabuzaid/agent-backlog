@@ -1,0 +1,15 @@
+# 2. A dataset builder composes an elt pipeline and owns no SQL engine
+
+Status: proposed, 2026-12-18 (design for review, #8990).
+
+## Context
+
+elt already copies sources, refreshes derived tables (`View`, `ComputedDataset`), reads as of a point and keys each rule by a fingerprint. Ezz ruled that elt is the machinery and never the home (2026-12-17), and that the layer lives in files and folders (2026-12-18).
+
+## Decision
+
+`DatasetBuilder` takes the project's elt `Pipeline` and two `SQLiteDestination`s (`bronze`, `warehouse`) as constructor inputs and runs them. It adds only what elt has no concept of: releases, roles, splits, subsets, the gate before writing, the HF folder and the lock file. Every elt gap it meets is filed in elt, never worked around here.
+
+## Consequences
+
+A project's tables stay plain elt declarations it can run and test without this package. The builder has no defaults for paths or the clock (zukhruf ADR 0004 style): the caller passes them.
