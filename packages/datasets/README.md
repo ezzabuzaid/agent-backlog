@@ -174,11 +174,12 @@ export class ReleaseLock {
 
 ## Errors
 
-| Class            | When                                                                  | What the caller does                                                                      |
-| ---------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `ReleaseRefused` | a blocking check failed, or a split is below its minimum              | read `failures` (each check's failing rows are in its table) and fix the data or the rule |
-| `UnknownRelease` | `build({ release })` names no declared release                        | declare it                                                                                |
-| `ReleaseClosed`  | the release's cut-off is past and its lock exists with another digest | a closed release never changes: declare a new release                                     |
+| Class                | When                                                                                                                 | What the caller does                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `ReleaseRefused`     | a blocking check failed, or a split is below its minimum                                                             | read `failures` (each check's failing rows are in its table) and fix the data or the rule |
+| `UnknownRelease`     | `build({ release })` names no declared release                                                                       | declare it                                                                                |
+| `ReleaseClosed`      | the release's cut-off is past and its lock exists with another digest                                                | a closed release never changes: declare a new release                                     |
+| `InvalidReleaseLock` | `ReleaseLock.read` finds a file that is not JSON, lacks a field, or whose content does not hash to its stored digest | the lock is damaged: build the release again                                              |
 
 ## The same concepts in other systems
 
