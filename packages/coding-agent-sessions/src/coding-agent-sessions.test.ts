@@ -150,8 +150,9 @@ async function sessionWithSubagent(root: string, at: Date) {
   );
   const subagents = join(root, 'projects', '-work', A, 'subagents');
   await mkdir(subagents, { recursive: true });
+  const subagent = join(subagents, 'agent-a1b2c3.jsonl');
   await writeFile(
-    join(subagents, 'agent-a1b2c3.jsonl'),
+    subagent,
     lines([
       typed(A, at, 'map the repo', { isSidechain: true, agentId: 'a1b2c3' }),
       assistant(
@@ -163,6 +164,8 @@ async function sessionWithSubagent(root: string, at: Date) {
       ),
     ]),
   );
+  // A session changes when any of its transcripts does (@deepagents/trajectory 7.121.3).
+  await utimes(subagent, at, at);
   await writeFile(
     join(subagents, 'agent-a1b2c3.meta.json'),
     JSON.stringify({ agentType: 'Explore', toolUseId: 'toolu-agent' }),
