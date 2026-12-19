@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import { ClaudeCodeStore } from '@deepagents/trajectory';
-import { Connection, Copy, Pipeline } from '@eltjs/elt';
+import { Connection, Copy, Pipeline, type Stream } from '@eltjs/elt';
 import {
   type SQLiteDestination,
   SQLiteSyncHistory,
@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
 
 import { openDestination } from '../destination.ts';
+import { backlogPath, backlogSource } from './backlog.ts';
 
 export const bronzePath = fileURLToPath(
   new URL('../../output/raw/bronze.sqlite', import.meta.url),
@@ -21,43 +22,59 @@ export const bronzePath = fileURLToPath(
 
 export type Bronze = {
   readonly destination: SQLiteDestination;
+  /** Copies the Claude Code transcripts. */
   readonly connection: Connection<SQLiteTable>;
+  /** Copies the backlog store. */
+  readonly backlog: Connection<SQLiteTable>;
   /** Each table of bronze by the name of the stream it copies. */
   readonly tables: ReadonlyMap<string, SQLiteTable>;
 };
 
 /**
- * Bronze's file and the connection that copies the transcripts under `root`
- * into it. A pipeline whose derived datasets read bronze runs this connection,
- * since elt reads only a table that a copy of the same pipeline loads.
+ * Bronze's file and the connections that copy the transcripts under `root`
+ * and the backlog store at `backlog` into it. A pipeline whose derived
+ * datasets read a bronze table runs the connection that loads it, since elt
+ * reads only a table that a copy of the same pipeline loads.
  */
 export async function openBronze({
   root,
   path,
+  backlog = backlogPath,
 }: {
   root: string;
   path: string;
+  backlog?: string;
 }): Promise<Bronze> {
-  const source = new CodingAgentSessionsSource({
+  const sessions = new CodingAgentSessionsSource({
     store: new ClaudeCodeStore({ root }),
   });
+  const items = backlogSource(backlog);
   const destination = await openDestination(path);
-  const steps = [source.sessions, source.steps, source.toolCalls].map(
-    (stream) =>
-      new Copy(stream, destination.table(stream.name), {
-        id: stream.name,
-        syncMode: 'incremental',
-        destinationSyncMode: 'append_dedup',
-      }),
-  );
-  const tables = new Map(steps.map(({ from, to }) => [from.name, to]));
+  const copy = (stream: Stream) =>
+    new Copy(stream, destination.table(stream.name), {
+      id: stream.name,
+      syncMode: 'incremental',
+      destinationSyncMode: 'append_dedup',
+    });
   const connection = new Connection({
     name: 'coding-agent-sessions',
-    source,
+    source: sessions,
     destination,
-    steps,
+    steps: [sessions.sessions, sessions.steps, sessions.toolCalls].map(copy),
   });
-  return { destination, connection, tables };
+  const backlogConnection = new Connection({
+    name: 'agent-backlog',
+    source: items,
+    destination,
+    steps: Object.values(items.streams).map(copy),
+  });
+  const tables = new Map(
+    [...connection.steps, ...backlogConnection.steps].map(({ from, to }) => [
+      from.name,
+      to,
+    ]),
+  );
+  return { destination, connection, backlog: backlogConnection, tables };
 }
 
 export type StreamCount = {
@@ -70,15 +87,17 @@ export type StreamCount = {
 export async function extract({
   root,
   path,
+  backlog,
 }: {
   root: string;
   path: string;
+  backlog?: string;
 }): Promise<StreamCount[]> {
-  const { connection } = await openBronze({ root, path });
+  const bronze = await openBronze({ root, path, backlog });
   const pipeline = new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
-    connections: [connection],
+    connections: [bronze.connection, bronze.backlog],
     admission: new SemaphoreSlim(1),
   });
   const results = await pipeline.run();

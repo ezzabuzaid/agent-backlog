@@ -39,19 +39,26 @@ const status = z.object({
 });
 
 /**
- * Copies the transcripts under `root` into bronze and refreshes every silver
- * dataset from it into the warehouse, as one elt run, and counts each dataset.
+ * Copies the transcripts under `root` and the backlog store at `backlogPath`
+ * into bronze and refreshes every silver dataset from it into the warehouse,
+ * as one elt run, and counts each dataset.
  */
 export async function refreshSilver({
   root,
+  backlogPath,
   bronzePath,
   warehousePath,
 }: {
   root: string;
+  backlogPath?: string;
   bronzePath: string;
   warehousePath: string;
 }): Promise<SilverCount[]> {
-  const bronze = await openBronze({ root, path: bronzePath });
+  const bronze = await openBronze({
+    root,
+    path: bronzePath,
+    backlog: backlogPath,
+  });
   const into = await openDestination(warehousePath);
   const declared = new Map<string, DerivedDataset<SQLiteTable>>();
   for (const declare of silver) {
@@ -69,7 +76,7 @@ export async function refreshSilver({
   await new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
-    connections: [bronze.connection],
+    connections: [bronze.connection, bronze.backlog],
     derived: [...declared.values()],
     admission: new SemaphoreSlim(1),
   }).run();

@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { open } from '@zukhruf/sqlite-open';
+
+import { BacklogRepository } from '@agent-backlog/backlog-store';
 
 import { refreshSilver } from './refresh.ts';
 
@@ -111,8 +114,13 @@ test('each silver dataset is counted with the rows the refresh made', async () =
   const modified = new Date(Date.now() - 86_400_000);
   await utimes(file, modified, modified);
 
+  const backlog = new BacklogRepository(folder.path);
+  const backlogPath = backlog.databasePath;
+  backlog.close();
+
   const counts = await refreshSilver({
     root,
+    backlogPath,
     bronzePath: join(folder.path, 'raw', 'bronze.sqlite'),
     warehousePath: join(folder.path, 'warehouse.sqlite'),
   });
@@ -134,4 +142,37 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     },
     { kind: 'view', name: 'silver_query_groups', rows: 1 },
   ]);
+});
+
+test('the refresh copies the backlog into bronze in the same run', async () => {
+  await using folder = await new TemporaryFiles().directory('refresh-');
+  const root = join(folder.path, 'claude');
+  await mkdir(join(root, 'projects'), { recursive: true });
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    backlog.create(
+      { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
+      { title: 'Search the backlog', kind: 'feature', workType: 'change' },
+    );
+  } finally {
+    backlog.close();
+  }
+  const backlogPath = backlog.databasePath;
+  const bronzePath = join(folder.path, 'raw', 'bronze.sqlite');
+
+  await refreshSilver({
+    root,
+    backlogPath,
+    bronzePath,
+    warehousePath: join(folder.path, 'warehouse.sqlite'),
+  });
+
+  using bronze = open(bronzePath, { readOnly: true });
+  assert.deepEqual(
+    bronze
+      .prepare('SELECT id, version, title FROM backlog_items')
+      .all()
+      .map((row) => ({ ...row })),
+    [{ id: 1, version: 1, title: 'Search the backlog' }],
+  );
 });
