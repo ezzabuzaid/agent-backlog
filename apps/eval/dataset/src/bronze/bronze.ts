@@ -7,6 +7,7 @@ import {
   SQLiteSyncHistory,
   type SQLiteTable,
 } from '@eltjs/elt-sqlite';
+import { SQLiteSource } from '@eltjs/source-sqlite-database/sqlite-source';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { open } from '@zukhruf/sqlite-open';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { z } from 'zod';
 import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
 
 import { openDestination } from '../destination.ts';
-import { backlogPath, backlogSource } from './backlog.ts';
+import { backlogPath } from './backlog.ts';
 
 export const bronzePath = fileURLToPath(
   new URL('../../output/raw/bronze.sqlite', import.meta.url),
@@ -48,14 +49,29 @@ export async function openBronze({
   const sessions = new CodingAgentSessionsSource({
     store: new ClaudeCodeStore({ root }),
   });
-  const items = backlogSource(backlog);
+  const items = new SQLiteSource({ path: backlog, name: 'agent-backlog' });
+  const catalog = await items.discover({
+    signal: new AbortController().signal,
+  });
   const destination = await openDestination(path);
+  // A keyed table is a snapshot stream that emits deletes; a table with no
+  // key can only be read in full.
   const copy = (stream: Stream) =>
-    new Copy(stream, destination.table(stream.name), {
-      id: stream.name,
-      syncMode: 'incremental',
-      destinationSyncMode: 'append_dedup',
-    });
+    new Copy(
+      stream,
+      destination.table(stream.name),
+      stream.supportedSyncModes.includes('incremental')
+        ? {
+            id: stream.name,
+            syncMode: 'incremental',
+            destinationSyncMode: 'append_dedup',
+          }
+        : {
+            id: stream.name,
+            syncMode: 'full_refresh',
+            destinationSyncMode: 'overwrite',
+          },
+    );
   const connection = new Connection({
     name: 'coding-agent-sessions',
     source: sessions,
@@ -66,7 +82,9 @@ export async function openBronze({
     name: 'agent-backlog',
     source: items,
     destination,
-    steps: Object.values(items.streams).map(copy),
+    steps: ['backlog_items', 'item_events', 'backlog_item_tombstones']
+      .map((name) => catalog.get(name))
+      .map(copy),
   });
   const tables = new Map(
     [...connection.steps, ...backlogConnection.steps].map(({ from, to }) => [

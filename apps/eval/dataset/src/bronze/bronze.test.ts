@@ -110,7 +110,7 @@ async function transcript(
   await utimes(path, at, at);
 }
 
-test('extract copies the transcripts and the backlog into bronze once, and a second run with no new transcript or backlog write writes no row', async () => {
+test('extract copies the transcripts and the backlog into bronze once, and a second run with no new transcript or backlog write writes only the events, which it copies in full', async () => {
   await using dir = await new TemporaryFiles().directory('bronze-');
   const root = join(dir.path, 'claude');
   const path = join(dir.path, 'raw', 'bronze.sqlite');
@@ -127,15 +127,15 @@ test('extract copies the transcripts and the backlog into bronze once, and a sec
     { stream: 'tool_calls', written: 1, deleted: 0, rows: 1 },
     { stream: 'backlog_items', written: 1, deleted: 0, rows: 1 },
     { stream: 'item_events', written: 1, deleted: 0, rows: 1 },
-    { stream: 'item_tombstones', written: 0, deleted: 0, rows: 0 },
+    { stream: 'backlog_item_tombstones', written: 0, deleted: 0, rows: 0 },
   ]);
   assert.deepEqual(second, [
     { stream: 'sessions', written: 0, deleted: 0, rows: 1 },
     { stream: 'steps', written: 0, deleted: 0, rows: 2 },
     { stream: 'tool_calls', written: 0, deleted: 0, rows: 1 },
     { stream: 'backlog_items', written: 0, deleted: 0, rows: 1 },
-    { stream: 'item_events', written: 0, deleted: 0, rows: 1 },
-    { stream: 'item_tombstones', written: 0, deleted: 0, rows: 0 },
+    { stream: 'item_events', written: 1, deleted: 0, rows: 1 },
+    { stream: 'backlog_item_tombstones', written: 0, deleted: 0, rows: 0 },
   ]);
   using database = open(path, { readOnly: true });
   assert.deepEqual(
@@ -173,8 +173,8 @@ test('a transcript removed from Claude Code keeps its rows in bronze', async () 
     { stream: 'steps', written: 0, deleted: 0, rows: 2 },
     { stream: 'tool_calls', written: 0, deleted: 0, rows: 1 },
     { stream: 'backlog_items', written: 0, deleted: 0, rows: 1 },
-    { stream: 'item_events', written: 0, deleted: 0, rows: 1 },
-    { stream: 'item_tombstones', written: 0, deleted: 0, rows: 0 },
+    { stream: 'item_events', written: 1, deleted: 0, rows: 1 },
+    { stream: 'backlog_item_tombstones', written: 0, deleted: 0, rows: 0 },
   ]);
 });
 
@@ -208,7 +208,7 @@ test('openBronze names each table by its stream, and its connections run as a pi
       { stream: 'tool_calls', written: 1, rows: 1 },
       { stream: 'backlog_items', written: 1, rows: 1 },
       { stream: 'item_events', written: 1, rows: 1 },
-      { stream: 'item_tombstones', written: 0, rows: 0 },
+      { stream: 'backlog_item_tombstones', written: 0, rows: 0 },
     ],
   );
 });

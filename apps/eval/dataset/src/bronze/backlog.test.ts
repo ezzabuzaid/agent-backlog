@@ -50,7 +50,7 @@ function bronzeRows(root: string, sql: string) {
     .map((row) => ({ ...row }));
 }
 
-test('an item edited between two passes keeps both versions in bronze', async () => {
+test('an item edited between two passes keeps only its newest version in bronze, with the status the store derives', async () => {
   await using dir = await new TemporaryFiles().directory('backlog-');
   const store = new BacklogRepository(dir.path);
   try {
@@ -61,25 +61,23 @@ test('an item edited between two passes keeps both versions in bronze', async ()
       workType: 'change',
     });
     await pass(dir.path, store.databasePath);
+    const before = bronzeRows(
+      dir.path,
+      'SELECT id, version, status FROM backlog_items',
+    );
 
     store.update(1, { description: 'by title; done: the answer is #42' });
     const { completedAtMs } = store.setStatus(1, 'done');
     const second = await pass(dir.path, store.databasePath);
 
+    assert.deepEqual(before, [{ id: 1, version: 1, status: 'open' }]);
     assert.deepEqual(second['backlog_items'], { written: 1, deleted: 0 });
     assert.deepEqual(
       bronzeRows(
         dir.path,
-        'SELECT id, version, description, completed_at_ms, status FROM backlog_items ORDER BY version',
+        'SELECT id, version, description, completed_at_ms, status FROM backlog_items',
       ),
       [
-        {
-          id: 1,
-          version: 1,
-          description: 'by title',
-          completed_at_ms: null,
-          status: 'open',
-        },
         {
           id: 1,
           version: 3,
@@ -94,7 +92,7 @@ test('an item edited between two passes keeps both versions in bronze', async ()
   }
 });
 
-test('an event appended between two passes is the only event the second pass loads', async () => {
+test('each pass copies every event again in full, since item_events has no key', async () => {
   await using dir = await new TemporaryFiles().directory('backlog-');
   const store = new BacklogRepository(dir.path);
   try {
@@ -114,7 +112,7 @@ test('an event appended between two passes is the only event the second pass loa
     const second = await pass(dir.path, store.databasePath);
 
     const [add, update] = store.eventsOf(SESSION, [1])[1] ?? [];
-    assert.deepEqual(second['item_events'], { written: 1, deleted: 0 });
+    assert.deepEqual(second['item_events'], { written: 2, deleted: 0 });
     assert.deepEqual(
       bronzeRows(
         dir.path,
@@ -135,7 +133,7 @@ test('an event appended between two passes is the only event the second pass loa
   }
 });
 
-test('a removed item loads its tombstone and keeps the versions bronze copied before', async () => {
+test('a removed item leaves bronze and its tombstone is copied', async () => {
   await using dir = await new TemporaryFiles().directory('backlog-');
   const store = new BacklogRepository(dir.path);
   try {
@@ -150,16 +148,16 @@ test('a removed item loads its tombstone and keeps the versions bronze copied be
     const second = await pass(dir.path, store.databasePath);
 
     assert.deepEqual(second, {
-      backlog_items: { written: 0, deleted: 0 },
+      backlog_items: { written: 0, deleted: 1 },
       item_events: { written: 0, deleted: 0 },
-      item_tombstones: { written: 1, deleted: 0 },
+      backlog_item_tombstones: { written: 1, deleted: 0 },
     });
+    assert.deepEqual(bronzeRows(dir.path, 'SELECT id FROM backlog_items'), []);
     assert.deepEqual(
-      bronzeRows(dir.path, 'SELECT id, version, title FROM backlog_items'),
-      [{ id: 1, version: 1, title: 'Search the backlog' }],
-    );
-    assert.deepEqual(
-      bronzeRows(dir.path, 'SELECT item_id, version FROM item_tombstones'),
+      bronzeRows(
+        dir.path,
+        'SELECT item_id, version FROM backlog_item_tombstones',
+      ),
       [{ item_id: 1, version: 2 }],
     );
   } finally {
@@ -167,7 +165,7 @@ test('a removed item loads its tombstone and keeps the versions bronze copied be
   }
 });
 
-test('a second pass over an unchanged backlog writes no row', async () => {
+test('a second pass over an unchanged backlog writes no item or tombstone row', async () => {
   await using dir = await new TemporaryFiles().directory('backlog-');
   const store = new BacklogRepository(dir.path);
   try {
@@ -195,12 +193,12 @@ test('a second pass over an unchanged backlog writes no row', async () => {
     assert.deepEqual(first, {
       backlog_items: { written: 1, deleted: 0 },
       item_events: { written: 1, deleted: 0 },
-      item_tombstones: { written: 1, deleted: 0 },
+      backlog_item_tombstones: { written: 1, deleted: 0 },
     });
     assert.deepEqual(second, {
       backlog_items: { written: 0, deleted: 0 },
-      item_events: { written: 0, deleted: 0 },
-      item_tombstones: { written: 0, deleted: 0 },
+      item_events: { written: 1, deleted: 0 },
+      backlog_item_tombstones: { written: 0, deleted: 0 },
     });
   } finally {
     store.close();
