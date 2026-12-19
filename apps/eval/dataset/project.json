@@ -14,6 +14,15 @@
         "command": "node --conditions=@agent-backlog/source src/extract.ts"
       }
     },
+    "silver": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "envFile": "{workspaceRoot}/.env",
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/silver.ts"
+      }
+    },
     "publish-snapshot": {
       "executor": "nx:run-commands",
       "cache": false,
