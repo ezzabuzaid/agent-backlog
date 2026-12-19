@@ -1,4 +1,3 @@
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import {
@@ -9,10 +8,11 @@ import {
 } from '@eltjs/elt';
 import { open } from '@zukhruf/sqlite-open';
 
-// The one file of the backlog CLI on this machine, as Backlog.local of
-// src/sources/backlog.ts opens it; @agent-backlog/backlog-store owns the path
-// (getBacklogDirectory), but eval-dataset does not depend on it.
-export const backlogPath = join(homedir(), '.agent-backlog', 'backlog.sqlite');
+import { getBacklogDirectory } from '@agent-backlog/backlog-store';
+
+// backlog-store keeps its file name private; a reader that must not migrate
+// cannot ask BacklogRepository for it without opening the file.
+export const backlogPath = join(getBacklogDirectory(), 'backlog.sqlite');
 
 const identity = 'agent-backlog';
 

@@ -1,7 +1,6 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-
 import { open } from '@zukhruf/sqlite-open';
+
+import { backlogPath } from '../bronze/backlog.ts';
 
 export type Item = {
   readonly id: number;
@@ -24,7 +23,7 @@ export class Backlog {
   }
 
   static local(): Backlog {
-    return new Backlog(join(homedir(), '.agent-backlog', 'backlog.sqlite'));
+    return new Backlog(backlogPath);
   }
 
   items(): Item[] {

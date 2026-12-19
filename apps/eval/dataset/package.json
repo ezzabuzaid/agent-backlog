@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@agent-backlog/backlog-store": "^0.1.0",
     "@agent-backlog/coding-agent-sessions": "^0.1.0",
     "@deepagents/trajectory": "7.122.3",
     "@eltjs/elt": "0.24.25",
@@ -22,7 +23,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@agent-backlog/backlog-store": "^0.1.0",
     "@types/node": "^26.6.11"
   }
 }
