@@ -9,6 +9,11 @@ The builders of the private Hugging Face dataset `ezzabuzaid/agent-backlog-searc
 - `src/dataset/`: the Hugging Face dataset: `datasetAt`, the card, `pairsCollection`, `publishCommand`.
 - `src/synthetic/`: the synthetic queries: sampling, prompt, model, plan, ZDR endpoints, generation.
 - `src/startup.ts`: the environment.
+- `src/bronze/`: the bronze layer: the elt copy of the Claude Code sessions into `output/raw/bronze.sqlite`.
+- `src/silver/`: the silver declarations (`silver_backlog_calls`, `silver_lookups`, `silver_query_texts`, `silver_query_groups`) and `warehouse.ts`: the path of the git-ignored `output/warehouse.sqlite` that silver and gold share, and the `ref` each declaration reads its inputs through.
+- `src/gold/`: the gold declarations; empty until the gold views are built.
+- `src/destination.ts`: opens the SQLite file of any layer for elt to load into.
+- `src/layers.test.ts`: the direction test: it fails when a dataset reads a later layer.
 
 ## Next design (#8990, accepted)
 
