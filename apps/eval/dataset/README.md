@@ -10,8 +10,8 @@ The builders of the private Hugging Face dataset `ezzabuzaid/agent-backlog-searc
 - `src/dataset/`: the Hugging Face dataset: `datasetAt`, the card, `pairsCollection`, `publishCommand`.
 - `src/synthetic/`: the synthetic queries: sampling, prompt, model, plan, ZDR endpoints, generation.
 - `src/startup.ts`: the environment.
-- `src/bronze/`: the bronze layer: the elt copies of the Claude Code sessions and of the backlog (`backlog.ts`: every item version, its events and tombstones) into `output/raw/bronze.sqlite`.
-- `src/silver/`: the silver declarations (`silver_backlog_calls`, `silver_lookups`, `silver_query_texts`, `silver_query_groups`) `refresh.ts` (`refreshSilver`: one elt run that copies new sessions and backlog item versions into bronze and refreshes every silver dataset, returning their counts), and `warehouse.ts`: the path of the git-ignored `output/warehouse.sqlite` that silver and gold share, and the `ref` each declaration reads its inputs through.
+- `src/bronze/`: the bronze layer: the elt copies of the Claude Code sessions and of the backlog (elt’s `SQLiteSource` in `bronze.ts`: each item’s newest version, removed items dropped until elt #9443, `item_events` in full, `backlog_item_tombstones`; `backlog.ts` holds the store’s path) into `output/raw/bronze.sqlite`.
+- `src/silver/`: the silver declarations (`silver_backlog_calls`, `silver_lookups`, `silver_query_texts`, `silver_query_groups`) `refresh.ts` (`refreshSilver`: one elt run that copies new sessions and the backlog’s current items into bronze and refreshes every silver dataset, returning their counts), and `warehouse.ts`: the path of the git-ignored `output/warehouse.sqlite` that silver and gold share, and the `ref` each declaration reads its inputs through.
 - `src/gold/`: the gold declarations; empty until the gold views are built.
 - `src/destination.ts`: opens the SQLite file of any layer for elt to load into.
 - `src/layers.test.ts`: the direction test: it fails when a dataset reads a later layer.
