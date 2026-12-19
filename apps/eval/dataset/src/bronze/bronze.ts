@@ -15,7 +15,6 @@ import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions'
 
 import { openDestination } from '../destination.ts';
 
-// Git-ignored; move it, never delete it: the transcripts it copied may be gone.
 export const bronzePath = fileURLToPath(
   new URL('../../output/raw/bronze.sqlite', import.meta.url),
 );

@@ -92,7 +92,7 @@ Two builds of one release read bronze as of the same point with the same rule fi
 export class DatasetBuilder {
   constructor(options: {
     name: string;
-    bronze: SQLiteDestination; // irreplaceable; read as of the release's point
+    bronze: SQLiteDestination; // read as of the release's point
     warehouse: SQLiteDestination; // silver and gold; rebuildable
     pipeline: Pipeline; // the project's elt copies and derived tables
     releases: readonly Release[];
