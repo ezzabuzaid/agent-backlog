@@ -1,5 +1,7 @@
 import { silverBacklogCalls } from './backlog-calls.ts';
 import { silverLookups } from './lookups.ts';
+import { silverQueryGroups } from './query-groups.ts';
+import { silverQueryTexts } from './query-texts.ts';
 import type { Declaration } from './warehouse.ts';
 
 // elt refreshes derived datasets in the order of the list, not from their
@@ -7,4 +9,6 @@ import type { Declaration } from './warehouse.ts';
 export const silver: readonly Declaration[] = [
   silverBacklogCalls,
   silverLookups,
+  silverQueryTexts,
+  silverQueryGroups,
 ];

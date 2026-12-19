@@ -3,8 +3,8 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { Pipeline } from '@eltjs/elt';
-import { SQLiteSyncHistory } from '@eltjs/elt-sqlite';
+import { type DerivedDataset, Pipeline } from '@eltjs/elt';
+import { SQLiteSyncHistory, type SQLiteTable, View } from '@eltjs/elt-sqlite';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
@@ -111,16 +111,23 @@ async function build(folder: string, calls: readonly Bash[]) {
   const toolCalls =
     bronze.tables.get('tool_calls') ?? assert.fail('bronze has no tool_calls');
   const into = await openDestination(join(folder, 'warehouse.sqlite'));
+  const declared = new Map<string, DerivedDataset<SQLiteTable>>();
+  for (const declare of silver) {
+    const dataset = declare({
+      ref: (name) => {
+        if (name === toolCalls.name) return toolCalls;
+        const earlier = declared.get(name);
+        return earlier instanceof View ? earlier : into.table(name);
+      },
+      into,
+    });
+    declared.set(dataset.name, dataset);
+  }
   await new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
     connections: [bronze.connection],
-    derived: silver.map((declare) =>
-      declare({
-        ref: (name) => (name === toolCalls.name ? toolCalls : into.table(name)),
-        into,
-      }),
-    ),
+    derived: [...declared.values()],
     admission: new SemaphoreSlim(1),
   }).run();
 
