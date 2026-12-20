@@ -539,3 +539,36 @@ test('a transcript removed from the store keeps its sessions, steps and tool cal
     { session_id: D },
   ]);
 });
+
+test('a session that records no entrypoint loads with no headless, and its cwd comes from the first entry that names one', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-info-');
+  const at = new Date(Date.now() - dayMs);
+  await transcript(
+    dir.path,
+    '-late',
+    C,
+    [
+      typed(C, at, 'where am I', { entrypoint: undefined, cwd: undefined }),
+      assistant(
+        C,
+        at,
+        'msg-c1',
+        { type: 'text', text: 'in /late' },
+        { entrypoint: undefined, cwd: '/late' },
+      ),
+    ],
+    at,
+  );
+  await headlessSession(dir.path, at);
+  const { read, written } = copy(dir.path, dir.path);
+
+  await written();
+
+  assert.deepEqual(
+    read('select session_id, cwd, headless from sessions order by session_id'),
+    [
+      { session_id: B, cwd: '/other', headless: 1 },
+      { session_id: C, cwd: '/late', headless: null },
+    ],
+  );
+});

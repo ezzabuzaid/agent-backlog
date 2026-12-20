@@ -20,6 +20,7 @@ import {
 } from '@eltjs/elt';
 import { Period } from '@zukhruf/async';
 
+import { isGone } from './gone.ts';
 import { sessionRecords, sessionsStream } from './streams/sessions-stream.ts';
 import { stepRecords, stepsStream } from './streams/steps-stream.ts';
 import {
@@ -27,7 +28,14 @@ import {
   toolCallsStream,
 } from './streams/tool-calls-stream.ts';
 
-const readers = new Map([
+const readers = new Map<
+  string,
+  (
+    store: Store<unknown>,
+    listing: Listing<unknown>,
+    trajectory: Trajectory,
+  ) => Record<string, unknown>[] | Promise<Record<string, unknown>[]>
+>([
   [sessionsStream.name, sessionRecords],
   [stepsStream.name, stepRecords],
   [toolCallsStream.name, toolCallRecords],
@@ -129,7 +137,7 @@ export class CodingAgentSessionsSource<Session> extends Source<
       throw new TypeError(
         `Coding agent sessions have no ${configuration.stream.name} stream`,
       );
-    const { adapter } = this.store;
+    const { store } = this;
     await using snapshot = await resumeGroupedSnapshot(configuration, states);
     yield* diffGroupedSnapshot(
       configuration,
@@ -137,9 +145,9 @@ export class CodingAgentSessionsSource<Session> extends Source<
         key: listing.id,
         fingerprint: `${readerVersion}:${decoderVersion}:${listing.changed.getTime()}`,
         async *records() {
-          const trajectory = await readTrajectory(adapter, listing);
+          const trajectory = await readTrajectory(store.adapter, listing);
           if (trajectory !== undefined)
-            yield* records(adapter, listing, trajectory);
+            yield* await records(store, listing, trajectory);
         },
       })),
       snapshot,
@@ -162,12 +170,7 @@ async function readTrajectory<Session>(
     // trajectory's read throws with no cause only for a transcript that holds
     // no step (ADR 0009: its kinds differ only in cause).
     if (error.cause === undefined) return undefined;
-    if (
-      Error.isError(error.cause) &&
-      'code' in error.cause &&
-      error.cause.code === 'ENOENT'
-    )
-      return undefined;
+    if (isGone(error.cause)) return undefined;
     throw error;
   }
 }

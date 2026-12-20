@@ -1,6 +1,6 @@
 import type {
-  Adapter,
   Listing,
+  Store,
   ToolCallFact,
   Trajectory,
 } from '@deepagents/trajectory';
@@ -101,13 +101,13 @@ function result(call: ToolCallFact) {
 }
 
 export function toolCallRecords(
-  adapter: Adapter<unknown>,
+  store: Store<unknown>,
   listing: Listing<unknown>,
   trajectory: Trajectory,
 ) {
   return validateRecords(
     toolCallsStream,
-    adapter.facts.toolCalls(trajectory).map((call) => ({
+    store.adapter.facts.toolCalls(trajectory).map((call) => ({
       session_id: listing.id,
       trajectory_id: call.trajectoryId,
       tool_call_id: call.toolCallId,
@@ -117,6 +117,6 @@ export function toolCallRecords(
       arguments: JSON.stringify(call.arguments),
       ...result(call),
     })),
-    adapter.agent,
+    store.adapter.agent,
   );
 }

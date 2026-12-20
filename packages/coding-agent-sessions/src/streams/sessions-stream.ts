@@ -1,6 +1,12 @@
-import type { Adapter, Listing, Trajectory } from '@deepagents/trajectory';
+import type {
+  Listing,
+  SessionInfo,
+  Store,
+  Trajectory,
+} from '@deepagents/trajectory';
 import { Stream, validateRecords } from '@eltjs/elt';
 
+import { isGone } from '../gone.ts';
 import { instant, stepTime } from '../instant.ts';
 
 const properties = {
@@ -22,9 +28,9 @@ const properties = {
       'The folder the session ran in, as its first entries record it; null when they record none.',
   },
   headless: {
-    type: 'boolean',
+    type: ['boolean', 'null'],
     description:
-      'Whether no person was at the keyboard: Claude Code’s sdk-cli entrypoint (claude -p, the Agent SDK), Codex’s exec source.',
+      'Whether no person was at the keyboard: Claude Code’s sdk-cli entrypoint (claude -p, the Agent SDK), Codex’s exec source; null when the session records no entrypoint or source.',
   },
   started_at: {
     type: 'string',
@@ -55,23 +61,31 @@ export const sessionsStream = new Stream({
   sourceDefinedCursor: true,
 });
 
-export function sessionRecords(
-  adapter: Adapter<unknown>,
+// A session the agent removed since its trajectory was read has no row.
+export async function sessionRecords(
+  store: Store<unknown>,
   listing: Listing<unknown>,
   trajectory: Trajectory,
 ) {
+  let info: SessionInfo;
+  try {
+    info = await store.sessionInfo(listing);
+  } catch (error) {
+    if (isGone(error)) return [];
+    throw error;
+  }
   return validateRecords(
     sessionsStream,
     [
       {
         session_id: listing.id,
-        agent: adapter.agent,
-        cwd: listing.cwd ?? null,
-        headless: listing.headless,
+        agent: store.adapter.agent,
+        cwd: info.cwd ?? null,
+        headless: info.headless ?? null,
         started_at: stepTime(listing, trajectory.steps[0]),
         changed_at: instant(listing.changed),
       },
     ],
-    adapter.agent,
+    store.adapter.agent,
   );
 }

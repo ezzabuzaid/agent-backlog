@@ -1,7 +1,7 @@
 import {
-  type Adapter,
   type Listing,
   type Step,
+  type Store,
   type Trajectory,
   walkSteps,
 } from '@deepagents/trajectory';
@@ -73,7 +73,7 @@ function text(message: Step['message']): string {
 }
 
 export function stepRecords(
-  adapter: Adapter<unknown>,
+  store: Store<unknown>,
   listing: Listing<unknown>,
   trajectory: Trajectory,
 ) {
@@ -90,6 +90,6 @@ export function stepRecords(
         model: step.source === 'agent' ? (step.model_name ?? null) : null,
       }))
       .toArray(),
-    adapter.agent,
+    store.adapter.agent,
   );
 }
