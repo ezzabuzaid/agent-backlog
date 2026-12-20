@@ -1,6 +1,6 @@
 import { open } from '@zukhruf/sqlite-open';
 
-import { backlogPath } from '../bronze/backlog.ts';
+import { getBacklogDatabasePath } from '@agent-backlog/backlog-store';
 
 export type Item = {
   readonly id: number;
@@ -23,7 +23,7 @@ export class Backlog {
   }
 
   static local(): Backlog {
-    return new Backlog(backlogPath);
+    return new Backlog(getBacklogDatabasePath());
   }
 
   items(): Item[] {

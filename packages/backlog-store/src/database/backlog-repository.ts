@@ -1,5 +1,4 @@
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
 import {
@@ -36,6 +35,7 @@ import {
   isWorkType,
 } from '@agent-backlog/backlog';
 
+import { getBacklogDatabasePath } from '../config/backlog-directory.ts';
 import { ConditionRepository } from './condition-repository.ts';
 import {
   readNullableNumber,
@@ -45,8 +45,6 @@ import {
 } from './rows.ts';
 import { SCHEMA_SQL, SCHEMA_UPGRADES, SCHEMA_VERSION } from './schema.ts';
 import { recordSessionWrite } from './session-writes.ts';
-
-const DATABASE_FILENAME = 'backlog.sqlite';
 
 /** An item as the search index reads it, with the version of its last write. */
 export interface BacklogIndexRow {
@@ -80,7 +78,7 @@ export class BacklogRepository implements Backlog {
 
   constructor(directory: string, options: BacklogRepositoryOptions = {}) {
     if (!options.readOnly) mkdirSync(directory, { recursive: true });
-    this.databasePath = join(directory, DATABASE_FILENAME);
+    this.databasePath = getBacklogDatabasePath(directory);
     if (options.readOnly) {
       this.#database = open(this.databasePath, { readOnly: true });
     } else {

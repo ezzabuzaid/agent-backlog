@@ -12,10 +12,10 @@ import { SemaphoreSlim } from '@zukhruf/async';
 import { open } from '@zukhruf/sqlite-open';
 import { z } from 'zod';
 
+import { getBacklogDatabasePath } from '@agent-backlog/backlog-store';
 import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
 
 import { openDestination } from '../destination.ts';
-import { backlogPath } from './backlog.ts';
 
 export const bronzePath = fileURLToPath(
   new URL('../../output/raw/bronze.sqlite', import.meta.url),
@@ -40,7 +40,7 @@ export type Bronze = {
 export async function openBronze({
   root,
   path,
-  backlog = backlogPath,
+  backlog = getBacklogDatabasePath(),
 }: {
   root: string;
   path: string;
