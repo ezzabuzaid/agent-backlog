@@ -2,7 +2,9 @@
 
 An [elt](https://github.com/ezzabuzaid/elt) source that copies the sessions of a coding agent into a warehouse. `CodingAgentSessionsSource` reads a `@deepagents/trajectory` store and gives three streams: `sessions`, `steps` and `tool_calls`. Each session is one group, so a copy reads again only the sessions whose transcripts changed. The streams declare no deletions: a session keeps its rows after its transcript leaves the store.
 
-The package is the bronze source of the agent-backlog search dataset. The standing guide is [docs/dataset-framework.md](../../docs/dataset-framework.md). The words bronze, silver and gold have the meanings of the glossary in [packages/datasets/GLOSSARY.md](../datasets/GLOSSARY.md). Source, stream, copy, connection and destination are elt's words.
+The package is the bronze source of the agent-backlog search dataset. The standing guide is [docs/dataset-framework.md](../../docs/dataset-framework.md). The package moves to [littlebit](https://github.com/ezzabuzaid/littlebit) when littlebit publishes its packages to npm (the ruling of 2026-12-18 in docs/dataset-framework.md, #9370).
+
+The words in these documents have one meaning each. See the glossary in [CONTEXT.md](./CONTEXT.md). The words bronze, silver and gold have the meanings of the glossary in [packages/datasets/GLOSSARY.md](../datasets/GLOSSARY.md).
 
 ## Use it
 
@@ -21,9 +23,9 @@ The package is private. A project of this workspace adds it to its `dependencies
 }
 ```
 
-This program copies the Claude Code sessions of your home folder into `sessions.sqlite`:
+This program copies the sessions of a Claude Code store into `sessions.sqlite`. The store is the folder that the first argument names, or `~/.claude` when there is no argument:
 
-```ts
+```ts title="use-it.ts"
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,7 +42,9 @@ import { open } from '@zukhruf/sqlite-open';
 import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions';
 
 const source = new CodingAgentSessionsSource({
-  store: new ClaudeCodeStore({ root: join(homedir(), '.claude') }),
+  store: new ClaudeCodeStore({
+    root: process.argv[2] ?? join(homedir(), '.claude'),
+  }),
 });
 
 const path = 'sessions.sqlite';
@@ -77,7 +81,21 @@ for (const { copy, count, deleted } of await pipeline.run())
 
 `warehouse.apply` makes elt's own tables in the file before the first load. Each stream gets an incremental copy into a table of the same name, with `append_dedup` on the stream's primary key.
 
-Output on the first run, for a store that holds one session with one tool call:
+To try the program on a small store, save this transcript as `claude/projects/-work/7f1c2a90-0000-4000-8000-0000000000a1.jsonl`. It holds one session: a prompt, one tool call and its result.
+
+```jsonl
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"list the files"},"uuid":"u-1","timestamp":"2026-12-20T08:00:00.000Z","promptSource":"typed","userType":"external","entrypoint":"cli","cwd":"/work","sessionId":"7f1c2a90-0000-4000-8000-0000000000a1","version":"2.1.332"}
+{"parentUuid":"u-1","isSidechain":false,"type":"assistant","message":{"model":"claude-opus-5-5","id":"msg-1","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu-1","name":"Bash","input":{"command":"ls"}}],"stop_reason":"tool_use"},"requestId":"req-1","uuid":"u-2","timestamp":"2026-12-20T08:00:01.000Z","userType":"external","entrypoint":"cli","cwd":"/work","sessionId":"7f1c2a90-0000-4000-8000-0000000000a1","version":"2.1.332"}
+{"parentUuid":"u-2","isSidechain":false,"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu-1","type":"tool_result","content":"README.md","is_error":false}]},"uuid":"u-3","timestamp":"2026-12-20T08:00:02.000Z","toolUseResult":{"stdout":"README.md"},"userType":"external","entrypoint":"cli","cwd":"/work","sessionId":"7f1c2a90-0000-4000-8000-0000000000a1","version":"2.1.332"}
+```
+
+Run the program from a folder with the workspace's `node_modules` linked into it. The condition makes the import of `@agent-backlog/coding-agent-sessions` read the package's source, so the program needs no build:
+
+```sh
+node --conditions=@agent-backlog/source use-it.ts claude
+```
+
+Output of the first run:
 
 ```
 sessions { count: 1, deleted: 0 }
@@ -101,7 +119,7 @@ Each field has a description in the stream's JSON schema, in `src/streams/`. Som
 - `step_id` counts from 1 in each trajectory, as the `step_id` of [ATIF](https://github.com/harbor-framework/harbor/tree/main/src/harbor/models/trajectories) does. `source` is `user`, `agent` or `system`.
 - `message` joins the text parts of a step with a blank line. An image or audio part gives no text.
 - `model` is set only on an `agent` step, and is null when the agent records none.
-- `cwd` and `headless` come from `Store.sessionInfo`, once for each changed session (56d8fec, #9411). `headless` is true for Claude Code's `sdk-cli` entrypoint (`claude -p`, the Agent SDK) It is null when the session records no entrypoint. On 2026-12-20, the 9 of 19,941 sessions that record none also hold no step, so they have no row.
+- `cwd` and `headless` come from `Store.sessionInfo`, once for each changed session (56d8fec, #9411). `headless` is true for Claude Code's `sdk-cli` entrypoint (`claude -p`, the Agent SDK). It is null when the session records no entrypoint. On 2026-12-20, the 9 of 19,941 sessions that record none also hold no step, so they have no row.
 - A tool call has `status` `returned` or `unreturned`. `result` and `is_error` are null exactly on an `unreturned` row: the session stopped or ended before the result came back. elt has no conditional schema, so the status tells which rows hold a result.
 - For an output that Claude Code saved to `tool-results/`, `result` holds the `<persisted-output>` preview that the transcript kept, not the full text.
 - All times are UTC to the millisecond.
@@ -209,6 +227,17 @@ export declare class CodingAgentSessionsSource<Session> extends Source<
 ```
 
 The protected members are the `Source` contract of elt: the pipeline calls them, a host cannot.
+
+## Documentation
+
+**Recipes**
+
+- [Copy only the sessions that changed](./docs/recipes/copy-only-the-sessions-that-changed.md)
+
+**Decisions**
+
+- [ADR 0001](./docs/adr/0001-a-copy-reads-a-session-again-only-when-its-fingerprint-changes.md): a copy reads a session again only when its fingerprint changes.
+- [ADR 0002](./docs/adr/0002-a-step-or-tool-call-with-no-time-fails-the-stream.md): a step or a tool call that records no time fails the stream.
 
 ## Development
 
