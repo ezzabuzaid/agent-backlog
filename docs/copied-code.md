@@ -109,3 +109,11 @@ M9, the paired-bootstrap compare of two promptfoo providers, is no longer in thi
 Source: `packages/readiness/src/npm-registry.ts` (`NpmRegistry.check`). Copy: agent-plugin `apps/personal/skills/housekeeping/src/close-check.mjs` (`npmVersions`, `npmError`), made 2026-12-17 in agent-plugin 9b26bb7 (#8952), which reads it for an until condition that names `<package>@<range>`.
 
 The same parts: run `npm view <package>@<range> version --json`, read a list answer and a single-string answer as the versions in the range, and read E404 as no version. The different part: the copy reports a failed read as an OPEN line of the duty list, where the source stores a check result. Rule of Three: strike 2, agent-plugin #8981 (`--event "a third consumer"`); mirror every fix in both copies and name both files in the commit.
+
+## C19: the docs guide that update-docs follows
+
+Source: zukhruf `docs/writing-package-docs.md` (as of 9f0d4534). Copies: elt `docs/writing-package-docs.md` (ledger: elt `docs/copied-docs-guide.md`) and `docs/writing-package-docs.md` here, which `.claude/update-docs.json` names as the guide.
+
+The same parts: the whole guide. The different parts: here, each relative link to a zukhruf package, tool or ADR is a GitHub link to zukhruf, so it resolves; the rules still name `@zukhruf/*` and zukhruf examples.
+
+This is the third copy (strike 3). Ezz chose it on 2026-12-20 over extracting the guide to one home now, and filed the extraction for later (elt #5620). Interim rule: mirror every fix in all three copies and name the three files in the commit.
