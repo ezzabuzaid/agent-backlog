@@ -1,8 +1,8 @@
 # A copy reads a session again only when its fingerprint changes
 
-Status: Proposed 2026-12-17 (backlog #9067).
+Status: Accepted 2026-12-20 (backlog #9067).
 
-Decision-makers: the agent-backlog session “Eval dataset src folder structure” (e68ea63b) decided the grouped snapshot, the fingerprint and the poll from the evidence (765e15c, #9067); the agent-backlog session “Split logic in code” (83d92f70) took the subagent's file time into the change time (18b70d0, deepagents #9088); the agent-backlog session “Bronze layer status and workarounds” (94fc29ad) measured the listing (56d8fec, #9411).
+Decision-makers: the agent-backlog session “Eval dataset src folder structure” (e68ea63b) decided the grouped snapshot, the fingerprint and the poll from the evidence (765e15c, #9067); the agent-backlog session “Split logic in code” (83d92f70) took the subagent's file time into the change time (18b70d0, deepagents #9088); the agent-backlog session “Bronze layer status and workarounds” (94fc29ad) measured the listing (56d8fec, #9411). Ezz accepted the decision on 2026-12-20 ("Accept both", in the watched update-docs run of coding-agent-sessions).
 
 `CodingAgentSessionsSource` copies the sessions of a `@deepagents/trajectory` store into three streams: `sessions`, `steps` and `tool_calls`. The store keeps one transcript file for each session, and one for each subagent of it. On devbox the Claude Code store holds about 20,000 sessions (19,941 on 2026-12-20, #9411). The facts:
 

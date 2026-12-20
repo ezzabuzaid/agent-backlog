@@ -1,8 +1,8 @@
 # A step or a tool call that records no time fails the stream
 
-Status: Proposed 2026-12-17 (backlog #9067).
+Status: Accepted 2026-12-20 (backlog #9067).
 
-Decision-makers: the agent-backlog session "Eval dataset src folder structure" (`e68ea63b-b6d6-4548-b1b3-426529327f27`, the session that made 765e15c), which decided from the probe of 39,712 steps below. The owner chose on no split for this decision.
+Decision-makers: the agent-backlog session "Eval dataset src folder structure" (`e68ea63b-b6d6-4548-b1b3-426529327f27`, the session that made 765e15c), which decided from the probe of 39,712 steps below. The owner chose on no split for this decision. Ezz accepted the decision on 2026-12-20 ("Accept both", in the watched update-docs run of coding-agent-sessions).
 
 Each row of the three streams holds a time: `started_at` of `sessions` is the time of the session's first step, `timestamp` of `steps` is the time of the step, and `timestamp` of `tool_calls` is the time of the step that made the call. The JSON schema of each stream declares these fields as `type: 'string'` with `format: 'date-time'`, and not as null (`src/streams/sessions-stream.ts`, `src/streams/steps-stream.ts`, `src/streams/tool-calls-stream.ts`).
 
