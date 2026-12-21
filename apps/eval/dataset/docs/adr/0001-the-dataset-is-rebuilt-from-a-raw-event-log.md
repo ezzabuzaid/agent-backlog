@@ -10,6 +10,7 @@ Amended on 2026-12-18: the standing design is [docs/dataset-framework.md](../../
 Amended on 2026-12-20: bronze has no backup. The reason for one below ("the raw log cannot be rebuilt once transcripts are deleted") no longer holds: Claude Code keeps every transcript (cleanupPeriodDays 36500, 2026-12-18), the dataset is rebuilt from the transcripts and the backlog store (2026-12-19), and bronze keeps no older item versions since the swap to elt’s SQLiteSource (#9440). Ezz dropped the Hugging Face upload; #9209 is closed.
 Amended on 2026-12-21: a query's release is the first release whose build saw it, not the first cut-off on or after it was first seen; a query that reaches bronze late (a machine Syncthing had not shared) joins the next open release, so bronze needs no freshness or reconciliation checks (#9457 closed). See docs/dataset-framework.md, ruling of 2026-12-21.
 Amended on 2026-12-21: bronze is no longer its own file. Every layer lives in one SQLite file, `output/warehouse.sqlite`, with bronze's tables named `raw_*` (Ezz's ruling of 2026-12-21 in docs/dataset-framework.md, #9557).
+Amended on 2026-12-22: a query's group links through kept lookups only, by the same session or the same normalized text; near-duplicates are counted by a gold warn check, not linked (#9396, #9573, #9578). Silver tags each lookup `kept` or with a reason, and a published dataset's checks run in `build` (docs/dataset-framework.md, rulings of 2026-12-22).
 
 ## Context
 

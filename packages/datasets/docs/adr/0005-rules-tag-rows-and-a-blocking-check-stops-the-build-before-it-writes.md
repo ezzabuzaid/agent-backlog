@@ -1,5 +1,7 @@
 # 5. Rules tag rows, and a blocking check stops the build before it writes
 
+Superseded in part on 2026-12-22 for where the checks run. A check is an elt `View` of failing rows that `DatasetBuilder.build` reads before it writes the folder, not an elt `DatasetCheck` (#9250), so the first publish does not wait for elt. The answer-existed check is no longer a release check of its own: silver tags such a lookup `answer_missing` (#9578). Reason and probe: the ruling of 2026-12-22 in docs/dataset-framework.md.
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

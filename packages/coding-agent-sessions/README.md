@@ -15,10 +15,10 @@ The package is private. A project of this workspace adds it to its `dependencies
   "dependencies": {
     "@agent-backlog/coding-agent-sessions": "^0.1.0",
     "@deepagents/trajectory": "7.124.1",
-    "@eltjs/elt": "0.24.35",
-    "@eltjs/elt-sqlite": "0.24.35",
-    "@zukhruf/async": "0.8.679",
-    "@zukhruf/sqlite-open": "0.8.679"
+    "@eltjs/elt": "0.24.41",
+    "@eltjs/elt-sqlite": "0.24.41",
+    "@zukhruf/async": "0.8.687",
+    "@zukhruf/sqlite-open": "0.8.687"
   }
 }
 ```
