@@ -469,6 +469,92 @@ test('a copy loads one row per tool call of a session and of its subagents, with
   );
 });
 
+// The preview Claude Code writes into the transcript in place of an output it
+// saved to the session's tool-results/ folder.
+const persistedPreview = (path: string, preview: string) =>
+  `<persisted-output>\nOutput too large (9.8KB). Full output saved to: ${path}\n\nPreview (first 2KB):\n${preview}\n...\n</persisted-output>`;
+
+test('a copy loads the full text of an output saved to tool-results/ beside its preview, and null when the saved file is gone or the call is unreturned', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-saved-');
+  const at = new Date(Date.now() - dayMs);
+  const toolResults = join(dir.path, 'projects', '-work', D, 'tool-results');
+  const kept = persistedPreview(join(toolResults, 'b1kept.txt'), 'line 1');
+  const gone = persistedPreview(join(toolResults, 'b2gone.txt'), 'row 1');
+  await transcript(
+    dir.path,
+    '-work',
+    D,
+    [
+      typed(D, at, 'show the logs'),
+      assistant(D, at, 'msg-d1', {
+        type: 'tool_use',
+        id: 'toolu-logs',
+        name: 'Bash',
+        input: { command: 'cat build.log' },
+      }),
+      toolResult(D, at, 'toolu-logs', kept),
+      assistant(D, at, 'msg-d2', {
+        type: 'tool_use',
+        id: 'toolu-rows',
+        name: 'Bash',
+        input: { command: 'cat rows.csv' },
+      }),
+      toolResult(D, at, 'toolu-rows', gone),
+      assistant(D, at, 'msg-d3', {
+        type: 'tool_use',
+        id: 'toolu-ls',
+        name: 'Bash',
+        input: { command: 'ls' },
+      }),
+      toolResult(D, at, 'toolu-ls', 'build.log'),
+      assistant(D, at, 'msg-d4', {
+        type: 'tool_use',
+        id: 'toolu-cat',
+        name: 'Bash',
+        input: { command: 'cat build.log' },
+      }),
+    ],
+    at,
+  );
+  await mkdir(toolResults, { recursive: true });
+  await writeFile(join(toolResults, 'b1kept.txt'), 'line 1\nline 2\nline 3');
+  const { read, written } = copy(dir.path, dir.path);
+
+  await written();
+
+  assert.deepEqual(
+    read(
+      'select tool_call_id, status, result, persisted_output from tool_calls order by step_id',
+    ),
+    [
+      {
+        tool_call_id: 'toolu-logs',
+        status: 'returned',
+        result: kept,
+        persisted_output: 'line 1\nline 2\nline 3',
+      },
+      {
+        tool_call_id: 'toolu-rows',
+        status: 'returned',
+        result: gone,
+        persisted_output: null,
+      },
+      {
+        tool_call_id: 'toolu-ls',
+        status: 'returned',
+        result: 'build.log',
+        persisted_output: null,
+      },
+      {
+        tool_call_id: 'toolu-cat',
+        status: 'unreturned',
+        result: null,
+        persisted_output: null,
+      },
+    ],
+  );
+});
+
 test('a second pass over unchanged transcripts writes nothing, and an appended step loads alone with its session', async () => {
   await using dir = await new TemporaryFiles().directory('sessions-again-');
   const at = new Date(Date.now() - dayMs);

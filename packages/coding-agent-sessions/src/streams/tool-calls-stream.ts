@@ -63,6 +63,11 @@ const properties = {
     description:
       'The result’s text as the transcript kept it; for an output Claude Code saved to tool-results/, its <persisted-output> preview. Null exactly when status is unreturned.',
   },
+  persisted_output: {
+    type: ['string', 'null'],
+    description:
+      'The full text of an output Claude Code saved outside the transcript, in tool-results/, whose preview result holds. Null when the output stayed in the transcript, when its saved file is gone, or when status is unreturned.',
+  },
   is_error: {
     type: ['boolean', 'null'],
     description:
@@ -94,17 +99,41 @@ function callTime(listing: Listing<unknown>, call: ToolCallFact): string {
   return instant(new Date(call.timestamp));
 }
 
-function result(call: ToolCallFact) {
+const callKey = (trajectoryId: string, toolCallId: string) =>
+  JSON.stringify([trajectoryId, toolCallId]);
+
+function result(call: ToolCallFact, saved: ReadonlyMap<string, string>) {
   return call.kind === 'returned'
-    ? { status: call.kind, result: call.result, is_error: call.isError }
-    : { status: call.kind, result: null, is_error: null };
+    ? {
+        status: call.kind,
+        result: call.result,
+        is_error: call.isError,
+        persisted_output:
+          saved.get(callKey(call.trajectoryId, call.toolCallId)) ?? null,
+      }
+    : {
+        status: call.kind,
+        result: null,
+        is_error: null,
+        persisted_output: null,
+      };
 }
 
-export function toolCallRecords(
+export async function toolCallRecords(
   store: Store<unknown>,
   listing: Listing<unknown>,
   trajectory: Trajectory,
 ) {
+  // elt has no source message for a problem that does not fail the stream, so
+  // a saved file that is gone leaves persisted_output null and its diagnostic
+  // goes nowhere.
+  const { outputs } = await store.persistedOutputs(listing, trajectory);
+  const saved = new Map(
+    outputs.map((output) => [
+      callKey(output.trajectoryId, output.toolCallId),
+      output.text,
+    ]),
+  );
   return validateRecords(
     toolCallsStream,
     store.adapter.facts.toolCalls(trajectory).map((call) => ({
@@ -115,7 +144,7 @@ export function toolCallRecords(
       timestamp: callTime(listing, call),
       tool: call.tool,
       arguments: JSON.stringify(call.arguments),
-      ...result(call),
+      ...result(call, saved),
     })),
     store.adapter.agent,
   );

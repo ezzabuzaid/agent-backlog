@@ -121,10 +121,10 @@ Each field has a description in the stream's JSON schema, in `src/streams/`. Som
 - `model` is set only on an `agent` step, and is null when the agent records none.
 - `cwd` and `headless` come from `Store.sessionInfo`, once for each changed session (56d8fec, #9411). `headless` is true for Claude Code's `sdk-cli` entrypoint (`claude -p`, the Agent SDK). It is null when the session records no entrypoint. On 2026-12-20, the 9 of 19,941 sessions that record none also hold no step, so they have no row.
 - A tool call has `status` `returned` or `unreturned`. `result` and `is_error` are null exactly on an `unreturned` row: the session stopped or ended before the result came back. elt has no conditional schema, so the status tells which rows hold a result.
-- For an output that Claude Code saved to `tool-results/`, `result` holds the `<persisted-output>` preview that the transcript kept, not the full text.
+- For an output that Claude Code saved to `tool-results/`, `result` holds the `<persisted-output>` preview that the transcript kept, what the agent saw, and `persisted_output` holds the full text that `Store.persistedOutputs` of `@deepagents/trajectory` reads from the saved file. `persisted_output` is null when the output stayed in the transcript, when the saved file is gone, and on an `unreturned` row. A gone file gives no message: elt has no source message for a problem that does not fail the stream.
 - All times are UTC to the millisecond.
 
-The tests in `src/coding-agent-sessions.test.ts` show each stream's rows for a session with a subagent, a headless session and a session with returned, failed and unreturned calls.
+The tests in `src/coding-agent-sessions.test.ts` show each stream's rows for a session with a subagent, a headless session, a session with returned, failed and unreturned calls, and a session with saved outputs, one of whose files is gone.
 
 ## Copy only the changed sessions
 
@@ -155,7 +155,7 @@ A session that holds no step yet has no rows. A session that the agent removes d
 - **It deletes no row.** Bronze never deletes; see [Keep the rows of a removed session](#keep-the-rows-of-a-removed-session).
 - **It does not parse, pair or select.** Bronze copies the source as it is. Choosing columns, parsing and pairing are silver (docs/dataset-framework.md, "Rules for every session").
 - **It does not redact.** The rows hold the transcripts' text, secrets too. This is one reason bronze has no backup (the ruling of 2026-12-20 in docs/dataset-framework.md).
-- **It copies no memory writes and no full persisted outputs.** The trajectory `Store` reads both, but no stream holds them.
+- **It copies no memory writes.** The trajectory `Store` reads them, but no stream holds them.
 
 ## Who uses it
 

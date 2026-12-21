@@ -24,6 +24,10 @@ _Avoid_: Message (the step's text, the `message` field), turn, entry, event
 One call that an `agent` step made to a tool, with its result when the transcript holds one. `@deepagents/trajectory`'s `adapter.facts.toolCalls` gives it, and its id is the one the agent wrote: Claude Code's `tool_use` id, or Codex's `call_id`. It is one row of the `tool_calls` stream.
 _Avoid_: Tool use (Claude Code's name for the block), function call, action
 
+**Persisted output**:
+The full text of a tool output that Claude Code saved to the session's `tool-results/` folder instead of its transcript, which keeps only a `<persisted-output>` preview. `Store.persistedOutputs` of `@deepagents/trajectory` reads it, once for each changed session. The `persisted_output` field of the `tool_calls` stream holds it, and `result` keeps the preview, what the agent saw. It is null when the output stayed in the transcript, when the saved file is gone, and on an unreturned row (test "a copy loads the full text of an output saved to tool-results/ beside its preview, and null when the saved file is gone or the call is unreturned").
+_Avoid_: Tool result file, overflow, full result (`result` is the preview)
+
 **Subagent**:
 An agent that the agent of a session started, with its own transcript and trajectory. Its steps and tool calls carry the `session_id` of the session that started it, and its own `trajectory_id`. A change of its transcript changes its session too.
 _Avoid_: Child session, sub-session (a subagent is part of one session, not a session)
