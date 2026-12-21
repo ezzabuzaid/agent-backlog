@@ -3,15 +3,12 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { type DerivedDataset, Pipeline } from '@eltjs/elt';
-import { SQLiteSyncHistory, type SQLiteTable, View } from '@eltjs/elt-sqlite';
-import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { openBronze } from '../bronze/bronze.ts';
-import { openDestination } from '../destination.ts';
-import { silver } from './silver.ts';
+import { BacklogRepository } from '@agent-backlog/backlog-store';
+
+import { refreshSilver } from './refresh.ts';
 
 const FIRST = '7f1c2a90-0000-4000-8000-0000000000e1';
 const SECOND = '7f1c2a90-0000-4000-8000-0000000000e2';
@@ -104,34 +101,18 @@ async function build(
     await utimes(file, modified, modified);
   }
 
-  const bronze = await openBronze({
+  const backlog = new BacklogRepository(folder);
+  const backlogPath = backlog.databasePath;
+  backlog.close();
+  const warehousePath = join(folder, 'warehouse.sqlite');
+  await refreshSilver({
     root,
-    path: join(folder, 'raw', 'bronze.sqlite'),
+    backlogPath,
+    bronzePath: join(folder, 'raw', 'bronze.sqlite'),
+    warehousePath,
   });
-  const toolCalls =
-    bronze.tables.get('tool_calls') ?? assert.fail('bronze has no tool_calls');
-  const into = await openDestination(join(folder, 'warehouse.sqlite'));
-  const declared = new Map<string, DerivedDataset<SQLiteTable>>();
-  for (const declare of silver) {
-    const dataset = declare({
-      ref: (name) => {
-        if (name === toolCalls.name) return toolCalls;
-        const earlier = declared.get(name);
-        return earlier instanceof View ? earlier : into.table(name);
-      },
-      into,
-    });
-    declared.set(dataset.name, dataset);
-  }
-  await new Pipeline({
-    clock: globalThis,
-    history: new SQLiteSyncHistory(),
-    connections: [bronze.connection],
-    derived: [...declared.values()],
-    admission: new SemaphoreSlim(1),
-  }).run();
 
-  using database = open(into.path, { readOnly: true });
+  using database = open(warehousePath, { readOnly: true });
   return database
     .prepare(
       'SELECT query_id, group_key FROM silver_query_groups ORDER BY query_id',

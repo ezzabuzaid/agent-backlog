@@ -117,3 +117,9 @@ Source: zukhruf `docs/writing-package-docs.md` (as of 9f0d4534). Copies: elt `do
 The same parts: the whole guide. The different parts: here, each relative link to a zukhruf package, tool or ADR is a GitHub link to zukhruf, so it resolves; the rules still name `@zukhruf/*` and zukhruf examples.
 
 This is the third copy (strike 3). Ezz chose it on 2026-12-20 over extracting the guide to one home now, and filed the extraction for later (elt #5620). Interim rule: mirror every fix in all three copies and name the three files in the commit.
+
+## C20: the duplicate-note regular expression
+
+`apps/eval/dataset/src/sources/duplicate-notes.ts` (the source) and `apps/eval/dataset/src/silver/duplicate-notes.ts` (the copy), recorded 2026-12-21 (#9548).
+
+The same parts: the regular expression `DUPLICATE_NOTE` (duplicate of, dup of, same as, supersedes or superseded by, merged or folded into, subsumed by, replaced by, covered by; not a possessive, not "not covered by"). The different parts: the source pairs the items in memory for the old builders; the copy is an elt rule that writes the named id of every bronze item, and the view `silver_duplicate_pairs` decides kept and its reason. Interim rule: mirror every fix in both copies and name both files in the commit. Step F of #8990 deletes the source with the old builders, which ends the copy.

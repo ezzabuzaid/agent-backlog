@@ -141,6 +141,13 @@ test('each silver dataset is counted with the rows the refresh made', async () =
       status: { computed: 1, empty: 0, failed: 0 },
     },
     { kind: 'view', name: 'silver_query_groups', rows: 1 },
+    {
+      kind: 'computed',
+      name: 'silver_duplicate_notes',
+      rows: 0,
+      status: { computed: 0, empty: 0, failed: 0 },
+    },
+    { kind: 'view', name: 'silver_duplicate_pairs', rows: 0 },
   ]);
 });
 
