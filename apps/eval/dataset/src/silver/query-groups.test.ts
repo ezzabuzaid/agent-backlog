@@ -86,8 +86,9 @@ function transcript(session: string, calls: readonly Bash[]): string {
 }
 
 // Copied from build() of query-texts.test.ts; this copy reads the groups.
-// Writes each session's transcript into bronze and refreshes every silver
-// dataset from it, in one file, as one elt run.
+// Files item 9393 before the sessions start, copies the backlog and each
+// session's transcript into bronze and refreshes every silver dataset from
+// them, in one file, as one elt run.
 async function build(
   folder: string,
   sessions: Readonly<Record<string, readonly Bash[]>>,
@@ -103,7 +104,20 @@ async function build(
 
   const backlog = new BacklogRepository(folder);
   const backlogPath = backlog.databasePath;
-  backlog.close();
+  try {
+    const item = backlog.create(
+      { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
+      { title: 'item 9393', kind: 'feature', workType: 'change' },
+    );
+    using items = open(backlogPath);
+    items
+      .prepare(
+        'UPDATE backlog_items SET id = ?, created_at_ms = ? WHERE id = ?',
+      )
+      .run(9393, START - 1000, item.id);
+  } finally {
+    backlog.close();
+  }
   const warehousePath = join(folder, 'warehouse.sqlite');
   await refreshSilver({
     root,
@@ -186,7 +200,7 @@ test('texts that share no session stay in groups of their own', async () => {
   ]);
 });
 
-test('a query with no shown lookup has no group and links no others', async () => {
+test('a query whose only lookup is not_shown has no group and links no others', async () => {
   await using folder = await new TemporaryFiles().directory('query-groups-');
   const unshown: readonly Bash[] = [
     {
@@ -204,6 +218,32 @@ test('a query with no shown lookup has no group and links no others', async () =
   const groups = await build(folder.path, {
     [FIRST]: [...lookups('alpha'), ...unshown],
     [SECOND]: [...lookups('beta'), ...unshown],
+  });
+
+  assert.deepEqual(groups, [
+    { query_id: 'alpha', group_key: 'alpha' },
+    { query_id: 'beta', group_key: 'beta' },
+  ]);
+});
+
+test('a query whose only lookup is answer_missing has no group and links no others', async () => {
+  await using folder = await new TemporaryFiles().directory('query-groups-');
+  const missing: readonly Bash[] = [
+    {
+      id: 'toolu-missing-search',
+      command: 'agent-backlog items list -q "bridge"',
+      output: '│  #1234  removed since',
+    },
+    {
+      id: 'toolu-missing-pick',
+      command: 'agent-backlog items inspect 1234',
+      output: '◇  #1234 · bug · change · open',
+    },
+  ];
+
+  const groups = await build(folder.path, {
+    [FIRST]: [...lookups('alpha'), ...missing],
+    [SECOND]: [...lookups('beta'), ...missing],
   });
 
   assert.deepEqual(groups, [

@@ -7,7 +7,7 @@ export const silverLookups: Declaration = ({ ref, into }) =>
     into,
     name: 'silver_lookups',
     description:
-      'Each pick whose call before it in its trajectory is a search: the search and the item the agent picked after it. A list between them, or another pick, leaves the pick unpaired.',
+      'Each pick whose call before it in its trajectory is a search: the search and the item the agent picked after it. A list between them, or another pick, leaves the pick unpaired. A lookup is kept only when the agent chose, from the results it read, an item that existed at the search.',
     columns: {
       session_id: 'The session of the search and the pick.',
       trajectory_id:
@@ -22,16 +22,22 @@ export const silverLookups: Declaration = ({ ref, into }) =>
       flag: 'How the search matches: search (keywords) or similar (meaning).',
       item_id: 'The item the pick names.',
       at: 'When the agent wrote the step of the search, in UTC.',
-      seen: 'sameStep when the pick ran in the agent step of the search, so the agent chose it before it read the results; else shown when the item is among the results the search printed; else unshown.',
       shown_rank:
         'The place of the item among the results the search printed, from 1; an item the command line of the search filed is no result; NULL when it printed no such result.',
       shown_count:
         'How many results the search printed, without the items its command line filed.',
+      kept: '1 when the lookup can be used, else 0.',
+      reason:
+        'NULL when kept, else the first that holds: same_step when the pick ran in the agent step of the search, so the agent chose it before it read the results; not_shown when the item is not among the results the search printed; answer_missing when no item with the picked id existed at the search: silver_backlog_items has none, or the one it has was filed after the search, since the backlog once gave the id of a removed item to a newer one.',
     },
     sql: `
       WITH created AS MATERIALIZED (
         SELECT session_id, trajectory_id, tool_call_id, item_id
         FROM "${ref('silver_created_items').name}"
+      ),
+      items AS (
+        SELECT item_id, created_at_ms
+        FROM "${ref('silver_backlog_items').name}"
       ),
       calls AS (
         SELECT
@@ -93,6 +99,20 @@ export const silverLookups: Declaration = ({ ref, into }) =>
             WHERE result.value = item_id
           ) AS shown_rank
         FROM pairs
+      ),
+      reasoned AS (
+        SELECT
+          ranked.*,
+          CASE
+            WHEN ranked.is_same_step THEN 'same_step'
+            WHEN ranked.shown_rank IS NULL THEN 'not_shown'
+            WHEN answer.item_id IS NULL
+              OR answer.created_at_ms
+                > CAST(round(unixepoch(ranked.at, 'subsec') * 1000) AS INTEGER)
+              THEN 'answer_missing'
+          END AS reason
+        FROM ranked
+        LEFT JOIN items AS answer ON answer.item_id = ranked.item_id
       )
       SELECT
         session_id,
@@ -105,13 +125,10 @@ export const silverLookups: Declaration = ({ ref, into }) =>
         flag,
         item_id,
         at,
-        CASE
-          WHEN is_same_step THEN 'sameStep'
-          WHEN shown_rank IS NOT NULL THEN 'shown'
-          ELSE 'unshown'
-        END AS seen,
         shown_rank,
-        json_array_length(result_ids) AS shown_count
-      FROM ranked
+        json_array_length(result_ids) AS shown_count,
+        reason IS NULL AS kept,
+        reason
+      FROM reasoned
     `,
   });

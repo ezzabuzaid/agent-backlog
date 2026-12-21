@@ -92,13 +92,15 @@ function stepTime(index: number): string {
   return new Date(START + (index + 1) * 1000).toISOString();
 }
 
-// Files one backlog item for each creation time, ids from 1 in order, copies
-// them and the transcript into bronze and refreshes every silver dataset from
-// both, in one file, as one elt run. Returns the path of the file.
+// Files one backlog item for each id with its creation time, removes the items
+// of removedIds, copies the backlog and the transcript into bronze and refreshes
+// every silver dataset from both, in one file, as one elt run. Returns the path
+// of the file.
 async function refresh(
   folder: string,
   steps: readonly (Bash | readonly Bash[])[],
-  createdAtMs: readonly number[],
+  createdAtMs: Readonly<Record<number, number>>,
+  removedIds: readonly number[] = [],
 ): Promise<string> {
   const root = join(folder, 'claude');
   const file = join(root, 'projects', '-work', `${SESSION}.jsonl`);
@@ -110,23 +112,24 @@ async function refresh(
   const backlog = new BacklogRepository(folder);
   const backlogPath = backlog.databasePath;
   try {
-    for (const [index] of createdAtMs.entries())
-      backlog.create(
+    using items = open(backlogPath);
+    for (const [id, at] of Object.entries(createdAtMs)) {
+      const item = backlog.create(
         {
           name: 'agent-backlog',
           gitCommonDirectory: '/work/agent-backlog/.git',
         },
-        { title: `item ${index + 1}`, kind: 'feature', workType: 'change' },
+        { title: `item ${id}`, kind: 'feature', workType: 'change' },
       );
+      items
+        .prepare(
+          'UPDATE backlog_items SET id = ?, created_at_ms = ? WHERE id = ?',
+        )
+        .run(Number(id), at, item.id);
+    }
+    for (const id of removedIds) backlog.remove(id);
   } finally {
     backlog.close();
-  }
-  {
-    using items = open(backlogPath);
-    for (const [index, at] of createdAtMs.entries())
-      items
-        .prepare('UPDATE backlog_items SET created_at_ms = ? WHERE id = ?')
-        .run(at, index + 1);
   }
   const warehousePath = join(folder, 'warehouse.sqlite');
   await refreshSilver({
@@ -140,13 +143,14 @@ async function refresh(
 async function build(
   folder: string,
   steps: readonly (Bash | readonly Bash[])[],
-  createdAtMs: readonly number[] = [],
+  createdAtMs: Readonly<Record<number, number>> = {},
+  removedIds: readonly number[] = [],
 ) {
-  const warehousePath = await refresh(folder, steps, createdAtMs);
+  const warehousePath = await refresh(folder, steps, createdAtMs, removedIds);
   using database = open(warehousePath, { readOnly: true });
   return database
     .prepare(
-      'SELECT session_id, trajectory_id, search_tool_call_id, pick_tool_call_id, query, flag, item_id, at, seen, shown_rank, shown_count FROM silver_lookups ORDER BY at, pick_tool_call_id',
+      'SELECT session_id, trajectory_id, search_tool_call_id, pick_tool_call_id, query, flag, item_id, at, shown_rank, shown_count, kept, reason FROM silver_lookups ORDER BY at, pick_tool_call_id',
     )
     .all()
     .map((row) => ({ ...row }));
@@ -164,23 +168,34 @@ const searchOutput = [
   '└  Done.',
 ].join('\n');
 
+// The items searchOutput prints, each filed before the search.
+const printedItems = {
+  8990: START - 3000,
+  9352: START - 2000,
+  9393: START - 1000,
+};
+
 const pickOutput = '◇  #9393 · feature · change · open';
 
 test('a pick after a search pairs with it, at the time of the search', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
-  const lookups = await build(folder.path, [
-    {
-      id: 'toolu-search',
-      command: 'agent-backlog items list -q "release lock"',
-      output: searchOutput,
-    },
-    {
-      id: 'toolu-pick',
-      command: 'agent-backlog items inspect 9393',
-      output: pickOutput,
-    },
-  ]);
+  const lookups = await build(
+    folder.path,
+    [
+      {
+        id: 'toolu-search',
+        command: 'agent-backlog items list -q "release lock"',
+        output: searchOutput,
+      },
+      {
+        id: 'toolu-pick',
+        command: 'agent-backlog items inspect 9393',
+        output: pickOutput,
+      },
+    ],
+    printedItems,
+  );
 
   assert.deepEqual(lookups, [
     {
@@ -192,9 +207,10 @@ test('a pick after a search pairs with it, at the time of the search', async () 
       flag: 'search',
       item_id: 9393,
       at: stepTime(0),
-      seen: 'shown',
       shown_rank: 1,
       shown_count: 3,
+      kept: 1,
+      reason: null,
     },
   ]);
 });
@@ -313,24 +329,35 @@ test('a pick with no search before it gives no row', async () => {
   assert.deepEqual(lookups, []);
 });
 
-test('a pick in the command line of its search is a sameStep pick, though the output printed it', async () => {
+test('a pick in the command line of its search is same_step, though the output printed it', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
-  const lookups = await build(folder.path, [
-    {
-      id: 'toolu-line',
-      command:
-        'agent-backlog items list -q "warehouse" && agent-backlog items inspect 8990',
-      output: searchOutput,
-    },
-  ]);
+  const lookups = await build(
+    folder.path,
+    [
+      {
+        id: 'toolu-line',
+        command:
+          'agent-backlog items list -q "warehouse" && agent-backlog items inspect 8990',
+        output: searchOutput,
+      },
+    ],
+    printedItems,
+  );
 
   assert.deepEqual(
     lookups.map(
-      ({ search_tool_call_id, pick_tool_call_id, seen, shown_rank }) => ({
+      ({
         search_tool_call_id,
         pick_tool_call_id,
-        seen,
+        kept,
+        reason,
+        shown_rank,
+      }) => ({
+        search_tool_call_id,
+        pick_tool_call_id,
+        kept,
+        reason,
         shown_rank,
       }),
     ),
@@ -338,102 +365,127 @@ test('a pick in the command line of its search is a sameStep pick, though the ou
       {
         search_tool_call_id: 'toolu-line',
         pick_tool_call_id: 'toolu-line',
-        seen: 'sameStep',
+        kept: 0,
+        reason: 'same_step',
         shown_rank: 2,
       },
     ],
   );
 });
 
-test('a pick of an item the search did not print is unshown, with no rank', async () => {
+test('a pick of an item the search did not print is not_shown, with no rank', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
-  const lookups = await build(folder.path, [
-    {
-      id: 'toolu-search',
-      command: 'agent-backlog items list -q "release lock"',
-      output: searchOutput,
-    },
-    {
-      id: 'toolu-pick',
-      command: 'agent-backlog items inspect 1234',
-      output: '◇  #1234 · bug · change · open',
-    },
-  ]);
+  const lookups = await build(
+    folder.path,
+    [
+      {
+        id: 'toolu-search',
+        command: 'agent-backlog items list -q "release lock"',
+        output: searchOutput,
+      },
+      {
+        id: 'toolu-pick',
+        command: 'agent-backlog items inspect 1234',
+        output: '◇  #1234 · bug · change · open',
+      },
+    ],
+    { ...printedItems, 1234: START - 4000 },
+  );
 
   assert.deepEqual(
-    lookups.map(({ item_id, seen, shown_rank, shown_count }) => ({
+    lookups.map(({ item_id, kept, reason, shown_rank, shown_count }) => ({
       item_id,
-      seen,
+      kept,
+      reason,
       shown_rank,
       shown_count,
     })),
-    [{ item_id: 1234, seen: 'unshown', shown_rank: null, shown_count: 3 }],
+    [
+      {
+        item_id: 1234,
+        kept: 0,
+        reason: 'not_shown',
+        shown_rank: null,
+        shown_count: 3,
+      },
+    ],
   );
 });
 
 test('shown_rank is the place of the picked item in the printed results', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
-  const lookups = await build(folder.path, [
-    {
-      id: 'toolu-search',
-      command: 'agent-backlog items list -q "silver"',
-      output: searchOutput,
-    },
-    {
-      id: 'toolu-pick',
-      command: 'agent-backlog items inspect 9352',
-      output: '◇  #9352 · feature · change · done',
-    },
-  ]);
-
-  assert.deepEqual(
-    lookups.map(({ item_id, seen, shown_rank, shown_count }) => ({
-      item_id,
-      seen,
-      shown_rank,
-      shown_count,
-    })),
-    [{ item_id: 9352, seen: 'shown', shown_rank: 3, shown_count: 3 }],
-  );
-});
-
-test('a pick made in parallel with its search is a sameStep pick, though the output printed it', async () => {
-  await using folder = await new TemporaryFiles().directory('lookups-');
-
-  const lookups = await build(folder.path, [
+  const lookups = await build(
+    folder.path,
     [
       {
-        id: 'toolu-1-search',
-        command: 'agent-backlog items list -q "warehouse"',
+        id: 'toolu-search',
+        command: 'agent-backlog items list -q "silver"',
         output: searchOutput,
       },
       {
-        id: 'toolu-2-pick',
-        command: 'agent-backlog items inspect 8990',
-        output: '◇  #8990 · debt · change · ready',
+        id: 'toolu-pick',
+        command: 'agent-backlog items inspect 9352',
+        output: '◇  #9352 · feature · change · done',
       },
     ],
-  ]);
+    printedItems,
+  );
 
   assert.deepEqual(
-    lookups.map(({ search_tool_call_id, pick_tool_call_id, seen }) => ({
+    lookups.map(({ item_id, kept, reason, shown_rank, shown_count }) => ({
+      item_id,
+      kept,
+      reason,
+      shown_rank,
+      shown_count,
+    })),
+    [{ item_id: 9352, kept: 1, reason: null, shown_rank: 3, shown_count: 3 }],
+  );
+});
+
+test('a pick made in parallel with its search is same_step, though the output printed it', async () => {
+  await using folder = await new TemporaryFiles().directory('lookups-');
+
+  const lookups = await build(
+    folder.path,
+    [
+      [
+        {
+          id: 'toolu-1-search',
+          command: 'agent-backlog items list -q "warehouse"',
+          output: searchOutput,
+        },
+        {
+          id: 'toolu-2-pick',
+          command: 'agent-backlog items inspect 8990',
+          output: '◇  #8990 · debt · change · ready',
+        },
+      ],
+    ],
+    printedItems,
+  );
+
+  assert.deepEqual(
+    lookups.map(({ search_tool_call_id, pick_tool_call_id, kept, reason }) => ({
       search_tool_call_id,
       pick_tool_call_id,
-      seen,
+      kept,
+      reason,
     })),
     [
       {
         search_tool_call_id: 'toolu-1-search',
         pick_tool_call_id: 'toolu-2-pick',
-        seen: 'sameStep',
+        kept: 0,
+        reason: 'same_step',
       },
     ],
   );
 });
 
-test('a pick of an item the command line of the search filed is unshown', async () => {
+test('a pick of an item the command line of the search filed is not_shown', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
   const lookups = await build(
@@ -451,17 +503,26 @@ test('a pick of an item the command line of the search filed is unshown', async 
         output: '◇  #1 · feature · change · open',
       },
     ],
-    [Date.parse(stepTime(0)) + 500],
+    { 1: Date.parse(stepTime(0)) + 500 },
   );
 
   assert.deepEqual(
-    lookups.map(({ item_id, seen, shown_rank, shown_count }) => ({
+    lookups.map(({ item_id, kept, reason, shown_rank, shown_count }) => ({
       item_id,
-      seen,
+      kept,
+      reason,
       shown_rank,
       shown_count,
     })),
-    [{ item_id: 1, seen: 'unshown', shown_rank: null, shown_count: 0 }],
+    [
+      {
+        item_id: 1,
+        kept: 0,
+        reason: 'not_shown',
+        shown_rank: null,
+        shown_count: 0,
+      },
+    ],
   );
 });
 
@@ -483,21 +544,22 @@ test('the rank and the count of the results close up over an item the command li
         output: '◇  #2 · feature · change · open',
       },
     ],
-    [START - 2000, START - 1000, Date.parse(stepTime(0)) + 500],
+    { 1: START - 2000, 2: START - 1000, 3: Date.parse(stepTime(0)) + 500 },
   );
 
   assert.deepEqual(
-    lookups.map(({ item_id, seen, shown_rank, shown_count }) => ({
+    lookups.map(({ item_id, kept, reason, shown_rank, shown_count }) => ({
       item_id,
-      seen,
+      kept,
+      reason,
       shown_rank,
       shown_count,
     })),
-    [{ item_id: 2, seen: 'shown', shown_rank: 2, shown_count: 2 }],
+    [{ item_id: 2, kept: 1, reason: null, shown_rank: 2, shown_count: 2 }],
   );
 });
 
-test('a pick of an item filed after the step of a search with no create stays shown', async () => {
+test('a pick of an item filed after the search is answer_missing, since the printed id was given to a newer item', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
   const lookups = await build(
@@ -514,52 +576,134 @@ test('a pick of an item filed after the step of a search with no create stays sh
         output: '◇  #1 · feature · change · open',
       },
     ],
-    [Date.parse(stepTime(0)) + 60_000],
+    { 1: Date.parse(stepTime(0)) + 60_000 },
   );
 
   assert.deepEqual(
-    lookups.map(({ item_id, seen, shown_rank, shown_count }) => ({
+    lookups.map(({ item_id, kept, reason, shown_rank, shown_count }) => ({
       item_id,
-      seen,
+      kept,
+      reason,
       shown_rank,
       shown_count,
     })),
-    [{ item_id: 1, seen: 'shown', shown_rank: 1, shown_count: 1 }],
+    [
+      {
+        item_id: 1,
+        kept: 0,
+        reason: 'answer_missing',
+        shown_rank: 1,
+        shown_count: 1,
+      },
+    ],
   );
 });
 
-test('a create between the search and the pick leaves them paired', async () => {
+test('a pick of an item removed from the backlog is answer_missing', async () => {
+  await using folder = await new TemporaryFiles().directory('lookups-');
+
+  const lookups = await build(
+    folder.path,
+    [
+      {
+        id: 'toolu-search',
+        command: 'agent-backlog items list -q "release lock"',
+        output: searchOutput,
+      },
+      {
+        id: 'toolu-pick',
+        command: 'agent-backlog items inspect 9393',
+        output: pickOutput,
+      },
+    ],
+    printedItems,
+    [9393],
+  );
+
+  assert.deepEqual(
+    lookups.map(({ item_id, kept, reason, shown_rank }) => ({
+      item_id,
+      kept,
+      reason,
+      shown_rank,
+    })),
+    [{ item_id: 9393, kept: 0, reason: 'answer_missing', shown_rank: 1 }],
+  );
+});
+
+test('a pick of a missing item takes same_step first, then not_shown', async () => {
   await using folder = await new TemporaryFiles().directory('lookups-');
 
   const lookups = await build(folder.path, [
+    {
+      id: 'toolu-line',
+      command:
+        'agent-backlog items list -q "warehouse" && agent-backlog items inspect 1234',
+      output: searchOutput,
+    },
     {
       id: 'toolu-search',
       command: 'agent-backlog items list -q "release lock"',
       output: searchOutput,
     },
     {
-      id: 'toolu-create',
-      command: 'agent-backlog items create --title "release lock"',
-      output: '#1',
-    },
-    {
       id: 'toolu-pick',
-      command: 'agent-backlog items inspect 9393',
-      output: pickOutput,
+      command: 'agent-backlog items inspect 1234',
+      output: '◇  #1234 · bug · change · open',
     },
   ]);
 
   assert.deepEqual(
-    lookups.map(({ search_tool_call_id, pick_tool_call_id, seen }) => ({
+    lookups.map(({ pick_tool_call_id, kept, reason }) => ({
+      pick_tool_call_id,
+      kept,
+      reason,
+    })),
+    [
+      { pick_tool_call_id: 'toolu-line', kept: 0, reason: 'same_step' },
+      { pick_tool_call_id: 'toolu-pick', kept: 0, reason: 'not_shown' },
+    ],
+  );
+});
+
+test('a create between the search and the pick leaves them paired', async () => {
+  await using folder = await new TemporaryFiles().directory('lookups-');
+
+  const lookups = await build(
+    folder.path,
+    [
+      {
+        id: 'toolu-search',
+        command: 'agent-backlog items list -q "release lock"',
+        output: searchOutput,
+      },
+      {
+        id: 'toolu-create',
+        command: 'agent-backlog items create --title "release lock"',
+        output: '#1',
+      },
+      {
+        id: 'toolu-pick',
+        command: 'agent-backlog items inspect 9393',
+        output: pickOutput,
+      },
+    ],
+    printedItems,
+  );
+
+  assert.deepEqual(
+    lookups.map(({ search_tool_call_id, pick_tool_call_id, kept, reason }) => ({
       search_tool_call_id,
       pick_tool_call_id,
-      seen,
+      kept,
+      reason,
     })),
     [
       {
         search_tool_call_id: 'toolu-search',
         pick_tool_call_id: 'toolu-pick',
-        seen: 'shown',
+        kept: 1,
+        reason: null,
       },
     ],
   );
@@ -578,7 +722,11 @@ test('a command line of two creates gives one created item for each item it file
         output: ['│  #1  item 1', '#2', '#3'].join('\n'),
       },
     ],
-    [START - 1000, Date.parse(stepTime(0)), Date.parse(stepTime(0)) + 500],
+    {
+      1: START - 1000,
+      2: Date.parse(stepTime(0)),
+      3: Date.parse(stepTime(0)) + 500,
+    },
   );
 
   using database = open(path, { readOnly: true });

@@ -116,7 +116,20 @@ test('each silver dataset is counted with the rows the refresh made', async () =
 
   const backlog = new BacklogRepository(folder.path);
   const backlogPath = backlog.databasePath;
-  backlog.close();
+  try {
+    const item = backlog.create(
+      { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
+      { title: 'DatasetBuilder', kind: 'feature', workType: 'change' },
+    );
+    using items = open(backlogPath);
+    items
+      .prepare(
+        'UPDATE backlog_items SET id = ?, created_at_ms = ? WHERE id = ?',
+      )
+      .run(9393, Date.parse('2026-12-19T08:00:00.000Z'), item.id);
+  } finally {
+    backlog.close();
+  }
 
   const counts = await refreshSilver({
     root,
@@ -132,7 +145,7 @@ test('each silver dataset is counted with the rows the refresh made', async () =
       parts: 2,
       status: { computed: 2, empty: 1, failed: 0 },
     },
-    { kind: 'view', name: 'silver_backlog_items', rows: 0 },
+    { kind: 'view', name: 'silver_backlog_items', rows: 1 },
     { kind: 'view', name: 'silver_created_items', rows: 0 },
     { kind: 'view', name: 'silver_lookups', rows: 1 },
     {
@@ -145,8 +158,8 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     {
       kind: 'computed',
       name: 'silver_duplicate_notes',
-      rows: 0,
-      status: { computed: 0, empty: 0, failed: 0 },
+      rows: 1,
+      status: { computed: 1, empty: 0, failed: 0 },
     },
     { kind: 'view', name: 'silver_duplicate_pairs', rows: 0 },
     { kind: 'view', name: 'silver_lookup_facts', rows: 1 },

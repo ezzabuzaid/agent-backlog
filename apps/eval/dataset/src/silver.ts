@@ -27,13 +27,13 @@ const measures = {
     SELECT flag AS key, count(*) AS n
     FROM silver_lookups
     GROUP BY flag`,
-  'lookups by seen': `
-    SELECT seen AS key, count(*) AS n
+  'lookups by reason': `
+    SELECT coalesce(reason, 'kept') AS key, count(*) AS n
     FROM silver_lookups
-    GROUP BY seen
-    ORDER BY seen`,
-  'share of lookups shown': `
-    SELECT 'shown' AS key, round(avg(seen = 'shown'), 4) AS n
+    GROUP BY reason
+    ORDER BY key`,
+  'share of lookups kept': `
+    SELECT 'kept' AS key, round(avg(kept), 4) AS n
     FROM silver_lookups`,
   'distinct normalized texts': `
     SELECT 'all' AS key, count(DISTINCT normalized_text) AS n
