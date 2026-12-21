@@ -22,22 +22,29 @@ export const silverLookups: Declaration = ({ ref, into }) =>
       flag: 'How the search matches: search (keywords) or similar (meaning).',
       item_id: 'The item the pick names.',
       at: 'When the agent wrote the step of the search, in UTC.',
-      seen: 'sameLine when the pick ran in the command line of the search, so the agent chose it before it read the results; else shown when the output of the search printed the item; else unshown.',
+      seen: 'sameStep when the pick ran in the agent step of the search, so the agent chose it before it read the results; else shown when the item is among the results the search printed; else unshown.',
       shown_rank:
-        'The place of the item among the results the search printed, from 1; NULL when it printed no such result.',
-      shown_count: 'How many results the search printed.',
+        'The place of the item among the results the search printed, from 1; an item the command line of the search filed is no result; NULL when it printed no such result.',
+      shown_count:
+        'How many results the search printed, without the items its command line filed.',
     },
     sql: `
-      WITH calls AS (
+      WITH created AS MATERIALIZED (
+        SELECT session_id, trajectory_id, tool_call_id, item_id
+        FROM "${ref('silver_created_items').name}"
+      ),
+      calls AS (
         SELECT
           session_id,
           trajectory_id,
           tool_call_id,
+          step_id,
           seq,
           kind,
           item_id,
           LAG(kind) OVER trajectory AS before_kind,
           LAG(tool_call_id) OVER trajectory AS before_tool_call_id,
+          LAG(step_id) OVER trajectory AS before_step_id,
           LAG(seq) OVER trajectory AS before_seq,
           LAG(timestamp) OVER trajectory AS before_timestamp,
           LAG(query) OVER trajectory AS before_query,
@@ -62,14 +69,30 @@ export const silverLookups: Declaration = ({ ref, into }) =>
           before_flag AS flag,
           item_id,
           before_timestamp AS at,
+          step_id = before_step_id AS is_same_step,
           (
-            SELECT shown.key + 1
-            FROM json_each(before_shown_ids) AS shown
-            WHERE shown.value = item_id
-          ) AS shown_rank,
-          json_array_length(before_shown_ids) AS shown_count
+            SELECT json_group_array(printed.value ORDER BY printed.key)
+            FROM json_each(before_shown_ids) AS printed
+            WHERE printed.value NOT IN (
+              SELECT created.item_id
+              FROM created
+              WHERE created.session_id = calls.session_id
+                AND created.trajectory_id = calls.trajectory_id
+                AND created.tool_call_id = calls.before_tool_call_id
+            )
+          ) AS result_ids
         FROM calls
         WHERE kind = 'pick' AND before_kind = 'search'
+      ),
+      ranked AS (
+        SELECT
+          *,
+          (
+            SELECT result.key + 1
+            FROM json_each(result_ids) AS result
+            WHERE result.value = item_id
+          ) AS shown_rank
+        FROM pairs
       )
       SELECT
         session_id,
@@ -83,12 +106,12 @@ export const silverLookups: Declaration = ({ ref, into }) =>
         item_id,
         at,
         CASE
-          WHEN pick_tool_call_id = search_tool_call_id THEN 'sameLine'
+          WHEN is_same_step THEN 'sameStep'
           WHEN shown_rank IS NOT NULL THEN 'shown'
           ELSE 'unshown'
         END AS seen,
         shown_rank,
-        shown_count
-      FROM pairs
+        json_array_length(result_ids) AS shown_count
+      FROM ranked
     `,
   });

@@ -1,5 +1,6 @@
 import { silverBacklogCalls } from './backlog-calls.ts';
 import { silverBacklogItems } from './backlog-items.ts';
+import { silverCreatedItems } from './created-items.ts';
 import { silverDuplicateNotes } from './duplicate-notes.ts';
 import { silverDuplicatePairs } from './duplicate-pairs.ts';
 import { silverLookupFacts } from './lookup-facts.ts';
@@ -12,10 +13,11 @@ import type { Declaration } from './warehouse.ts';
 // inputs (elt #9248), so each comes after what it reads.
 export const silver: readonly Declaration[] = [
   silverBacklogCalls,
+  silverBacklogItems,
+  silverCreatedItems,
   silverLookups,
   silverQueryTexts,
   silverQueryGroups,
-  silverBacklogItems,
   silverDuplicateNotes,
   silverDuplicatePairs,
   silverLookupFacts,

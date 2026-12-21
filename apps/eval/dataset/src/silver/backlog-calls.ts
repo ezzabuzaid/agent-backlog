@@ -17,7 +17,7 @@ import type { Declaration } from './warehouse.ts';
 
 // Raise it whenever the grammar, the shown rule or this rule changes the calls
 // of an unchanged tool call, so each one is parsed again.
-const ruleVersion = 2;
+const ruleVersion = 3;
 
 const output = {
   session_id: {
@@ -46,7 +46,7 @@ const output = {
   kind: {
     type: 'text',
     description:
-      'search (a list with a query), list (a list with no query, or one whose query the transcript does not know) or pick (a command on one item).',
+      'search (a list with a query), list (a list with no query, or one whose query the transcript does not know), pick (a command on one item) or create (a command that files an item).',
   },
   query: {
     type: 'text',
@@ -64,7 +64,7 @@ const output = {
   shown_ids: {
     type: 'text',
     description:
-      'For a search, the JSON array of the item ids the output of its command line printed as results, in the order the output first names them; NULL for the other kinds.',
+      'For a search or a create, the JSON array of the item ids the output of its command line printed as results, in the order the output first names them; the calls of one line share that output, so a search also holds the ids a create of its line printed; NULL for the other kinds.',
   },
 } as const;
 
@@ -176,6 +176,11 @@ function columns(call: BacklogCall, lineOutput: string): Part {
       return { kind: 'list' };
     case 'pick':
       return { kind: 'pick', item_id: call.id };
+    case 'create':
+      return {
+        kind: 'create',
+        shown_ids: JSON.stringify(shownIds(lineOutput)),
+      };
   }
 }
 

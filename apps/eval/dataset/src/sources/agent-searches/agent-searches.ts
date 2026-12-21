@@ -121,7 +121,7 @@ async function lookups(calls: readonly BashCall[]): Promise<Lookup[]> {
   for (const call of await backlogCalls(calls)) {
     if (call.kind === 'search') open = call;
     else if (call.kind === 'list') open = undefined;
-    else if (open) {
+    else if (call.kind === 'pick' && open) {
       let seen: Lookup['seen'];
       if (open.line === call.line) seen = 'sameLine';
       else if (shows(open.line.output, call.id)) seen = 'shown';

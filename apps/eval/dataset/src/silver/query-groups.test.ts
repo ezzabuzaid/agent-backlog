@@ -185,3 +185,29 @@ test('texts that share no session stay in groups of their own', async () => {
     { query_id: 'release lock', group_key: 'release lock' },
   ]);
 });
+
+test('a query with no shown lookup has no group and links no others', async () => {
+  await using folder = await new TemporaryFiles().directory('query-groups-');
+  const unshown: readonly Bash[] = [
+    {
+      id: 'toolu-unshown-search',
+      command: 'agent-backlog items list -q "bridge"',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-unshown-pick',
+      command: 'agent-backlog items inspect 1234',
+      output: '◇  #1234 · bug · change · open',
+    },
+  ];
+
+  const groups = await build(folder.path, {
+    [FIRST]: [...lookups('alpha'), ...unshown],
+    [SECOND]: [...lookups('beta'), ...unshown],
+  });
+
+  assert.deepEqual(groups, [
+    { query_id: 'alpha', group_key: 'alpha' },
+    { query_id: 'beta', group_key: 'beta' },
+  ]);
+});

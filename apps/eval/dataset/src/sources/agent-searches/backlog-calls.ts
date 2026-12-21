@@ -23,11 +23,13 @@ export type BacklogCall =
       readonly line: BashCall;
     }
   | { readonly kind: 'list' }
-  | { readonly kind: 'pick'; readonly id: number; readonly line: BashCall };
+  | { readonly kind: 'pick'; readonly id: number; readonly line: BashCall }
+  | { readonly kind: 'create'; readonly line: BashCall };
 
 interface Grammar {
   readonly searches: ReadonlyMap<string, readonly (readonly [string, Flag])[]>;
   readonly picks: ReadonlySet<string>;
+  readonly create: string;
   command(
     args: readonly Word[],
   ): { readonly name: string; readonly rest: readonly Word[] } | undefined;
@@ -66,6 +68,7 @@ const VERB: Grammar = {
     'ask',
     'decide',
   ]),
+  create: 'add',
   command(args) {
     const [first, ...rest] = afterGlobals(args, VERB_GLOBALS);
     if (first?.kind !== 'known') return undefined;
@@ -102,6 +105,7 @@ const NOUN_VERB: Grammar = {
     'items delete',
     'conditions add',
   ]),
+  create: 'items create',
   command(args) {
     const [noun, ...afterNoun] = afterGlobals(args, NOUN_GLOBALS);
     if (noun?.kind !== 'known') return undefined;
@@ -168,6 +172,7 @@ function backlogCall(
     // A search whose query holds a variable is a list call of unknown text.
     return { kind: 'list' };
   }
+  if (name === grammar.create) return { kind: 'create', line };
   const [target] = rest;
   if (grammar.picks.has(name) && target?.kind === 'known') {
     const id = target.value.replace(/^#/, '');

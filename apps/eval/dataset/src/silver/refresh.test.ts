@@ -132,6 +132,8 @@ test('each silver dataset is counted with the rows the refresh made', async () =
       parts: 2,
       status: { computed: 2, empty: 1, failed: 0 },
     },
+    { kind: 'view', name: 'silver_backlog_items', rows: 0 },
+    { kind: 'view', name: 'silver_created_items', rows: 0 },
     { kind: 'view', name: 'silver_lookups', rows: 1 },
     {
       kind: 'computed',
@@ -140,7 +142,6 @@ test('each silver dataset is counted with the rows the refresh made', async () =
       status: { computed: 1, empty: 0, failed: 0 },
     },
     { kind: 'view', name: 'silver_query_groups', rows: 1 },
-    { kind: 'view', name: 'silver_backlog_items', rows: 0 },
     {
       kind: 'computed',
       name: 'silver_duplicate_notes',

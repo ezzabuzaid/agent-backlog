@@ -396,3 +396,41 @@ test('--version before the noun ends the run, so it gives no call', async () => 
 
   assert.deepEqual(calls, []);
 });
+
+test('a create of each CLI becomes a row with the ids its output printed', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-create',
+      command: 'agent-backlog items create --title "release lock"',
+      output: '#9571',
+    },
+    {
+      id: 'toolu-old-create',
+      command: 'agent-backlog add "bronze copy" --kind feature --json',
+      output: '{"id": 12}',
+    },
+  ]);
+
+  assert.deepEqual(calls, [
+    {
+      tool_call_id: 'toolu-create',
+      seq: 0,
+      kind: 'create',
+      query: null,
+      flag: null,
+      item_id: null,
+      shown_ids: '[9571]',
+    },
+    {
+      tool_call_id: 'toolu-old-create',
+      seq: 0,
+      kind: 'create',
+      query: null,
+      flag: null,
+      item_id: null,
+      shown_ids: '[12]',
+    },
+  ]);
+});

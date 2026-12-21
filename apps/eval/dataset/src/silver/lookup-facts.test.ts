@@ -87,17 +87,24 @@ function transcript(session: string, calls: readonly Bash[]): string {
 
 // Files one backlog item for each creation time, ids from 1 in order, writes
 // each session's transcript and the transcript of one subagent of each session
-// in `subagents`, and refreshes silver from both as one elt run.
+// in `subagents`, records each of the item events, and refreshes silver from
+// all of them as one elt run.
 async function build(
   folder: string,
   {
     sessions,
     subagents = {},
     createdAtMs = [],
+    events = [],
   }: {
     sessions: Readonly<Record<string, readonly Bash[]>>;
     subagents?: Readonly<Record<string, readonly Bash[]>>;
     createdAtMs?: readonly number[];
+    events?: readonly {
+      readonly item: number;
+      readonly session: string;
+      readonly atMs: number;
+    }[];
   },
 ) {
   const root = join(folder, 'claude');
@@ -151,6 +158,12 @@ async function build(
       backlog
         .prepare('UPDATE backlog_items SET created_at_ms = ? WHERE id = ?')
         .run(at, index + 1);
+    for (const { item, session, atMs } of events)
+      backlog
+        .prepare(
+          "INSERT INTO item_events (item_id, session, action, at_ms) VALUES (?, ?, 'update', ?)",
+        )
+        .run(item, session, atMs);
   }
 
   const warehousePath = join(folder, 'warehouse.sqlite');
@@ -311,5 +324,178 @@ test('a lookup whose answer is not in bronze has no answer age', async () => {
   assert.deepEqual(
     facts.map(({ answer_age_ms }) => answer_age_ms),
     [null],
+  );
+});
+
+test('a create of the answer earlier in the session marks the lookup as touched before', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: {
+      [FIRST]: [
+        {
+          id: 'toolu-create',
+          command: 'agent-backlog items create --title "item 1"',
+          output: '#1',
+        },
+        search,
+        pick('toolu-pick', 1),
+      ],
+    },
+    createdAtMs: [START + 1500],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 1 }],
+  );
+});
+
+test('a create of the answer in a subagent of the session before the search marks the lookup as touched before', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: {
+      [FIRST]: [pick('toolu-other-item', 2), search, pick('toolu-pick', 1)],
+    },
+    subagents: {
+      [FIRST]: [
+        {
+          id: 'toolu-create',
+          command: 'agent-backlog items create --title "item 1"',
+          output: '#1',
+        },
+      ],
+    },
+    createdAtMs: [START + 1500],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 1 }],
+  );
+});
+
+test('a create of the answer in the command line of the search does not mark it', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: {
+      [FIRST]: [
+        {
+          id: 'toolu-search',
+          command:
+            'agent-backlog items create --title "item 1" && agent-backlog items list -q "item"',
+          output: '#1',
+        },
+        pick('toolu-pick', 1),
+      ],
+    },
+    createdAtMs: [START + 1500],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 0 }],
+  );
+});
+
+test('a create of the answer after the search does not mark it', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: {
+      [FIRST]: [
+        search,
+        pick('toolu-pick', 1),
+        {
+          id: 'toolu-create',
+          command: 'agent-backlog items create --title "item 1"',
+          output: '#1',
+        },
+      ],
+    },
+    createdAtMs: [START + 3500],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 0 }],
+  );
+});
+
+test('a create of the answer in another session does not mark it', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: {
+      [FIRST]: [pick('toolu-other-item', 2), search, pick('toolu-pick', 1)],
+      [SECOND]: [
+        {
+          id: 'toolu-create',
+          command: 'agent-backlog items create --title "item 1"',
+          output: '#1',
+        },
+      ],
+    },
+    createdAtMs: [START + 1500],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 0 }],
+  );
+});
+
+test('a write of the answer the session logged before the search marks the lookup as touched before', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: { [FIRST]: [search, pick('toolu-pick', 1)] },
+    events: [{ item: 1, session: FIRST, atMs: START + 999 }],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 1 }],
+  );
+});
+
+test('a write logged at the search, by another session or on another item does not mark it', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: { [FIRST]: [search, pick('toolu-pick', 1)] },
+    events: [
+      { item: 1, session: FIRST, atMs: START + 1000 },
+      { item: 1, session: SECOND, atMs: START },
+      { item: 2, session: FIRST, atMs: START },
+    ],
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 0 }],
   );
 });
