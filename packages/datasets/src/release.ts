@@ -2,7 +2,8 @@ import { InvalidDeclaration } from './invalid-declaration.ts';
 
 export class Release {
   readonly name: string;
-  // A query belongs to the first release whose cut-off is on or after its first-seen time.
+  // A query belongs to the first release whose build saw it, so a late query
+  // joins the next open release and a closed one never changes.
   readonly cutOff: Date;
 
   constructor({ name, cutOff }: { name: string; cutOff: Date }) {

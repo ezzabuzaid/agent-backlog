@@ -113,7 +113,7 @@ export class DatasetBuilder {
 export class Release {
   constructor(options: { name: string; cutOff: Date });
   readonly name: string;
-  readonly cutOff: Date; // a query belongs to the first release whose cut-off is on or after its first-seen time
+  readonly cutOff: Date; // a query belongs to the first release whose build saw it; a late query joins the next open release
 }
 
 export class GroupRoles extends UniformRule {
