@@ -15,8 +15,8 @@ export const silver: readonly Declaration[] = [
   silverLookups,
   silverQueryTexts,
   silverQueryGroups,
+  silverBacklogItems,
   silverDuplicateNotes,
   silverDuplicatePairs,
-  silverBacklogItems,
   silverLookupFacts,
 ];

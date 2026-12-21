@@ -19,24 +19,29 @@ export const silverDuplicatePairs: Declaration = ({ ref, into }) =>
     },
     sql: `
       WITH notes AS (
-        SELECT item_id, title, named_item_id
+        SELECT item_id, named_item_id
         FROM "${ref('silver_duplicate_notes').name}"
+        WHERE status = 'computed' AND named_item_id IS NOT NULL
+      ),
+      items AS (
+        SELECT item_id, title
+        FROM "${ref('silver_backlog_items').name}"
         WHERE status = 'computed'
       ),
       pairs AS (
         SELECT
           note.item_id AS query_item_id,
-          note.title AS query,
+          asking.title AS query,
           note.named_item_id AS answer_item_id,
           CASE
             WHEN note.named_item_id >= note.item_id THEN 'answer_not_earlier'
             WHEN NOT EXISTS (
-              SELECT 1 FROM notes AS answer
+              SELECT 1 FROM items AS answer
               WHERE answer.item_id = note.named_item_id
             ) THEN 'answer_missing'
           END AS reason
         FROM notes AS note
-        WHERE note.named_item_id IS NOT NULL
+        JOIN items AS asking ON asking.item_id = note.item_id
       )
       SELECT query_item_id, query, answer_item_id, reason IS NULL AS kept, reason
       FROM pairs

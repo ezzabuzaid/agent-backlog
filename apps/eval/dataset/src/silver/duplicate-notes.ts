@@ -23,10 +23,6 @@ const output = {
     type: 'integer',
     description: 'The backlog item, as bronze backlog_items names it.',
   },
-  title: {
-    type: 'text',
-    description: 'The title of the item.',
-  },
   named_item_id: {
     type: 'integer',
     description:
@@ -36,19 +32,17 @@ const output = {
 
 type Output = typeof output;
 
-const reads = ['id', 'title', 'description'] as const;
+const reads = ['id', 'description'] as const;
 type Reads = typeof reads;
 
 const item = z.object({
   id: z.number().int(),
-  title: z.string(),
   description: z.string(),
 });
 type Item = z.infer<typeof item>;
 
 /**
- * The item each backlog item's description names as its duplicate. Every item
- * takes a row, so a later step can tell whether a named item exists.
+ * The item each backlog item's description names as its duplicate.
  */
 export class DuplicateNotes extends UniformRule<Item, Output, Reads> {
   readonly key = {
@@ -75,12 +69,11 @@ export class DuplicateNotes extends UniformRule<Item, Output, Reads> {
   async compute(
     inputs: readonly Item[],
   ): Promise<readonly RuleResult<RuleValues<Output>>[]> {
-    return inputs.map(({ id, title, description }) => {
+    return inputs.map(({ id, description }) => {
       const named = DUPLICATE_NOTE.exec(description)?.slice(1).find(Boolean);
       return {
         value: {
           item_id: id,
-          title,
           ...(named === undefined ? {} : { named_item_id: Number(named) }),
         },
       };

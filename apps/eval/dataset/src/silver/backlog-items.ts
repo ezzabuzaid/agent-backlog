@@ -9,12 +9,16 @@ import { z } from 'zod';
 
 import type { Declaration } from './warehouse.ts';
 
-const ruleVersion = 1;
+const ruleVersion = 2;
 
 const output = {
   item_id: {
     type: 'integer',
     description: 'The backlog item, as bronze backlog_items names it.',
+  },
+  title: {
+    type: 'text',
+    description: 'The title of the item.',
   },
   created_at_ms: {
     type: 'integer',
@@ -24,11 +28,12 @@ const output = {
 
 type Output = typeof output;
 
-const reads = ['id', 'created_at_ms'] as const;
+const reads = ['id', 'title', 'created_at_ms'] as const;
 type Reads = typeof reads;
 
 const item = z.object({
   id: z.number().int(),
+  title: z.string(),
   created_at_ms: z.number().int(),
 });
 type Item = z.infer<typeof item>;
@@ -62,8 +67,8 @@ export class BacklogItems extends UniformRule<Item, Output, Reads> {
   async compute(
     inputs: readonly Item[],
   ): Promise<readonly RuleResult<RuleValues<Output>>[]> {
-    return inputs.map(({ id, created_at_ms }) => ({
-      value: { item_id: id, created_at_ms },
+    return inputs.map(({ id, title, created_at_ms }) => ({
+      value: { item_id: id, title, created_at_ms },
     }));
   }
 }

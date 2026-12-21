@@ -86,14 +86,17 @@ function transcript(session: string, calls: readonly Bash[]): string {
 }
 
 // Files one backlog item for each creation time, ids from 1 in order, writes
-// each session's transcript, and refreshes silver from both as one elt run.
+// each session's transcript and the transcript of one subagent of each session
+// in `subagents`, and refreshes silver from both as one elt run.
 async function build(
   folder: string,
   {
     sessions,
+    subagents = {},
     createdAtMs = [],
   }: {
     sessions: Readonly<Record<string, readonly Bash[]>>;
+    subagents?: Readonly<Record<string, readonly Bash[]>>;
     createdAtMs?: readonly number[];
   },
 ) {
@@ -103,6 +106,29 @@ async function build(
     const file = join(root, 'projects', '-work', `${session}.jsonl`);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, transcript(session, calls));
+    await utimes(file, modified, modified);
+  }
+  for (const [session, calls] of Object.entries(subagents)) {
+    const file = join(
+      root,
+      'projects',
+      '-work',
+      session,
+      'subagents',
+      'agent-a1b2c3.jsonl',
+    );
+    await mkdir(dirname(file), { recursive: true });
+    const sidechain = transcript(session, calls)
+      .trimEnd()
+      .split('\n')
+      .map((line) =>
+        JSON.stringify({
+          ...JSON.parse(line),
+          isSidechain: true,
+          agentId: 'a1b2c3',
+        }),
+      );
+    await writeFile(file, sidechain.join('\n') + '\n');
     await utimes(file, modified, modified);
   }
 
@@ -173,6 +199,25 @@ test('a pick of the answer earlier in the session marks the lookup as touched be
     sessions: {
       [FIRST]: [pick('toolu-earlier', 1), search, pick('toolu-pick', 1)],
     },
+  });
+
+  assert.deepEqual(
+    facts.map(({ pick_tool_call_id, session_touched_answer_before }) => ({
+      pick_tool_call_id,
+      session_touched_answer_before,
+    })),
+    [{ pick_tool_call_id: 'toolu-pick', session_touched_answer_before: 1 }],
+  );
+});
+
+test('a pick of the answer in a subagent of the session before the search marks the lookup as touched before', async () => {
+  await using folder = await new TemporaryFiles().directory('lookup-facts-');
+
+  const facts = await build(folder.path, {
+    sessions: {
+      [FIRST]: [pick('toolu-other-item', 2), search, pick('toolu-pick', 1)],
+    },
+    subagents: { [FIRST]: [pick('toolu-subagent', 1)] },
   });
 
   assert.deepEqual(
