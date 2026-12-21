@@ -1,8 +1,8 @@
 # 3. Roles are assigned once per group by an elt rule, and splits are SQL selections
 
-Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
+Superseded in part on 2026-12-21 (#9457) for the release of a query. A query's release is the first release whose build saw it, not the first cut-off on or after its first-seen time, so a query that reaches bronze late joins the next open release and a closed release never changes ([ADR 0006](./0006-a-query-joins-the-first-release-whose-build-saw-it.md)).
 
-Amended on 2026-12-21 (Ezz): a query's release is the first release whose build saw it, not the first cut-off on or after its first-seen time. A release takes the queries in bronze up to its cut-off that no earlier release holds, so a query that reaches bronze late joins the next open release and a closed release never changes. Bronze arrival time cannot carry this: a reset or a re-read sets every row's commit again. See docs/dataset-framework.md, ruling of 2026-12-21.
+Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
 
