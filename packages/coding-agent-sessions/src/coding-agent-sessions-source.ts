@@ -151,7 +151,6 @@ export class CodingAgentSessionsSource<Session> extends Source<
         },
       })),
       snapshot,
-      states,
       { signal },
     );
   }
