@@ -24,12 +24,10 @@ import {
   Subset,
 } from '@agent-backlog/datasets';
 
-const bronze = new SQLiteDestination({ path: 'output/bronze.sqlite' });
 const warehouse = new SQLiteDestination({ path: 'output/warehouse.sqlite' });
 
 export const builder = new DatasetBuilder({
   name: 'agent-backlog-search',
-  bronze,
   warehouse,
   pipeline: new Pipeline({ connections, history, derived, clock, admission }),
   releases: [
@@ -68,7 +66,7 @@ export const builder = new DatasetBuilder({
 });
 ```
 
-The example declares `bronze` with no copies. [Build the bronze layer of a dataset](./docs/recipes/build-the-bronze-layer-of-a-dataset.md) gives them.
+The example declares `warehouse` with no bronze copies. [Build the bronze layer of a dataset](./docs/recipes/build-the-bronze-layer-of-a-dataset.md) gives them.
 
 ## Build a release
 
@@ -145,8 +143,7 @@ Searched on 2026-12-18 (`registry.npmjs.org/-/v1/search`): `keywords:stdlib data
 export class DatasetBuilder {
   constructor(options: {
     name: string;
-    bronze: SQLiteDestination; // read as of the release's point
-    warehouse: SQLiteDestination; // silver and gold; rebuildable
+    warehouse: SQLiteDestination; // every layer; bronze read as of the release's point
     pipeline: Pipeline; // the project's elt copies and derived tables
     releases: readonly Release[];
     roles: GroupRoles;

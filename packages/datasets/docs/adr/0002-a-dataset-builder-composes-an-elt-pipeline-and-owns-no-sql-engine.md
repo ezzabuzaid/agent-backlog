@@ -1,5 +1,7 @@
 # 2. A dataset builder composes an elt pipeline and owns no SQL engine
 
+Superseded in part on 2026-12-21 (#9557) for its destinations. `DatasetBuilder` takes one `SQLiteDestination` that holds every layer, kept apart by table prefix, not two (`bronze`, `warehouse`): Ezz ruled on 2026-12-21 that all layers live in one database file, as dbt and Dagster keep schemas of one warehouse (docs/dataset-framework.md).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

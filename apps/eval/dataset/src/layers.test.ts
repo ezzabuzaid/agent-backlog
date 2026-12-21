@@ -15,7 +15,7 @@ type Layer = (typeof layers)[number];
 await using folder = await new TemporaryFiles().directory('layers-');
 const { tables } = await openBronze({
   root: join(folder.path, 'claude'),
-  path: join(folder.path, 'bronze.sqlite'),
+  path: join(folder.path, 'warehouse.sqlite'),
 });
 const bronze: ReadonlySet<string> = new Set(tables.keys());
 

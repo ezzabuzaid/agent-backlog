@@ -91,8 +91,8 @@ function stepTime(index: number): string {
   return new Date(START + (index + 1) * 1000).toISOString();
 }
 
-// Copies the transcript into a bronze file and refreshes every silver dataset
-// from it into a warehouse file, as one elt run.
+// Copies the transcript into bronze and refreshes every silver dataset from
+// it, in one file, as one elt run.
 async function build(folder: string, calls: readonly Bash[]) {
   const root = join(folder, 'claude');
   const file = join(root, 'projects', '-work', `${SESSION}.jsonl`);
@@ -108,8 +108,7 @@ async function build(folder: string, calls: readonly Bash[]) {
   await refreshSilver({
     root,
     backlogPath,
-    bronzePath: join(folder, 'raw', 'bronze.sqlite'),
-    warehousePath,
+    path: warehousePath,
   });
 
   using database = open(warehousePath, { readOnly: true });

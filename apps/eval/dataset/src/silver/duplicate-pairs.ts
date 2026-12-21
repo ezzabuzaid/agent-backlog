@@ -26,7 +26,6 @@ export const silverDuplicatePairs: Declaration = ({ ref, into }) =>
       items AS (
         SELECT item_id, title
         FROM "${ref('silver_backlog_items').name}"
-        WHERE status = 'computed'
       ),
       pairs AS (
         SELECT

@@ -1,5 +1,3 @@
-import { fileURLToPath } from 'node:url';
-
 import { ClaudeCodeStore } from '@deepagents/trajectory';
 import { Connection, Copy, Pipeline, type Stream } from '@eltjs/elt';
 import {
@@ -17,10 +15,6 @@ import { CodingAgentSessionsSource } from '@agent-backlog/coding-agent-sessions'
 
 import { openDestination } from '../destination.ts';
 
-export const bronzePath = fileURLToPath(
-  new URL('../../output/raw/bronze.sqlite', import.meta.url),
-);
-
 export type Bronze = {
   readonly destination: SQLiteDestination;
   /** Copies the Claude Code transcripts. */
@@ -32,8 +26,8 @@ export type Bronze = {
 };
 
 /**
- * Bronze's file and the connections that copy the transcripts under `root`
- * and the backlog store at `backlog` into it. A pipeline whose derived
+ * The file at `path` and the connections that copy the transcripts under
+ * `root` and the backlog store at `backlog` into it. A pipeline whose derived
  * datasets read a bronze table runs the connection that loads it, since elt
  * reads only a table that a copy of the same pipeline loads.
  */

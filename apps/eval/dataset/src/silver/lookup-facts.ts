@@ -46,7 +46,6 @@ export const silverLookupFacts: Declaration = ({ ref, into }) =>
       items AS (
         SELECT item_id, created_at_ms
         FROM "${ref('silver_backlog_items').name}"
-        WHERE status = 'computed'
       )
       SELECT
         lookup.session_id,

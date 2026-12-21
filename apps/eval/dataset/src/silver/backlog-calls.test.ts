@@ -10,7 +10,6 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
 import { openBronze } from '../bronze/bronze.ts';
-import { openDestination } from '../destination.ts';
 import { silverBacklogCalls } from './backlog-calls.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000b1';
@@ -83,8 +82,8 @@ function transcript(at: Date, calls: readonly Bash[]): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// Copies the transcript into a bronze file and refreshes silver_backlog_calls
-// from it into a warehouse file, as one elt run.
+// Copies the transcript into bronze and refreshes silver_backlog_calls from
+// it, in one file, as one elt run.
 async function build(folder: string, calls: readonly Bash[]) {
   const root = join(folder, 'claude');
   const at = new Date(Date.now() - 86_400_000);
@@ -95,11 +94,11 @@ async function build(folder: string, calls: readonly Bash[]) {
 
   const bronze = await openBronze({
     root,
-    path: join(folder, 'raw', 'bronze.sqlite'),
+    path: join(folder, 'warehouse.sqlite'),
   });
   const toolCalls =
     bronze.tables.get('tool_calls') ?? assert.fail('bronze has no tool_calls');
-  const into = await openDestination(join(folder, 'warehouse.sqlite'));
+  const into = bronze.destination;
   await new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),

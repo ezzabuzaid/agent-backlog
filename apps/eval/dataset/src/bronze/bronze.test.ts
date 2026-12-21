@@ -113,7 +113,7 @@ async function transcript(
 test('extract copies the transcripts and the backlog into bronze once, and a second run with no new transcript or backlog write writes only the events, which it copies in full', async () => {
   await using dir = await new TemporaryFiles().directory('bronze-');
   const root = join(dir.path, 'claude');
-  const path = join(dir.path, 'raw', 'bronze.sqlite');
+  const path = join(dir.path, 'warehouse.sqlite');
   const at = new Date(Date.now() - 86_400_000);
   await transcript(root, A, backlogSearch(A, at), at);
   const backlog = backlogOfOneItem(dir.path);
@@ -159,7 +159,7 @@ test('extract copies the transcripts and the backlog into bronze once, and a sec
 test('a transcript removed from Claude Code keeps its rows in bronze', async () => {
   await using dir = await new TemporaryFiles().directory('bronze-');
   const root = join(dir.path, 'claude');
-  const path = join(dir.path, 'raw', 'bronze.sqlite');
+  const path = join(dir.path, 'warehouse.sqlite');
   const at = new Date(Date.now() - 86_400_000);
   await transcript(root, A, backlogSearch(A, at), at);
   const backlog = backlogOfOneItem(dir.path);
@@ -183,7 +183,7 @@ test('openBronze names each table by its stream, and its connections run as a pi
   const root = join(dir.path, 'claude');
   const at = new Date(Date.now() - 86_400_000);
   await transcript(root, A, backlogSearch(A, at), at);
-  const path = join(dir.path, 'raw', 'bronze.sqlite');
+  const path = join(dir.path, 'warehouse.sqlite');
   const backlog = backlogOfOneItem(dir.path);
   const bronze = await openBronze({ root, path, backlog });
 

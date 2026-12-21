@@ -23,7 +23,7 @@ const repository = {
 async function pass(root: string, backlog: string) {
   const bronze = await openBronze({
     root: join(root, 'claude'),
-    path: join(root, 'raw', 'bronze.sqlite'),
+    path: join(root, 'warehouse.sqlite'),
     backlog,
   });
   const results = await new Pipeline({
@@ -41,7 +41,7 @@ async function pass(root: string, backlog: string) {
 }
 
 function bronzeRows(root: string, sql: string) {
-  using database = open(join(root, 'raw', 'bronze.sqlite'), {
+  using database = open(join(root, 'warehouse.sqlite'), {
     readOnly: true,
   });
   return database

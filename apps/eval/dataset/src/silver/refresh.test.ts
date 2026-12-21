@@ -121,8 +121,7 @@ test('each silver dataset is counted with the rows the refresh made', async () =
   const counts = await refreshSilver({
     root,
     backlogPath,
-    bronzePath: join(folder.path, 'raw', 'bronze.sqlite'),
-    warehousePath: join(folder.path, 'warehouse.sqlite'),
+    path: join(folder.path, 'warehouse.sqlite'),
   });
 
   assert.deepEqual(counts, [
@@ -141,12 +140,7 @@ test('each silver dataset is counted with the rows the refresh made', async () =
       status: { computed: 1, empty: 0, failed: 0 },
     },
     { kind: 'view', name: 'silver_query_groups', rows: 1 },
-    {
-      kind: 'computed',
-      name: 'silver_backlog_items',
-      rows: 0,
-      status: { computed: 0, empty: 0, failed: 0 },
-    },
+    { kind: 'view', name: 'silver_backlog_items', rows: 0 },
     {
       kind: 'computed',
       name: 'silver_duplicate_notes',
@@ -172,18 +166,13 @@ test('the refresh copies the backlog into bronze in the same run', async () => {
     backlog.close();
   }
   const backlogPath = backlog.databasePath;
-  const bronzePath = join(folder.path, 'raw', 'bronze.sqlite');
+  const path = join(folder.path, 'warehouse.sqlite');
 
-  await refreshSilver({
-    root,
-    backlogPath,
-    bronzePath,
-    warehousePath: join(folder.path, 'warehouse.sqlite'),
-  });
+  await refreshSilver({ root, backlogPath, path });
 
-  using bronze = open(bronzePath, { readOnly: true });
+  using database = open(path, { readOnly: true });
   assert.deepEqual(
-    bronze
+    database
       .prepare('SELECT id, version, title FROM backlog_items')
       .all()
       .map((row) => ({ ...row })),

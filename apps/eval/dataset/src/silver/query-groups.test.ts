@@ -86,8 +86,8 @@ function transcript(session: string, calls: readonly Bash[]): string {
 }
 
 // Copied from build() of query-texts.test.ts; this copy reads the groups.
-// Writes each session's transcript into a bronze file and refreshes every
-// silver dataset from it into a warehouse file, as one elt run.
+// Writes each session's transcript into bronze and refreshes every silver
+// dataset from it, in one file, as one elt run.
 async function build(
   folder: string,
   sessions: Readonly<Record<string, readonly Bash[]>>,
@@ -108,8 +108,7 @@ async function build(
   await refreshSilver({
     root,
     backlogPath,
-    bronzePath: join(folder, 'raw', 'bronze.sqlite'),
-    warehousePath,
+    path: warehousePath,
   });
 
   using database = open(warehousePath, { readOnly: true });

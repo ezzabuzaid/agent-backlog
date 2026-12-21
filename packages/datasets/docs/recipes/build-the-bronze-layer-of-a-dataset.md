@@ -12,16 +12,16 @@
 ## The steps
 
 1. Put the bronze declarations in the project's `src/bronze/` folder ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-18). The working example is [apps/eval/dataset/src/bronze/bronze.ts](../../../../apps/eval/dataset/src/bronze/bronze.ts).
-2. Give bronze its own file, `bronze.sqlite`. Silver and gold share another file, `warehouse.sqlite`.
-3. Apply `warehouse` to the bronze file with `{ rows: 'keep' }`, before the first copy ([apps/eval/dataset/src/destination.ts](../../../../apps/eval/dataset/src/destination.ts)).
+2. Put every layer in one file, `warehouse.sqlite`: bronze's copies are its `raw_*` tables, and silver and gold its `silver_*` and `gold_*` tables ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-21).
+3. Apply `warehouse` to the file with `{ rows: 'keep' }`, before the first copy ([apps/eval/dataset/src/destination.ts](../../../../apps/eval/dataset/src/destination.ts)).
 4. Make one source for each origin of rows: a `CodingAgentSessionsSource` for the sessions, a `SQLiteSource` for an app's database. Call `discover` on a `SQLiteSource` to get its streams.
 5. Give each stream one `Copy` into a table of the same name. A stream that supports `incremental` gets `syncMode: 'incremental'` and `destinationSyncMode: 'append_dedup'`. A stream with no key gets `syncMode: 'full_refresh'` and `destinationSyncMode: 'overwrite'`.
 6. Put the copies of each source in one `Connection`, and all connections into the same `SQLiteDestination`.
-7. Run the `Pipeline` on each build. Keep the same bronze file: it holds the state of each copy.
+7. Run the `Pipeline` on each build. Keep the same file: it holds the state of each copy.
 
 ## The program
 
-The program writes two sources into a temporary folder: a Claude Code store with one session, and an app's SQLite database with a keyed table `items` and a table `events` with no key. It copies both sources into `bronze.sqlite`. Then it adds a step to the session, adds an item, removes an item, adds two events, and copies again. It prints what each copy wrote and deleted, then the rows of each bronze table.
+The program writes two sources into a temporary folder: a Claude Code store with one session, and an app's SQLite database with a keyed table `items` and a table `events` with no key. It copies both sources into `warehouse.sqlite`. Then it adds a step to the session, adds an item, removes an item, adds two events, and copies again. It prints what each copy wrote and deleted, then the rows of each bronze table.
 
 Run it from a folder outside the packages, with the workspace's `node_modules` linked into it. The condition `@agent-backlog/source` makes the `@agent-backlog/coding-agent-sessions` import read the package's source, so the program needs no build:
 
@@ -120,8 +120,8 @@ const app = join(root.path, 'app.sqlite');
   `);
 }
 
-// Bronze is its own file. Apply `warehouse` once, before the first copy.
-const path = join(root.path, 'bronze.sqlite');
+// One file holds every layer. Apply `warehouse` once, before the first copy.
+const path = join(root.path, 'warehouse.sqlite');
 {
   using database = open(path);
   warehouse.apply(database, { rows: 'keep' });
@@ -244,6 +244,6 @@ bronze events: 4 rows
 - **Bronze never deletes a row.** The sessions streams declare no deletions, so a session keeps its rows after its transcript leaves the store ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-18; [coding-agent-sessions README](../../../coding-agent-sessions/README.md#keep-the-rows-of-a-removed-session)).
 - **The backlog copy is the exception, until elt #9443.** `SQLiteSource` keys `backlog_items` by `id` and passes deletions on, so bronze holds each item's newest version and drops a removed item (#9440, 7992116; test "a removed item leaves bronze and its tombstone is copied" in [apps/eval/dataset/src/bronze/backlog.test.ts](../../../../apps/eval/dataset/src/bronze/backlog.test.ts)). elt #9443 makes a copy keep every version of a row.
 - **A copy again reads only the changed sessions.** On the real store, the first copy took about 28 minutes and later copies about 1 minute (`npx nx run eval-dataset:extract` in [docs/dataset-framework.md](../../../../docs/dataset-framework.md)).
-- **You can reset bronze with no one's go.** Bronze is rebuilt from the Claude Code transcripts, and every later layer from bronze, so you can delete and recreate `bronze.sqlite` ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-19).
+- **You can reset bronze with no one's go.** Bronze is rebuilt from the Claude Code transcripts, and every later layer from bronze, so you can drop bronze's `raw_*` tables and copy again ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-19).
 - **Bronze needs no freshness or reconciliation checks.** A query's release is the first release whose build saw it, so a query that reaches bronze late goes into the next open release, and a closed release never changes (ruling of 2026-12-21, 2466d42). See [How a query gets its release](../concepts/how-a-query-gets-its-release.md).
 - **A table that the pipeline reads must be loaded by a copy of the same pipeline.** elt reads only a table that a copy of the same pipeline loads, so a pipeline whose derived tables read bronze runs the bronze connections too (`openBronze` in [apps/eval/dataset/src/bronze/bronze.ts](../../../../apps/eval/dataset/src/bronze/bronze.ts)).

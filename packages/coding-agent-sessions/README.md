@@ -159,9 +159,9 @@ A session that holds no step yet has no rows. A session that the agent removes d
 
 ## Who uses it
 
-| Consumer            | How                                                                                                                                                           | Record         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `apps/eval/dataset` | `openBronze` in `src/bronze/bronze.ts` builds the source over `new ClaudeCodeStore({ root })` and copies each stream into `bronze.sqlite` with `append_dedup` | c1c39ae, #8990 |
+| Consumer            | How                                                                                                                                                                                                                              | Record         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `apps/eval/dataset` | `openBronze` in `src/bronze/bronze.ts` builds the source over `new ClaudeCodeStore({ root })` and copies each stream into the project's one SQLite file, `output/warehouse.sqlite` (bronze's `raw_*` tables) with `append_dedup` | c1c39ae, #8990 |
 
 ## The same concepts in other systems
 

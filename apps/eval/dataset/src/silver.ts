@@ -3,14 +3,12 @@ import { homedir } from 'node:os';
 import { claudeCodeRoot } from '@deepagents/trajectory';
 import { open } from '@zukhruf/sqlite-open';
 
-import { bronzePath } from './bronze/bronze.ts';
+import { warehousePath } from './destination.ts';
 import { refreshSilver } from './silver/refresh.ts';
-import { warehousePath } from './silver/warehouse.ts';
 
 const counts = await refreshSilver({
   root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
-  bronzePath,
-  warehousePath,
+  path: warehousePath,
 });
 for (const dataset of counts) {
   const parts = dataset.kind === 'table rule' ? `, ${dataset.parts} parts` : '';

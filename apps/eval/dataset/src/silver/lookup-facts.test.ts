@@ -157,8 +157,7 @@ async function build(
   await refreshSilver({
     root,
     backlogPath: store.databasePath,
-    bronzePath: join(folder, 'raw', 'bronze.sqlite'),
-    warehousePath,
+    path: warehousePath,
   });
 
   using database = open(warehousePath, { readOnly: true });

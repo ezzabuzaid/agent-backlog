@@ -5,7 +5,6 @@ import { open } from '@zukhruf/sqlite-open';
 import { z } from 'zod';
 
 import { openBronze } from '../bronze/bronze.ts';
-import { openDestination } from '../destination.ts';
 import { silver } from './silver.ts';
 
 /** How many inputs of a computed dataset its rule computed, found empty or failed on. */
@@ -40,26 +39,20 @@ const status = z.object({
 
 /**
  * Copies the transcripts under `root` and the backlog store at `backlogPath`
- * into bronze and refreshes every silver dataset from it into the warehouse,
- * as one elt run, and counts each dataset.
+ * into bronze and refreshes every silver dataset from it, in the one file at
+ * `path`, as one elt run, and counts each dataset.
  */
 export async function refreshSilver({
   root,
   backlogPath,
-  bronzePath,
-  warehousePath,
+  path,
 }: {
   root: string;
   backlogPath?: string;
-  bronzePath: string;
-  warehousePath: string;
+  path: string;
 }): Promise<SilverCount[]> {
-  const bronze = await openBronze({
-    root,
-    path: bronzePath,
-    backlog: backlogPath,
-  });
-  const into = await openDestination(warehousePath);
+  const bronze = await openBronze({ root, path, backlog: backlogPath });
+  const into = bronze.destination;
   const declared = new Map<string, DerivedDataset<SQLiteTable>>();
   for (const declare of silver) {
     const dataset = declare({
@@ -81,7 +74,7 @@ export async function refreshSilver({
     admission: new SemaphoreSlim(1),
   }).run();
 
-  using database = open(warehousePath, { readOnly: true });
+  using database = open(path, { readOnly: true });
   const rows = (relation: string) =>
     count.parse(
       database.prepare(`SELECT count(*) AS n FROM "${relation}"`).get(),
