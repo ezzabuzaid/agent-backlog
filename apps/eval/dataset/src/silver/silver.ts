@@ -1,6 +1,8 @@
 import { silverBacklogCalls } from './backlog-calls.ts';
+import { silverBacklogItems } from './backlog-items.ts';
 import { silverDuplicateNotes } from './duplicate-notes.ts';
 import { silverDuplicatePairs } from './duplicate-pairs.ts';
+import { silverLookupFacts } from './lookup-facts.ts';
 import { silverLookups } from './lookups.ts';
 import { silverQueryGroups } from './query-groups.ts';
 import { silverQueryTexts } from './query-texts.ts';
@@ -15,4 +17,6 @@ export const silver: readonly Declaration[] = [
   silverQueryGroups,
   silverDuplicateNotes,
   silverDuplicatePairs,
+  silverBacklogItems,
+  silverLookupFacts,
 ];

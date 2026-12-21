@@ -14,6 +14,8 @@ export const silverLookups: Declaration = ({ ref, into }) =>
         'The trajectory of the search and the pick: the session’s own id for its main transcript, agent-<id> for a subagent.',
       search_tool_call_id: 'The Bash tool call that ran the search.',
       pick_tool_call_id: 'The Bash tool call that ran the pick.',
+      search_seq:
+        'The place of the search among the agent-backlog calls of its command line, from silver_backlog_calls_parts.',
       pick_seq:
         'The place of the pick among the agent-backlog calls of its command line, from silver_backlog_calls_parts.',
       query: 'The query of the search.',
@@ -36,6 +38,7 @@ export const silverLookups: Declaration = ({ ref, into }) =>
           item_id,
           LAG(kind) OVER trajectory AS before_kind,
           LAG(tool_call_id) OVER trajectory AS before_tool_call_id,
+          LAG(seq) OVER trajectory AS before_seq,
           LAG(timestamp) OVER trajectory AS before_timestamp,
           LAG(query) OVER trajectory AS before_query,
           LAG(flag) OVER trajectory AS before_flag,
@@ -53,6 +56,7 @@ export const silverLookups: Declaration = ({ ref, into }) =>
           trajectory_id,
           before_tool_call_id AS search_tool_call_id,
           tool_call_id AS pick_tool_call_id,
+          before_seq AS search_seq,
           seq AS pick_seq,
           before_query AS query,
           before_flag AS flag,
@@ -72,6 +76,7 @@ export const silverLookups: Declaration = ({ ref, into }) =>
         trajectory_id,
         search_tool_call_id,
         pick_tool_call_id,
+        search_seq,
         pick_seq,
         query,
         flag,

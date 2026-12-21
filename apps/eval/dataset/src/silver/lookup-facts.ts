@@ -1,0 +1,72 @@
+import { View } from '@eltjs/elt-sqlite';
+
+import type { Declaration } from './warehouse.ts';
+
+export const silverLookupFacts: Declaration = ({ ref, into }) =>
+  new View({
+    into,
+    name: 'silver_lookup_facts',
+    description:
+      'Each lookup of silver_lookups with what tells a re-finding apart: whether its session had named the answer before the search, and how old the answer was at the search.',
+    columns: {
+      session_id: 'The session of the lookup.',
+      trajectory_id: 'The trajectory of the lookup.',
+      pick_tool_call_id: 'The Bash tool call that ran the pick of the lookup.',
+      pick_seq:
+        'The place of the pick among the agent-backlog calls of its command line.',
+      session_touched_answer_before:
+        '1 when an agent-backlog call of the same session, in any of its trajectories, named the answer item before the search: in the search’s own trajectory, a call earlier in its order; in another, a call whose step is older than the search’s; else 0.',
+      answer_age_ms:
+        'The time of the search minus the time the answer item was filed, in milliseconds; negative when the item was filed after the search; NULL when bronze holds no such item.',
+    },
+    sql: `
+      WITH lookups AS (
+        SELECT
+          lookup.session_id,
+          lookup.trajectory_id,
+          lookup.pick_tool_call_id,
+          lookup.pick_seq,
+          lookup.item_id,
+          lookup.at,
+          lookup.search_tool_call_id,
+          lookup.search_seq,
+          search.step_id AS search_step_id
+        FROM "${ref('silver_lookups').name}" AS lookup
+        JOIN "${ref('silver_backlog_calls_parts').name}" AS search
+          ON search.session_id = lookup.session_id
+          AND search.trajectory_id = lookup.trajectory_id
+          AND search.tool_call_id = lookup.search_tool_call_id
+          AND search.seq = lookup.search_seq
+      ),
+      touches AS MATERIALIZED (
+        SELECT session_id, trajectory_id, step_id, timestamp, tool_call_id, seq, item_id
+        FROM "${ref('silver_backlog_calls_parts').name}"
+        WHERE item_id IS NOT NULL
+      ),
+      items AS (
+        SELECT item_id, created_at_ms
+        FROM "${ref('silver_backlog_items').name}"
+        WHERE status = 'computed'
+      )
+      SELECT
+        lookup.session_id,
+        lookup.trajectory_id,
+        lookup.pick_tool_call_id,
+        lookup.pick_seq,
+        EXISTS (
+          SELECT 1 FROM touches AS touch
+          WHERE touch.session_id = lookup.session_id
+            AND touch.item_id = lookup.item_id
+            AND CASE
+              WHEN touch.trajectory_id = lookup.trajectory_id
+                THEN (touch.step_id, touch.timestamp, touch.tool_call_id, touch.seq)
+                  < (lookup.search_step_id, lookup.at, lookup.search_tool_call_id, lookup.search_seq)
+              ELSE touch.timestamp < lookup.at
+            END
+        ) AS session_touched_answer_before,
+        CAST(round(unixepoch(lookup.at, 'subsec') * 1000) AS INTEGER)
+          - item.created_at_ms AS answer_age_ms
+      FROM lookups AS lookup
+      LEFT JOIN items AS item ON item.item_id = lookup.item_id
+    `,
+  });
