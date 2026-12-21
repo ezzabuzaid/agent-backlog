@@ -94,11 +94,23 @@ Properties every build keeps: idempotent (running twice changes nothing), determ
 ## The agent-backlog search eval in this shape
 
 ```
-bronze.sessions ─┐
-bronze.steps ────┼─► silver.backlog_calls ─► silver.lookups ─┬──────────────────────────────────────────────┐
-bronze.tool_calls┘                                           └─► silver.query_texts ─► silver.query_groups ─┴─► gold.queries ─┐
-backlog.items ───────► gold.corpus ─────────────────────────────────────────────────────────────────────────┴─► gold.qrels ───┴─► publish: ezzabuzaid/agent-backlog-search
-backlog.items ───────► silver.duplicate_pairs ─► gold.duplicates (queries, corpus, qrels) ─────────────────────────────────────────► publish: ezzabuzaid/agent-backlog-duplicates
+Silver (built)
+  backlog_calls    ◄─ bronze tool_calls
+  backlog_items    ◄─ bronze backlog_items
+  created_items    ◄─ backlog_calls, backlog_items
+  lookups          ◄─ backlog_calls, created_items
+  query_texts      ◄─ lookups
+  query_groups     ◄─ lookups, query_texts
+  duplicate_notes  ◄─ bronze backlog_items
+  duplicate_pairs  ◄─ duplicate_notes, backlog_items
+  lookup_facts     ◄─ lookups, backlog_calls, created_items, backlog_items, bronze item_events
+
+Gold (to build)
+  search: corpus      ◄─ bronze backlog_items
+  search: queries     ◄─ lookups, query_groups
+  search: qrels       ◄─ queries, lookups, corpus            ─► publish: ezzabuzaid/agent-backlog-search
+  duplicates: corpus, queries, qrels
+                      ◄─ duplicate_pairs, bronze backlog_items ─► publish: ezzabuzaid/agent-backlog-duplicates
 ```
 
 `silver.query_groups` links queries by the same session or the same normalized text, through shown lookups only; near-duplicate queries are not clustered, and a gold warn check counts the near-duplicate pairs that cross roles each release.
