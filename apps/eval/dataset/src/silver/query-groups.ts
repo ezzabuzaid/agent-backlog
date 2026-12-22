@@ -7,38 +7,14 @@ export const silverQueryGroups: Declaration = ({ ref, into }) =>
     into,
     name: 'silver_query_groups',
     description:
-      'Each query, a normalized text, that a kept lookup searched, with its group: the texts linked to it through sessions with kept lookups of two of them, so every query of a group takes one role. A query with no kept lookup is not here and links nothing.',
+      'Each search of silver_searches with its session as its group, so the searches of one session share a role. Searches of one text in several sessions are not linked.',
     columns: {
-      query_id: 'The normalized text of the query.',
-      group_key: 'The smallest normalized text of the group of the query.',
+      query_id: 'The search_id of the search.',
+      group_key: 'The session of the search.',
     },
-    // A label moves only to a text greater than it: the smallest text of a
-    // group is below every other one, so it still reaches all of them, and the
-    // labels no text keeps are not carried.
     sql: `
-      WITH RECURSIVE
-        kept AS MATERIALIZED (
-          SELECT session_id, trajectory_id, pick_tool_call_id, pick_seq
-          FROM "${ref('silver_lookups').name}"
-          WHERE kept
-        ),
-        searched AS MATERIALIZED (
-          SELECT DISTINCT query.session_id, query.normalized_text AS text
-          FROM "${ref('silver_query_texts').name}" AS query
-          JOIN kept USING (session_id, trajectory_id, pick_tool_call_id, pick_seq)
-          WHERE query.status = 'computed'
-        ),
-        reached(text, label) AS (
-          SELECT DISTINCT text, text FROM searched
-          UNION
-          SELECT linked.text, reached.label
-          FROM reached
-          JOIN searched AS here ON here.text = reached.text
-          JOIN searched AS linked ON linked.session_id = here.session_id
-          WHERE linked.text > reached.label
-        )
-      SELECT text AS query_id, MIN(label) AS group_key
-      FROM reached
-      GROUP BY text
+      SELECT search_id AS query_id, session_id AS group_key
+      FROM "${ref('silver_searches').name}"
+      WHERE status = 'computed'
     `,
   });

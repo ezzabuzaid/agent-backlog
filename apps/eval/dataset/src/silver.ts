@@ -35,24 +35,28 @@ const measures = {
   'share of lookups kept': `
     SELECT 'kept' AS key, round(avg(kept), 4) AS n
     FROM silver_lookups`,
-  'distinct normalized texts': `
-    SELECT 'all' AS key, count(DISTINCT normalized_text) AS n
-    FROM silver_query_texts
-    WHERE status = 'computed'`,
-  'groups by flag': `
-    SELECT 'all' AS key, count(DISTINCT group_key) AS n
-    FROM silver_query_groups
+  'searches by flag': `
+    SELECT 'all' AS key, count(*) AS n
+    FROM silver_searches
+    WHERE status = 'computed'
     UNION ALL
-    SELECT l.flag AS key, count(DISTINCT g.group_key) AS n
-    FROM silver_lookups AS l
-    JOIN silver_query_texts AS t
-      ON t.session_id = l.session_id
-      AND t.trajectory_id = l.trajectory_id
-      AND t.pick_tool_call_id = l.pick_tool_call_id
-      AND t.pick_seq = l.pick_seq
-    JOIN silver_query_groups AS g ON g.query_id = t.normalized_text
-    WHERE t.status = 'computed'
-    GROUP BY l.flag`,
+    SELECT flag AS key, count(*) AS n
+    FROM silver_searches
+    WHERE status = 'computed'
+    GROUP BY flag`,
+  'distinct normalized texts by flag': `
+    SELECT 'all' AS key, count(DISTINCT normalized_text) AS n
+    FROM silver_searches
+    WHERE status = 'computed'
+    UNION ALL
+    SELECT flag AS key, count(DISTINCT normalized_text) AS n
+    FROM silver_searches
+    WHERE status = 'computed'
+    GROUP BY flag`,
+  'sessions with a search': `
+    SELECT 'all' AS key, count(DISTINCT session_id) AS n
+    FROM silver_searches
+    WHERE status = 'computed'`,
 };
 
 using database = open(warehousePath, { readOnly: true });
