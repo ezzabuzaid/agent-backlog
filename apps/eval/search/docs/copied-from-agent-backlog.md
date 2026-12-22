@@ -6,7 +6,7 @@ The reason is the Rule of Three. The CLI's `packages/search` is the first place;
 
 The live index differs from this copy for about 790 long items, whose vectors are still of their whole text (#7855); this copy embeds today's cut, as the CLI's code asks.
 
-The code moved here from retrieval-eval's `apps/agent-backlog` (#8172), where it was a copy of this repo at `1403a16`. Paths on the left are in this repo; `apps/eval/src/…` on the left is the promptfoo eval that this app replaced, in git history before #8172. Paths on the right are in `apps/eval/search/src`, except the test builder's, which are in `apps/eval/dataset/src` (#8778).
+The code moved here from retrieval-eval's `apps/agent-backlog` (#8172), where it was a copy of this repo at `1403a16`. Paths on the left are in this repo; `apps/eval/src/…` on the left is the promptfoo eval that this app replaced, in git history before #8172. Paths on the right are in `apps/eval/search/src`, except the test builder's, which were in `apps/eval/dataset/src` (#8778) until they were deleted on 2026-12-22.
 
 ## Copied with changes
 
@@ -25,7 +25,7 @@ The CLI's `searchRetrievers` wiring is spelled out in each system file, which bu
 Why: every system of this app embeds, so it always needs the server; the CLI's keyword search needs none.
 
 **`apps/eval/search/src/startup.ts` → `startup.ts`.**
-The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and `HF_TOKEN`, the devbox's Hugging Face login that reads the private dataset (#8811; the synthetic query generator moved to `apps/eval/dataset/src/synthetic/model.ts`, whose own `startup.ts` reads the same token, #8778), and exports the parsed `settings`; the `hf` CLI that downloads the dataset (`src/hf-download.ts`) reads `HF_TOKEN` from the environment itself.
+The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and `HF_TOKEN`, the devbox's Hugging Face login that reads the private dataset (#8811; the synthetic query generator moved to `apps/eval/dataset/src/synthetic/model.ts`, #8778, deleted on 2026-12-22), and exports the parsed `settings`; the `hf` CLI that downloads the dataset (`src/hf-download.ts`) reads `HF_TOKEN` from the environment itself.
 
 **`packages/search/src/backlog-search.ts` (`searchIndex`) → `search/search-index.ts`.**
 
@@ -59,4 +59,4 @@ Why: the evaluation sets how deep a run reads, except where the depth changes wh
 
 `apps/eval/src/build-tests.ts` and `apps/eval/src/lookups.ts` → `build-collections.ts`, `backlog.ts`, `duplicate-notes.ts` and `agent-searches.ts`.
 
-Ezz chose to move the builder (2026-12-10), without its listing job (#7837). The promptfoo eval is deleted (#8172), so the move is done and the builder has one home. `TestCollection` of `@zukhruf/evals` writes the files, and `build-collections.ts` writes them to a folder that `npx nx run eval-dataset:publish-snapshot` (deleted with that builder on 2026-12-22) sends to the private dataset (`hf upload --delete "*"`, #8180).
+Ezz chose to move the builder (2026-12-10), without its listing job (#7837). The promptfoo eval is deleted (#8172), so the move was done. The builder was deleted on 2026-12-22, before the new framework's gold; until then `build-collections.ts` wrote the files with `TestCollection` of `@zukhruf/evals`, and `npx nx run eval-dataset:publish-snapshot` sent them to the private dataset (`hf upload --delete "*"`, #8180).
