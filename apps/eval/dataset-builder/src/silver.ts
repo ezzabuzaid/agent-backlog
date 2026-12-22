@@ -6,11 +6,15 @@ import { open } from '@zukhruf/sqlite-open';
 import { warehousePath } from './destination.ts';
 import { refreshSilver } from './silver/refresh.ts';
 
-const counts = await refreshSilver({
+const { copies, datasets } = await refreshSilver({
   root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
   path: warehousePath,
 });
-for (const dataset of counts) {
+for (const { stream, rows, written, deleted } of copies)
+  console.log(
+    `${stream}: ${rows} rows (${written} written, ${deleted} deleted)`,
+  );
+for (const dataset of datasets) {
   const parts = dataset.kind === 'table rule' ? `, ${dataset.parts} parts` : '';
   const status =
     dataset.kind === 'view'

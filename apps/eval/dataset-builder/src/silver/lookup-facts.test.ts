@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { refreshSilver } from './refresh.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const FIRST = '7f1c2a90-0000-4000-8000-0000000000f1';
 const SECOND = '7f1c2a90-0000-4000-8000-0000000000f2';
@@ -87,8 +87,8 @@ function transcript(session: string, calls: readonly Bash[]): string {
 
 // Files one backlog item for each creation time, ids from 1 in order, writes
 // each session's transcript and the transcript of one subagent of each session
-// in `subagents`, records each of the item events, and refreshes silver from
-// all of them as one elt run.
+// in `subagents`, records each of the item events, and runs the silver
+// script on all of them.
 async function build(
   folder: string,
   {
@@ -107,18 +107,17 @@ async function build(
     }[];
   },
 ) {
-  const root = join(folder, 'claude');
+  const projects = join(folder, '.claude', 'projects');
   const modified = new Date(Date.now() - 86_400_000);
   for (const [session, calls] of Object.entries(sessions)) {
-    const file = join(root, 'projects', '-work', `${session}.jsonl`);
+    const file = join(projects, '-work', `${session}.jsonl`);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, transcript(session, calls));
     await utimes(file, modified, modified);
   }
   for (const [session, calls] of Object.entries(subagents)) {
     const file = join(
-      root,
-      'projects',
+      projects,
       '-work',
       session,
       'subagents',
@@ -139,7 +138,7 @@ async function build(
     await utimes(file, modified, modified);
   }
 
-  const store = new BacklogRepository(folder);
+  const store = new BacklogRepository(join(folder, '.agent-backlog'));
   try {
     for (const [index] of createdAtMs.entries())
       store.create(
@@ -166,14 +165,11 @@ async function build(
         .run(item, session, atMs);
   }
 
-  const warehousePath = join(folder, 'warehouse.sqlite');
-  await refreshSilver({
-    root,
-    backlogPath: store.databasePath,
-    path: warehousePath,
-  });
+  await runSilver(folder);
 
-  using database = open(warehousePath, { readOnly: true });
+  using database = open(join(folder, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   return database
     .prepare(
       'SELECT session_id, pick_tool_call_id, session_touched_answer_before, answer_age_ms FROM silver_lookup_facts ORDER BY session_id, pick_tool_call_id',

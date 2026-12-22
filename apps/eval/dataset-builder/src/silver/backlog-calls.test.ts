@@ -3,14 +3,12 @@ import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { Pipeline } from '@eltjs/elt';
-import { SQLiteSyncHistory } from '@eltjs/elt-sqlite';
-import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { openBronze } from '../bronze/bronze.ts';
-import { silverBacklogCalls } from './backlog-calls.ts';
+import { BacklogRepository } from '@agent-backlog/backlog-store';
+
+import { runSilver } from '../testing/run-silver.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000b1';
 
@@ -82,40 +80,20 @@ function transcript(at: Date, calls: readonly Bash[]): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// Copies the transcript into bronze and refreshes silver_backlog_calls from
-// it, in one file, as one elt run.
+// Runs the silver script on the transcript and an empty backlog.
 async function build(folder: string, calls: readonly Bash[]) {
-  const root = join(folder, 'claude');
   const at = new Date(Date.now() - 86_400_000);
-  const file = join(root, 'projects', '-work', `${SESSION}.jsonl`);
+  const file = join(folder, '.claude', 'projects', '-work', `${SESSION}.jsonl`);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, transcript(at, calls));
   await utimes(file, at, at);
 
-  const bronze = await openBronze({
-    root,
-    path: join(folder, 'warehouse.sqlite'),
-  });
-  const toolCalls =
-    bronze.tables.get('tool_calls') ?? assert.fail('bronze has no tool_calls');
-  const into = bronze.destination;
-  await new Pipeline({
-    clock: globalThis,
-    history: new SQLiteSyncHistory(),
-    connections: [bronze.connection],
-    derived: [
-      silverBacklogCalls({
-        ref: (name) =>
-          name === toolCalls.name
-            ? toolCalls
-            : assert.fail(`silver_backlog_calls reads ${name}`),
-        into,
-      }),
-    ],
-    admission: new SemaphoreSlim(1),
-  }).run();
+  new BacklogRepository(join(folder, '.agent-backlog')).close();
+  await runSilver(folder);
 
-  using database = open(into.path, { readOnly: true });
+  using database = open(join(folder, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   return {
     lines: database
       .prepare(

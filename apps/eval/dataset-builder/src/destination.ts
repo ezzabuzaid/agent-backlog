@@ -1,18 +1,16 @@
 import { chmod, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 
 import { SQLiteDestination, warehouse } from '@eltjs/elt-sqlite';
 import { open } from '@zukhruf/sqlite-open';
 
 /**
  * The one SQLite file of every layer: bronze's copies (`raw_*`), silver
- * (`silver_*`) and gold (`gold_*`). Git-ignored and never backed up: `extract`
- * makes bronze again from its sources, and a refresh every later layer.
+ * (`silver_*`) and gold (`gold_*`). Git-ignored and never backed up: the
+ * `silver` target makes every layer again from the sources. Relative to the
+ * working directory, which is the project folder in an Nx target.
  */
-export const warehousePath = fileURLToPath(
-  new URL('../output/warehouse.sqlite', import.meta.url),
-);
+export const warehousePath = resolve('output/warehouse.sqlite');
 
 /** The SQLite file at `path`, ready for elt to load or refresh into. */
 export async function openDestination(

@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { refreshSilver } from './refresh.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const FIRST = '7f1c2a90-0000-4000-8000-0000000000d1';
 const SECOND = '7f1c2a90-0000-4000-8000-0000000000d2';
@@ -93,26 +93,29 @@ function transcript({ id: session, start, calls }: Session): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// Writes each session's transcript into bronze and refreshes every silver
-// dataset from it, in one file, as one elt run. A second build in one folder
-// adds its sessions to those of the first.
+// Runs the silver script on each session's transcript and an empty backlog. A
+// second build in one folder adds its sessions to those of the first.
 async function build(folder: string, sessions: readonly Session[]) {
-  const root = join(folder, 'claude');
   const modified = new Date(Date.now() - 86_400_000);
   for (const session of sessions) {
-    const file = join(root, 'projects', '-work', `${session.id}.jsonl`);
+    const file = join(
+      folder,
+      '.claude',
+      'projects',
+      '-work',
+      `${session.id}.jsonl`,
+    );
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, transcript(session));
     await utimes(file, modified, modified);
   }
 
-  const backlog = new BacklogRepository(folder);
-  const backlogPath = backlog.databasePath;
-  backlog.close();
-  const warehousePath = join(folder, 'warehouse.sqlite');
-  await refreshSilver({ root, backlogPath, path: warehousePath });
+  new BacklogRepository(join(folder, '.agent-backlog')).close();
+  await runSilver(folder);
 
-  using database = open(warehousePath, { readOnly: true });
+  using database = open(join(folder, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   return database
     .prepare(
       `SELECT search_id, session_id, trajectory_id, tool_call_id, at, flag, query, normalized_text

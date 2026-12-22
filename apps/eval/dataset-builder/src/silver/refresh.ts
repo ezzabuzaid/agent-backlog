@@ -30,6 +30,13 @@ export type SilverCount =
       readonly status: StatusCounts;
     };
 
+export type StreamCount = {
+  readonly stream: string;
+  readonly written: number;
+  readonly deleted: number;
+  readonly rows: number;
+};
+
 const count = z.object({ n: z.number() });
 const status = z.object({
   computed: z.number(),
@@ -38,20 +45,21 @@ const status = z.object({
 });
 
 /**
- * Copies the transcripts under `root` and the backlog store at `backlogPath`
- * into bronze and refreshes every silver dataset from it, in the one file at
- * `path`, as one elt run, and counts each dataset.
+ * Copies the transcripts under `root` and this machine's backlog store into
+ * bronze and refreshes every silver dataset from it, in the one file at `path`,
+ * as one elt run, and counts each copy and each dataset.
  */
 export async function refreshSilver({
   root,
-  backlogPath,
   path,
 }: {
   root: string;
-  backlogPath?: string;
   path: string;
-}): Promise<SilverCount[]> {
-  const bronze = await openBronze({ root, path, backlog: backlogPath });
+}): Promise<{
+  readonly copies: readonly StreamCount[];
+  readonly datasets: readonly SilverCount[];
+}> {
+  const bronze = await openBronze({ root, path });
   const into = bronze.destination;
   const declared = new Map<string, DerivedDataset<SQLiteTable>>();
   for (const declare of silver) {
@@ -66,7 +74,7 @@ export async function refreshSilver({
     });
     declared.set(dataset.name, dataset);
   }
-  await new Pipeline({
+  const results = await new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
     connections: [bronze.connection, bronze.backlog],
@@ -79,7 +87,13 @@ export async function refreshSilver({
     count.parse(
       database.prepare(`SELECT count(*) AS n FROM "${relation}"`).get(),
     ).n;
-  return [...declared.values()].map((dataset): SilverCount => {
+  const copies = results.map(({ copy, count: written, deleted }) => ({
+    stream: copy.from.name,
+    written,
+    deleted,
+    rows: rows(copy.to.name),
+  }));
+  const datasets = [...declared.values()].map((dataset): SilverCount => {
     const { name } = dataset;
     if (dataset instanceof View)
       return { kind: 'view', name, rows: rows(name) };
@@ -105,4 +119,5 @@ export async function refreshSilver({
           status: counts,
         };
   });
+  return { copies, datasets };
 }

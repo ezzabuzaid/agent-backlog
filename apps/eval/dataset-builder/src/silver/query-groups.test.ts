@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { refreshSilver } from './refresh.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const FIRST = '7f1c2a90-0000-4000-8000-0000000000e1';
 const SECOND = '7f1c2a90-0000-4000-8000-0000000000e2';
@@ -87,28 +87,31 @@ function transcript(session: string, calls: readonly Bash[]): string {
 }
 
 // Copied from build() of searches.test.ts; this copy reads the groups.
-// Writes each session's transcript into bronze and refreshes every silver
-// dataset from it, in one file, as one elt run.
+// Runs the silver script on each session's transcript and an empty backlog.
 async function build(
   folder: string,
   sessions: Readonly<Record<string, readonly Bash[]>>,
 ) {
-  const root = join(folder, 'claude');
   const modified = new Date(Date.now() - 86_400_000);
   for (const [session, calls] of Object.entries(sessions)) {
-    const file = join(root, 'projects', '-work', `${session}.jsonl`);
+    const file = join(
+      folder,
+      '.claude',
+      'projects',
+      '-work',
+      `${session}.jsonl`,
+    );
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, transcript(session, calls));
     await utimes(file, modified, modified);
   }
 
-  const backlog = new BacklogRepository(folder);
-  const backlogPath = backlog.databasePath;
-  backlog.close();
-  const warehousePath = join(folder, 'warehouse.sqlite');
-  await refreshSilver({ root, backlogPath, path: warehousePath });
+  new BacklogRepository(join(folder, '.agent-backlog')).close();
+  await runSilver(folder);
 
-  using database = open(warehousePath, { readOnly: true });
+  using database = open(join(folder, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   return database
     .prepare(
       `SELECT search.tool_call_id, query.group_key

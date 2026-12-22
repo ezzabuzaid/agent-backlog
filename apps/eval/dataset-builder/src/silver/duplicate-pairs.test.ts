@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { refreshSilver } from './refresh.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const repository = {
   name: 'agent-backlog',
@@ -18,15 +18,14 @@ const repository = {
 type Note = { readonly title: string; readonly description: string };
 
 // Files each note as an item, ids from 1 in order, removes the items of
-// `removed`, and refreshes silver from that backlog as one elt run.
+// `removed`, and runs the silver script on that backlog.
 async function build(
   folder: string,
   notes: readonly Note[],
   removed: readonly number[] = [],
 ) {
-  const root = join(folder, 'claude');
-  await mkdir(join(root, 'projects'), { recursive: true });
-  const store = new BacklogRepository(folder);
+  await mkdir(join(folder, '.claude', 'projects'), { recursive: true });
+  const store = new BacklogRepository(join(folder, '.agent-backlog'));
   try {
     for (const note of notes)
       store.create(repository, {
@@ -38,14 +37,11 @@ async function build(
   } finally {
     store.close();
   }
-  const warehousePath = join(folder, 'warehouse.sqlite');
-  await refreshSilver({
-    root,
-    backlogPath: store.databasePath,
-    path: warehousePath,
-  });
+  await runSilver(folder);
 
-  using database = open(warehousePath, { readOnly: true });
+  using database = open(join(folder, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   return database
     .prepare(
       'SELECT query_item_id, query, answer_item_id, kept, reason FROM silver_duplicate_pairs ORDER BY query_item_id',

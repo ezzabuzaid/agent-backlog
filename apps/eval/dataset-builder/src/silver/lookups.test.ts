@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { refreshSilver } from './refresh.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000c2';
 const START = Date.parse('2026-12-18T09:00:00.000Z');
@@ -93,26 +93,23 @@ function stepTime(index: number): string {
 }
 
 // Files one backlog item for each id with its creation time, removes the items
-// of removedIds, copies the backlog and the transcript into bronze and refreshes
-// every silver dataset from both, in one file, as one elt run. Returns the path
-// of the file.
+// of removedIds, and runs the silver script on the backlog and the transcript.
+// Returns the path of the warehouse it wrote.
 async function refresh(
   folder: string,
   steps: readonly (Bash | readonly Bash[])[],
   createdAtMs: Readonly<Record<number, number>>,
   removedIds: readonly number[] = [],
 ): Promise<string> {
-  const root = join(folder, 'claude');
-  const file = join(root, 'projects', '-work', `${SESSION}.jsonl`);
+  const file = join(folder, '.claude', 'projects', '-work', `${SESSION}.jsonl`);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, transcript(steps));
   const modified = new Date(Date.now() - 86_400_000);
   await utimes(file, modified, modified);
 
-  const backlog = new BacklogRepository(folder);
-  const backlogPath = backlog.databasePath;
+  const backlog = new BacklogRepository(join(folder, '.agent-backlog'));
   try {
-    using items = open(backlogPath);
+    using items = open(backlog.databasePath);
     for (const [id, at] of Object.entries(createdAtMs)) {
       const item = backlog.create(
         {
@@ -131,13 +128,8 @@ async function refresh(
   } finally {
     backlog.close();
   }
-  const warehousePath = join(folder, 'warehouse.sqlite');
-  await refreshSilver({
-    root,
-    backlogPath,
-    path: warehousePath,
-  });
-  return warehousePath;
+  await runSilver(folder);
+  return join(folder, 'output/warehouse.sqlite');
 }
 
 async function build(

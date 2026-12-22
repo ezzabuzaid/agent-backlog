@@ -3,20 +3,17 @@ import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { Pipeline } from '@eltjs/elt';
-import { SQLiteSyncHistory } from '@eltjs/elt-sqlite';
-import { SemaphoreSlim } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { extract, openBronze } from './bronze.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const A = '7f1c2a90-0000-4000-8000-0000000000a1';
 
-function backlogOfOneItem(directory: string) {
-  const store = new BacklogRepository(directory);
+function backlogOfOneItem(home: string) {
+  const store = new BacklogRepository(join(home, '.agent-backlog'));
   try {
     store.create(
       { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
@@ -24,7 +21,6 @@ function backlogOfOneItem(directory: string) {
       [],
       { session: A, action: 'add' },
     );
-    return store.databasePath;
   } finally {
     store.close();
   }
@@ -96,12 +92,12 @@ function backlogSearch(sessionId: string, at: Date): Entry[] {
 }
 
 async function transcript(
-  root: string,
+  home: string,
   id: string,
   entries: Entry[],
   at: Date,
 ) {
-  const path = join(root, 'projects', '-work', `${id}.jsonl`);
+  const path = join(home, '.claude', 'projects', '-work', `${id}.jsonl`);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(
     path,
@@ -110,34 +106,34 @@ async function transcript(
   await utimes(path, at, at);
 }
 
-test('extract copies the transcripts and the backlog into bronze once, and a second run with no new transcript or backlog write writes only the events, which it copies in full', async () => {
+test('a run copies the transcripts and the backlog into bronze once, and a second run with no new transcript or backlog write writes only the events, which it copies in full', async () => {
   await using dir = await new TemporaryFiles().directory('bronze-');
-  const root = join(dir.path, 'claude');
-  const path = join(dir.path, 'warehouse.sqlite');
   const at = new Date(Date.now() - 86_400_000);
-  await transcript(root, A, backlogSearch(A, at), at);
-  const backlog = backlogOfOneItem(dir.path);
+  await transcript(dir.path, A, backlogSearch(A, at), at);
+  backlogOfOneItem(dir.path);
 
-  const first = await extract({ root, path, backlog });
-  const second = await extract({ root, path, backlog });
+  const first = await runSilver(dir.path);
+  const second = await runSilver(dir.path);
 
-  assert.deepEqual(first, [
-    { stream: 'sessions', written: 1, deleted: 0, rows: 1 },
-    { stream: 'steps', written: 2, deleted: 0, rows: 2 },
-    { stream: 'tool_calls', written: 1, deleted: 0, rows: 1 },
-    { stream: 'backlog_items', written: 1, deleted: 0, rows: 1 },
-    { stream: 'item_events', written: 1, deleted: 0, rows: 1 },
-    { stream: 'backlog_item_tombstones', written: 0, deleted: 0, rows: 0 },
+  assert.deepEqual(first.slice(0, 6), [
+    'sessions: 1 rows (1 written, 0 deleted)',
+    'steps: 2 rows (2 written, 0 deleted)',
+    'tool_calls: 1 rows (1 written, 0 deleted)',
+    'backlog_items: 1 rows (1 written, 0 deleted)',
+    'item_events: 1 rows (1 written, 0 deleted)',
+    'backlog_item_tombstones: 0 rows (0 written, 0 deleted)',
   ]);
-  assert.deepEqual(second, [
-    { stream: 'sessions', written: 0, deleted: 0, rows: 1 },
-    { stream: 'steps', written: 0, deleted: 0, rows: 2 },
-    { stream: 'tool_calls', written: 0, deleted: 0, rows: 1 },
-    { stream: 'backlog_items', written: 0, deleted: 0, rows: 1 },
-    { stream: 'item_events', written: 1, deleted: 0, rows: 1 },
-    { stream: 'backlog_item_tombstones', written: 0, deleted: 0, rows: 0 },
+  assert.deepEqual(second.slice(0, 6), [
+    'sessions: 1 rows (0 written, 0 deleted)',
+    'steps: 2 rows (0 written, 0 deleted)',
+    'tool_calls: 1 rows (0 written, 0 deleted)',
+    'backlog_items: 1 rows (0 written, 0 deleted)',
+    'item_events: 1 rows (1 written, 0 deleted)',
+    'backlog_item_tombstones: 0 rows (0 written, 0 deleted)',
   ]);
-  using database = open(path, { readOnly: true });
+  using database = open(join(dir.path, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   assert.deepEqual(
     database
       .prepare('select session_id, tool, arguments, result from tool_calls')
@@ -158,57 +154,20 @@ test('extract copies the transcripts and the backlog into bronze once, and a sec
 
 test('a transcript removed from Claude Code keeps its rows in bronze', async () => {
   await using dir = await new TemporaryFiles().directory('bronze-');
-  const root = join(dir.path, 'claude');
-  const path = join(dir.path, 'warehouse.sqlite');
   const at = new Date(Date.now() - 86_400_000);
-  await transcript(root, A, backlogSearch(A, at), at);
-  const backlog = backlogOfOneItem(dir.path);
-  await extract({ root, path, backlog });
+  await transcript(dir.path, A, backlogSearch(A, at), at);
+  backlogOfOneItem(dir.path);
+  await runSilver(dir.path);
 
-  await rm(join(root, 'projects', '-work', `${A}.jsonl`));
-  const after = await extract({ root, path, backlog });
+  await rm(join(dir.path, '.claude', 'projects', '-work', `${A}.jsonl`));
+  const after = await runSilver(dir.path);
 
-  assert.deepEqual(after, [
-    { stream: 'sessions', written: 0, deleted: 0, rows: 1 },
-    { stream: 'steps', written: 0, deleted: 0, rows: 2 },
-    { stream: 'tool_calls', written: 0, deleted: 0, rows: 1 },
-    { stream: 'backlog_items', written: 0, deleted: 0, rows: 1 },
-    { stream: 'item_events', written: 1, deleted: 0, rows: 1 },
-    { stream: 'backlog_item_tombstones', written: 0, deleted: 0, rows: 0 },
+  assert.deepEqual(after.slice(0, 6), [
+    'sessions: 1 rows (0 written, 0 deleted)',
+    'steps: 2 rows (0 written, 0 deleted)',
+    'tool_calls: 1 rows (0 written, 0 deleted)',
+    'backlog_items: 1 rows (0 written, 0 deleted)',
+    'item_events: 1 rows (1 written, 0 deleted)',
+    'backlog_item_tombstones: 0 rows (0 written, 0 deleted)',
   ]);
-});
-
-test('openBronze names each table by its stream, and its connections run as a pipeline fill them with the rows extract counts', async () => {
-  await using dir = await new TemporaryFiles().directory('bronze-');
-  const root = join(dir.path, 'claude');
-  const at = new Date(Date.now() - 86_400_000);
-  await transcript(root, A, backlogSearch(A, at), at);
-  const path = join(dir.path, 'warehouse.sqlite');
-  const backlog = backlogOfOneItem(dir.path);
-  const bronze = await openBronze({ root, path, backlog });
-
-  const results = await new Pipeline({
-    clock: globalThis,
-    history: new SQLiteSyncHistory(),
-    connections: [bronze.connection, bronze.backlog],
-    admission: new SemaphoreSlim(1),
-  }).run();
-
-  using database = open(path, { readOnly: true });
-  assert.deepEqual(
-    [...bronze.tables].map(([stream, table]) => ({
-      stream,
-      written: results.find(({ copy }) => copy.to === table)?.count,
-      rows: database.prepare(`select count(*) as n from "${table.name}"`).get()
-        ?.n,
-    })),
-    [
-      { stream: 'sessions', written: 1, rows: 1 },
-      { stream: 'steps', written: 2, rows: 2 },
-      { stream: 'tool_calls', written: 1, rows: 1 },
-      { stream: 'backlog_items', written: 1, rows: 1 },
-      { stream: 'item_events', written: 1, rows: 1 },
-      { stream: 'backlog_item_tombstones', written: 0, rows: 0 },
-    ],
-  );
 });

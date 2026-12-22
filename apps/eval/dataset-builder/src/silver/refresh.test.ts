@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { refreshSilver } from './refresh.ts';
+import { runSilver } from '../testing/run-silver.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 
@@ -82,8 +82,13 @@ function transcript(calls: readonly Bash[]): string {
 
 test('each silver dataset is counted with the rows the refresh made', async () => {
   await using folder = await new TemporaryFiles().directory('refresh-');
-  const root = join(folder.path, 'claude');
-  const file = join(root, 'projects', '-work', `${SESSION}.jsonl`);
+  const file = join(
+    folder.path,
+    '.claude',
+    'projects',
+    '-work',
+    `${SESSION}.jsonl`,
+  );
   await mkdir(dirname(file), { recursive: true });
   await writeFile(
     file,
@@ -114,14 +119,13 @@ test('each silver dataset is counted with the rows the refresh made', async () =
   const modified = new Date(Date.now() - 86_400_000);
   await utimes(file, modified, modified);
 
-  const backlog = new BacklogRepository(folder.path);
-  const backlogPath = backlog.databasePath;
+  const backlog = new BacklogRepository(join(folder.path, '.agent-backlog'));
   try {
     const item = backlog.create(
       { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
       { title: 'DatasetBuilder', kind: 'feature', workType: 'change' },
     );
-    using items = open(backlogPath);
+    using items = open(backlog.databasePath);
     items
       .prepare(
         'UPDATE backlog_items SET id = ?, created_at_ms = ? WHERE id = ?',
@@ -131,47 +135,26 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     backlog.close();
   }
 
-  const counts = await refreshSilver({
-    root,
-    backlogPath,
-    path: join(folder.path, 'warehouse.sqlite'),
-  });
+  const lines = await runSilver(folder.path);
 
-  assert.deepEqual(counts, [
-    {
-      kind: 'table rule',
-      name: 'silver_backlog_calls',
-      rows: 3,
-      parts: 2,
-      status: { computed: 2, empty: 1, failed: 0 },
-    },
-    { kind: 'view', name: 'silver_backlog_items', rows: 1 },
-    { kind: 'view', name: 'silver_created_items', rows: 0 },
-    { kind: 'view', name: 'silver_lookups', rows: 1 },
-    { kind: 'view', name: 'silver_search_calls', rows: 1 },
-    {
-      kind: 'computed',
-      name: 'silver_searches',
-      rows: 1,
-      status: { computed: 1, empty: 0, failed: 0 },
-    },
-    { kind: 'view', name: 'silver_query_groups', rows: 1 },
-    {
-      kind: 'computed',
-      name: 'silver_duplicate_notes',
-      rows: 1,
-      status: { computed: 1, empty: 0, failed: 0 },
-    },
-    { kind: 'view', name: 'silver_duplicate_pairs', rows: 0 },
-    { kind: 'view', name: 'silver_lookup_facts', rows: 1 },
+  assert.deepEqual(lines.slice(6, 16), [
+    'silver_backlog_calls: 3 rows, 2 parts (2 computed, 1 empty, 0 failed)',
+    'silver_backlog_items: 1 rows',
+    'silver_created_items: 0 rows',
+    'silver_lookups: 1 rows',
+    'silver_search_calls: 1 rows',
+    'silver_searches: 1 rows (1 computed, 0 empty, 0 failed)',
+    'silver_query_groups: 1 rows',
+    'silver_duplicate_notes: 1 rows (1 computed, 0 empty, 0 failed)',
+    'silver_duplicate_pairs: 0 rows',
+    'silver_lookup_facts: 1 rows',
   ]);
 });
 
 test('the refresh copies the backlog into bronze in the same run', async () => {
   await using folder = await new TemporaryFiles().directory('refresh-');
-  const root = join(folder.path, 'claude');
-  await mkdir(join(root, 'projects'), { recursive: true });
-  const backlog = new BacklogRepository(folder.path);
+  await mkdir(join(folder.path, '.claude', 'projects'), { recursive: true });
+  const backlog = new BacklogRepository(join(folder.path, '.agent-backlog'));
   try {
     backlog.create(
       { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
@@ -180,12 +163,12 @@ test('the refresh copies the backlog into bronze in the same run', async () => {
   } finally {
     backlog.close();
   }
-  const backlogPath = backlog.databasePath;
-  const path = join(folder.path, 'warehouse.sqlite');
 
-  await refreshSilver({ root, backlogPath, path });
+  await runSilver(folder.path);
 
-  using database = open(path, { readOnly: true });
+  using database = open(join(folder.path, 'output/warehouse.sqlite'), {
+    readOnly: true,
+  });
   assert.deepEqual(
     database
       .prepare('SELECT id, version, title FROM backlog_items')
