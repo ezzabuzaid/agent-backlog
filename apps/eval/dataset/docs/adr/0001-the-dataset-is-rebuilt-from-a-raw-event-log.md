@@ -11,6 +11,7 @@ Amended on 2026-12-20: bronze has no backup. The reason for one below ("the raw 
 Amended on 2026-12-21: a query's release is the first release whose build saw it, not the first cut-off on or after it was first seen; a query that reaches bronze late (a machine Syncthing had not shared) joins the next open release, so bronze needs no freshness or reconciliation checks (#9457 closed). See docs/dataset-framework.md, ruling of 2026-12-21.
 Amended on 2026-12-21: bronze is no longer its own file. Every layer lives in one SQLite file, `output/warehouse.sqlite`, with bronze's tables named `raw_*` (Ezz's ruling of 2026-12-21 in docs/dataset-framework.md, #9557).
 Amended on 2026-12-22: a query's group links through kept lookups only, by the same session or the same normalized text; near-duplicates are counted by a gold warn check, not linked (#9396, #9573, #9578). Silver tags each lookup `kept` or with a reason, and a published dataset's checks run in `build` (docs/dataset-framework.md, rulings of 2026-12-22).
+Amended on 2026-12-22: the search dataset ships no qrels, so `build` writes its corpus and queries only, and Capricious judges them; the duplicates dataset keeps its qrels. A closed release is its published copy and is never rebuilt (#9616, #9583, packages/datasets ADR 0007).
 
 ## Context
 

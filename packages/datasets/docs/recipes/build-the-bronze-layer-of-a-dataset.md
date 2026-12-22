@@ -1,6 +1,6 @@
 # Recipe: Build the bronze layer of a dataset
 
-**Use case.** A new evaluation dataset starts from its sources: the Claude Code sessions, and the database of an app such as the backlog. Bronze is the first layer. It holds the source's rows as they were copied, and silver and gold read only from it ([docs/dataset-framework.md](../../../../docs/dataset-framework.md)). You copy each source into bronze once, then copy again on each build. Without a plan for each stream, a copy reads every row again, or deletes rows that a closed release still reads. The words bronze, silver, gold, release and asset have the meanings of the glossary in [GLOSSARY.md](../../GLOSSARY.md).
+**Use case.** A new evaluation dataset starts from its sources: the Claude Code sessions, and the database of an app such as the backlog. Bronze is the first layer. It holds the source's rows as they were copied, and silver and gold read only from it ([docs/dataset-framework.md](../../../../docs/dataset-framework.md)). You copy each source into bronze once, then copy again on each build. Without a plan for each stream, a copy reads every row again, or deletes rows that the open release still needs. The words bronze, silver, gold, release and asset have the meanings of the glossary in [GLOSSARY.md](../../GLOSSARY.md).
 
 **What you need.** `@agent-backlog/datasets` exports nothing for bronze, so the program composes the elt packages and the sessions source:
 
