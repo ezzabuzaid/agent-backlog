@@ -1,12 +1,12 @@
 # agent-backlog-duplicates
 
-Pairs of software tickets that are about the same work. Use it to test whether a search tool finds the ticket that already exists when someone files a new one.
+Pairs of software tickets where the earlier one is about the same work, or already covers it. Use it to test whether a search tool finds the ticket that already exists when someone files a new one.
 
 ## What is in it
 
 - **corpus**: each ticket of the backlog as it was on the day of the release, with its title and its text.
 - **queries**: the title of a ticket that was filed later.
-- **qrels**: the earlier ticket about the same work. A query can have more than one.
+- **qrels**: the earlier ticket that is about the same work or covers it. A query can have more than one.
 
 Pairs that share a ticket are one group, and a group is on one side.
 
