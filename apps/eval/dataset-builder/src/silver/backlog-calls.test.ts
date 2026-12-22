@@ -412,3 +412,125 @@ test('a create of each CLI becomes a row with the ids its output printed', async
     },
   ]);
 });
+
+test('a loop that prints a line before its search gives one search for each word, in both CLIs', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-loop',
+      command:
+        'for q in mutex "release lock"; do echo "== $q"; agent-backlog items list -q "$q"; done',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-old-loop',
+      command:
+        'for q in mutex "release lock"; do echo "== $q"; agent-backlog list --similar "$q"; done',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    calls.map(({ tool_call_id, seq, kind, query, flag }) => ({
+      tool_call_id,
+      seq,
+      kind,
+      query,
+      flag,
+    })),
+    [
+      { id: 'toolu-loop', flag: 'search' },
+      { id: 'toolu-old-loop', flag: 'similar' },
+    ].flatMap(({ id, flag }) =>
+      ['mutex', 'release lock'].map((query, seq) => ({
+        tool_call_id: id,
+        seq,
+        kind: 'search',
+        query,
+        flag,
+      })),
+    ),
+  );
+});
+
+test('a variable that the line sets is known after another command of the line', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-set',
+      command: 'q=lock; ls; agent-backlog list --search "$q"',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    calls.map(({ kind, query }) => ({ kind, query })),
+    [{ kind: 'search', query: 'lock' }],
+  );
+});
+
+test('a query that holds a variable the line does not set, or a command, is a list with no query', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+  const values = [
+    '"$TOPIC"',
+    '"$HOME/notes"',
+    '"$q lock $TOPIC"',
+    '"$(cat query.txt)"',
+  ];
+
+  const { calls } = await build(
+    folder.path,
+    values.map((value, at) => ({
+      id: `toolu-${at}`,
+      command: `q=release; ls; agent-backlog list --search ${value}`,
+      output: searchOutput,
+    })),
+  );
+
+  assert.deepEqual(
+    calls.map(({ tool_call_id, kind, query }) => ({
+      tool_call_id,
+      kind,
+      query,
+    })),
+    values.map((_, at) => ({
+      tool_call_id: `toolu-${at}`,
+      kind: 'list',
+      query: null,
+    })),
+  );
+});
+
+test('a line that only zsh can parse gives its search', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-zsh',
+      command:
+        'find_items() { agent-backlog list --search ${=1}; }; find_items lock',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    calls.map(({ kind, query }) => ({ kind, query })),
+    [{ kind: 'search', query: 'lock' }],
+  );
+});
+
+test('a line that no shell can parse gives no call', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { calls } = await build(folder.path, [
+    {
+      id: 'toolu-broken',
+      command: 'agent-backlog list --search lock; if then',
+      output: "syntax error near unexpected token `then'",
+    },
+  ]);
+
+  assert.deepEqual(calls, []);
+});

@@ -10,31 +10,38 @@ import { z } from 'zod';
 import { destination } from '../../destination.ts';
 import answers from './answers.ts';
 
-// Raise it whenever withoutNotes() changes, so each text is made again.
-const ruleVersion = 1;
+// Raise it whenever withoutNaming() or a break changes, so each text is made again.
+const ruleVersion = 2;
 
-// Not at a semicolon: what a closing note says after one is part of the note.
-const SENTENCE_BREAK = /(?<=\.)\s+|\n\s*/;
+// Not at a full stop: what was merged in from the item that asks stands on the line of its number.
+const LINE_BREAK = /\n\s*/;
+const CLAUSE_BREAK = /; /;
 
 const output = {
   item_id: {
     type: 'integer',
     description: 'The item that answers, as gold_duplicates_answers names it.',
   },
+  title: {
+    type: 'text',
+    description:
+      'The title of the item without each clause, up to a semicolon, that names an item that asks for it. It is empty when the title has no other clause.',
+  },
   text: {
     type: 'text',
     description:
-      'The description of the item without each sentence that names an item that asks for it, since that sentence was written after the item that asks and gives the answer away. It is empty when the description has no other sentence.',
+      'The description of the item without each line that names an item that asks for it, since that line was written after the item that asks and gives the answer away. It is empty when the description has no other line.',
   },
 } as const;
 
 type Output = typeof output;
 
-const reads = ['item_id', 'description', 'query_item_ids'] as const;
+const reads = ['item_id', 'title', 'description', 'query_item_ids'] as const;
 type Reads = typeof reads;
 
 const answer = z.object({
   item_id: z.number().int(),
+  title: z.string(),
   description: z.string(),
   query_item_ids: z
     .string()
@@ -43,7 +50,7 @@ const answer = z.object({
 });
 type Answer = z.infer<typeof answer>;
 
-/** The text of each answer, without the sentences that name who asks for it. */
+/** The title and the text of each answer, without what names the items that ask for it. */
 class AnswerTexts extends UniformRule<Answer, Output, Reads> {
   readonly key = {
     name: 'item',
@@ -69,18 +76,29 @@ class AnswerTexts extends UniformRule<Answer, Output, Reads> {
   async compute(
     inputs: readonly Answer[],
   ): Promise<readonly RuleResult<RuleValues<Output>>[]> {
-    return inputs.map((input) => ({
-      value: { item_id: input.item_id, text: withoutNotes(input) },
-    }));
+    return inputs.map(({ item_id, title, description, query_item_ids }) => {
+      const asking = new Set(query_item_ids);
+      return {
+        value: {
+          item_id,
+          title: withoutNaming(asking, title, CLAUSE_BREAK),
+          text: withoutNaming(asking, description, LINE_BREAK),
+        },
+      };
+    });
   }
 }
 
-function withoutNotes({ description, query_item_ids }: Answer): string {
-  const asking = new Set(query_item_ids);
-  let text: string | undefined;
+/** `text` without each part between two breaks that names one of `asking`. */
+function withoutNaming(
+  asking: ReadonlySet<number>,
+  text: string,
+  separator: RegExp,
+): string {
+  let left: string | undefined;
   let gap = '';
-  // A capturing group makes split() return each break after its sentence.
-  const parts = description.split(new RegExp(`(${SENTENCE_BREAK.source})`));
+  // A capturing group makes split() return each break after its part.
+  const parts = text.split(new RegExp(`(${separator.source})`));
   for (const [at, part] of parts.entries()) {
     if (at % 2 === 1) {
       // Of the breaks around a cut, the one with the most line breaks stays.
@@ -89,10 +107,10 @@ function withoutNotes({ description, query_item_ids }: Answer): string {
     }
     const names = part.matchAll(/#(\d+)/g);
     if (names.some(([, id]) => asking.has(Number(id)))) continue;
-    text = text === undefined ? part : text + gap + part;
+    left = left === undefined ? part : left + gap + part;
     gap = '';
   }
-  return text ?? '';
+  return left ?? '';
 }
 
 function lineBreaks(text: string): number {
@@ -103,7 +121,7 @@ export default new ComputedDataset({
   into: destination,
   name: 'gold_duplicates_answer_texts',
   description:
-    'Each item of gold_duplicates_answers with the text it has in the corpus, which does not name the items that ask for it.',
+    'Each item of gold_duplicates_answers with the title and the text it has in the corpus, which do not name the items that ask for it.',
   from: [answers],
   compute: new AnswerTexts(),
 });

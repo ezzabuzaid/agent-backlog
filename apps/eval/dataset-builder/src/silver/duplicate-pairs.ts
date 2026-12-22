@@ -8,7 +8,7 @@ export default new View({
   into: destination,
   name: 'silver_duplicate_pairs',
   description:
-    'Each two backlog items that a duplicate note pairs, one row for a pair: the title of one is the query and the other is the answer. The item with the note asks; when it says it is the same work as a later item, the later item asks and the item with the note answers. A pair is kept only when the answer is an earlier item that exists, since the task is to find an item filed before.',
+    'Each two backlog items that a duplicate note pairs, one row for a pair: the title of one is the query and the other is the answer. The item with the note asks; when it says it is the same work as a later item, the later item asks and the item with the note answers. A pair is kept only when the answer is an earlier item that exists, since the task is to find an item filed before, and the query does not name it.',
   columns: {
     query_item_id:
       'The item that asks: the one with the note, or the later item that a same_work note names.',
@@ -18,7 +18,7 @@ export default new View({
       'The item that answers: the one the note names, or the one with the note when the item it names asks.',
     kept: '1 when the pair counts as a duplicate, else 0.',
     reason:
-      'NULL when kept; answer_missing when no backlog item has the answer’s id; answer_not_earlier when the answer’s id is not below the query item’s.',
+      'NULL when kept; answer_missing when no backlog item has the answer’s id; answer_not_earlier when the answer’s id is not below the query item’s; query_names_answer when the query holds # and the answer’s id, since who filed it had found the answer already.',
   },
   sql: `
       WITH items AS (
@@ -54,6 +54,9 @@ export default new View({
               THEN 'answer_missing'
             WHEN pair.answer_item_id >= pair.query_item_id
               THEN 'answer_not_earlier'
+            WHEN asking.title || ' ' GLOB
+              '*#' || pair.answer_item_id || '[^0-9]*'
+              THEN 'query_names_answer'
           END AS reason
         FROM pairs AS pair
         JOIN items AS asking ON asking.item_id = pair.query_item_id

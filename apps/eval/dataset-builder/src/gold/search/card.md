@@ -6,7 +6,7 @@ The searches that Claude Code agents ran on a backlog of software tickets, and t
 
 - **corpus**: each ticket of the backlog as it was on the day of the release, with its title and its text.
 - **search**: keyword searches (`agent-backlog items list -q`). More than half are one word, such as "reaper".
-- **similar**: searches by meaning (`--similar`), usually about ten words and never a single one.
+- **similar**: searches by meaning (`--similar`), usually about ten words and rarely a single one.
 
 Each search has its time, its release, its side and its group. The group is the Claude Code session that ran it. All searches of one session are on one side.
 
@@ -30,5 +30,6 @@ Use `dev` to tune a search tool, as often as you want. Use `test` once, to confi
 
 - **One backlog.** The tickets are one person's, about 55 code repositories, nearly all in English.
 - **Tickets change.** Their text is that of the release day, so a ticket can say more than it did when the search ran.
-- **Nothing is left out.** Some searches are not real questions, such as a bare ticket number, and some texts repeat. Choose in your evaluation which searches count.
+- **No search that could be read is left out.** Some are not real questions, such as a bare ticket number, and some texts repeat. Choose in your evaluation which searches count.
+- **Some searches could not be read.** The words of a search that come from a file, another command or a variable that its command line does not set are not known, so the search is not here.
 - **The sides are not fully apart.** Different sessions can use the same words, so some searches in `test` are close to one in `dev`. `release.lock.json` counts them, as `near-duplicates-on-two-sides`.

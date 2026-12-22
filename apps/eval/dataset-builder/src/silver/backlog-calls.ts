@@ -18,7 +18,7 @@ import { destination } from '../destination.ts';
 
 // Raise it whenever the grammar, the shown rule or this rule changes the calls
 // of an unchanged tool call, so each one is parsed again.
-const ruleVersion = 3;
+const ruleVersion = 4;
 
 const output = {
   session_id: {

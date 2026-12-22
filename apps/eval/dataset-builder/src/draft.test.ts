@@ -52,7 +52,7 @@ const items = [
   {
     title: 'Rank the backlog',
     description:
-      'Rank by score. Closed: duplicate of #3 (Order the results). Measured on dev.',
+      'Rank by score.\nClosed: duplicate of #3 (Order the results).\nMeasured on dev.',
   },
   { title: 'Look up an item', description: 'by title' },
   { title: 'Order the results', description: 'best first' },
@@ -303,7 +303,7 @@ test('a duplicate pair is a query with its answer, whose text has no closing not
   assert.deepEqual([...held.qrels.case('3').expected], [['1', 1]]);
   assert.deepEqual(await held.corpus.get('1'), {
     title: 'Rank the backlog',
-    text: 'Rank by score. Measured on dev.',
+    text: 'Rank by score.\nMeasured on dev.',
   });
 });
 

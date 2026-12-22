@@ -1,5 +1,6 @@
 import {
   type ProgramCommand,
+  type ShellLine,
   ShellParser,
   ShellSyntaxError,
   type Word,
@@ -122,22 +123,38 @@ export async function backlogCalls(line: string): Promise<BacklogCall[]> {
   );
 }
 
-/** Keeps the commands found before a script the shell cannot parse. */
 async function backlogCommands(line: string): Promise<ProgramCommand[]> {
   const commands: ProgramCommand[] = [];
+  const parsed = shellLine(line);
+  if (parsed === undefined) return commands;
   try {
-    // A transcript was recorded on a machine whose home and environment the eval does not know.
-    for await (const item of shell.parse(line, 'bash').walk({
+    // The eval does not know the environment of the machine that recorded the
+    // line. `unset`, since under `unknown` any program may be an exported
+    // function that sets the line's own variables.
+    for await (const item of parsed.walk({
       cwd: null,
-      environment: { variables: new Map(), rest: 'unknown' },
+      environment: { variables: new Map(), rest: 'unset' },
     })) {
       if (item.kind === 'program' && item.name === 'agent-backlog')
         commands.push(item);
     }
   } catch (error) {
+    // A script inside the line (`bash -c '…'`) does not parse: the commands before it ran.
     if (!(error instanceof ShellSyntaxError)) throw error;
   }
   return commands;
+}
+
+/** Bash first, then zsh, the Mac's login shell; none when neither parses the line. */
+function shellLine(line: string): ShellLine | undefined {
+  for (const variant of ['bash', 'zsh'] as const) {
+    try {
+      return shell.parse(line, variant);
+    } catch (error) {
+      if (!(error instanceof ShellSyntaxError)) throw error;
+    }
+  }
+  return undefined;
 }
 
 function backlogCall({ args }: ProgramCommand): BacklogCall | undefined {

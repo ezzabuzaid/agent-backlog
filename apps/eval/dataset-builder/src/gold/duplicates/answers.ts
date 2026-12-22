@@ -11,6 +11,7 @@ export default new View({
     'Each backlog item that answers a kept pair of silver_duplicate_pairs, one row for an item, with the items that ask for it.',
   columns: {
     item_id: 'The item that answers.',
+    title: 'The title of the item, as bronze holds it.',
     description: 'The description of the item, as bronze holds it.',
     query_item_ids:
       'The ids of the items that ask for it, as a JSON array in ascending order.',
@@ -18,6 +19,7 @@ export default new View({
   sql: `
       SELECT
         item.item_id,
+        item.title,
         item.description,
         json_group_array(pair.query_item_id ORDER BY pair.query_item_id)
           AS query_item_ids

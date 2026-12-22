@@ -257,3 +257,29 @@ test('a description with two duplicate notes gives the pair of the first', async
     },
   ]);
 });
+
+test('a pair whose query names its answer does not count, with the reason', async () => {
+  await using folder = await new TemporaryFiles().directory('duplicates-');
+
+  const pairs = await build(folder.path, [
+    earlier,
+    { title: 'Find an item (search.ts, #1)', description: 'duplicate of #1' },
+    { title: 'Find an item, like #1', description: 'duplicate of #1' },
+    { title: 'Find an item, as #10 does', description: 'duplicate of #1' },
+    { title: 'Look up an item, as #1 does', description: 'duplicate of #4' },
+  ]);
+
+  assert.deepEqual(
+    pairs.map(({ query_item_id, kept, reason }) => ({
+      query_item_id,
+      kept,
+      reason,
+    })),
+    [
+      { query_item_id: 2, kept: 0, reason: 'query_names_answer' },
+      { query_item_id: 3, kept: 0, reason: 'query_names_answer' },
+      { query_item_id: 4, kept: 1, reason: null },
+      { query_item_id: 5, kept: 1, reason: null },
+    ],
+  );
+});
