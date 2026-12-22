@@ -6,6 +6,8 @@ Superseded in part on 2026-12-22 (#9608) for "adding queries never moves an old 
 
 Superseded in part on 2026-12-22 (#9609) for the splits. Each subset holds its own splits, and a split has no minimum ([ADR 0008](./0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md)).
 
+Superseded in part on 2026-12-22 (#9393) for the declared releases. `build` makes the release and names it by its date, with no cut-off ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

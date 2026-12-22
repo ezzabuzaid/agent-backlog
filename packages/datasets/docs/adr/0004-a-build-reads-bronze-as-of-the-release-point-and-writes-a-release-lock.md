@@ -4,6 +4,8 @@ Superseded in part on 2026-12-22 (#9583) for a closed release. `build` writes th
 
 Superseded in part on 2026-12-22 (#9609) for the lock's splits, which count the queries of each split of each subset, with no minimum ([ADR 0008](./0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md)).
 
+Superseded in part on 2026-12-22 (#9393) for `build({ release })` and `ReleaseClosed`. `build()` takes nothing and reads the newest data ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

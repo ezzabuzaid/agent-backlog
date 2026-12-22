@@ -6,6 +6,8 @@ Superseded in part on 2026-12-22 (#9609) for one of the first blocking checks, "
 
 Superseded in part on 2026-12-22 for the list of blocking checks. They are: no secret in the files, no query in two roles, no row missing or doubled, and no closed release whose published files differ from its lock. The judge-agreement bound is dropped, since judging belongs to the evaluation (ruling of 2026-12-22 in docs/dataset-framework.md, #9349).
 
+Superseded in part on 2026-12-22 (#9393) for who declares the checks. They are built into the builder, and a project declares none ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

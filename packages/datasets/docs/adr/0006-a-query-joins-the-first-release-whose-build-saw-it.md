@@ -1,5 +1,7 @@
 # A query joins the first release whose build saw it
 
+Superseded in part on 2026-12-22 (#9393) for the cut-off. A release takes what its build saw and no frozen release holds; the rest of this decision stays ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
+
 Status: Accepted 2026-12-21 (backlog #8990, #9457).
 
 Decision-makers: Ezz (the owner), in the session f7061933, on the split between a check on each bronze copy (#9457) and a release rule that needs no such check. He asked "don't you think the problem is we are ytying to freeze data "silver" from moving source "bronze"?", then said "shift left". To the question "A late query goes into the next open release, so bronze needs no completeness checks. Record this rule and close #9457?" he picked "Record and close". The session f7061933 proposed the options from the evidence.

@@ -1,0 +1,123 @@
+import { hash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { inspect } from 'node:util';
+
+import { DatasetCard, validateDataset } from '@zukhruf/evals/hugging-face';
+import {
+  HfDatasetLayout,
+  Qrels,
+  TestCollection,
+  Topics,
+} from '@zukhruf/evals/ranking';
+import { DirFileSystem } from '@zukhruf/fs';
+
+import { gradeAnswers } from './draft-answers.ts';
+import { loadCorpus } from './draft-corpus.ts';
+import type { DraftRelease, DraftSubset } from './draft-release.ts';
+import { PublishedQueryFormat } from './published-query.ts';
+import { ReleaseLock } from './release-lock.ts';
+
+const card = 'README.md';
+
+function queriesPath(subset: string, split: string) {
+  return `queries/${subset}/${split}.parquet`;
+}
+
+// HfDatasetLayout puts the splits of a subset in one queries file unless the
+// card names a file for each split before the first write.
+async function writeCard(
+  folder: string,
+  subsets: readonly DraftSubset[],
+  prose: string,
+): Promise<void> {
+  let named = DatasetCard.parse(card, `---\n---\n${prose}`);
+  for (const { name, corpus, splits } of subsets) {
+    named = named.withSplit(`${name}-corpus`, 'corpus', corpus.path);
+    for (const split of splits)
+      named = named.withSplit(
+        `${name}-queries`,
+        split.name,
+        queriesPath(name, split.name),
+      );
+  }
+  await writeFile(join(folder, card), named.toString());
+}
+
+async function writeSubset(
+  { name, corpus, answers, splits }: DraftSubset,
+  folder: string,
+): Promise<Map<string, number>> {
+  const documents = loadCorpus(corpus);
+  const rows = new Map([[corpus.path, documents.size]]);
+  for (const split of splits) {
+    const queries = new Map(split.queries);
+    const topics = {
+      corpus: documents,
+      queries,
+      ignoreIdenticalIds: false,
+    };
+    const layout = new HfDatasetLayout({
+      subset: name,
+      split: split.name,
+      queries: new PublishedQueryFormat(),
+    });
+    rows.set(queriesPath(name, split.name), queries.size);
+    if (answers === undefined) {
+      await layout.write(new Topics(topics), folder);
+      continue;
+    }
+    const grades = gradeAnswers(answers, queries);
+    await layout.write(
+      new TestCollection({ ...topics, qrels: new Qrels(grades) }),
+      folder,
+    );
+    rows.set(
+      `qrels/${name}/${split.name}.parquet`,
+      grades.values().reduce((sum, { size }) => sum + size, 0),
+    );
+  }
+  return rows;
+}
+
+export async function writeRelease(
+  { name, asOf, rules, funnel, subsets }: DraftRelease,
+  { prose, folder }: { readonly prose: string; readonly folder: string },
+): Promise<ReleaseLock> {
+  await writeCard(folder, subsets, prose);
+  const rows = new Map<string, number>();
+  for (const subset of subsets)
+    for (const [path, count] of await writeSubset(subset, folder))
+      rows.set(path, count);
+
+  const problems = await validateDataset(new DirFileSystem(folder));
+  if (problems.length > 0)
+    throw new Error(
+      `The release ${name} is not a Hugging Face dataset: ${inspect(problems)}`,
+    );
+
+  const tables: Record<string, { rows: number; sha256: string }> = {};
+  for (const [path, count] of rows)
+    tables[path] = {
+      rows: count,
+      sha256: hash('sha256', await readFile(join(folder, path))),
+    };
+  const lock = new ReleaseLock({
+    release: name,
+    asOf,
+    rules,
+    tables,
+    splits: Object.fromEntries(
+      subsets.map((subset) => [
+        subset.name,
+        Object.fromEntries(
+          subset.splits.map((split) => [split.name, split.queries.length]),
+        ),
+      ]),
+    ),
+    funnel,
+    checks: [],
+  });
+  await lock.write(join(folder, 'release.lock.json'));
+  return lock;
+}

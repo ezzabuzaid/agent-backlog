@@ -1,5 +1,7 @@
 # A builder describes one dataset, and each subset holds its own splits
 
+Superseded in part on 2026-12-22 (#9393) for the releases and checks that a builder declares. It declares neither ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
+
 Status: Accepted 2026-12-22 (backlog #9609).
 
 Decision-makers: Ezz (the owner), in the session bd8d860f. He was shown four changes to the API he accepted on 2026-12-18 and picked "All four". On the minimum he had asked "How this have to do anything with dataset sourcing?"
