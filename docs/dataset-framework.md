@@ -2,7 +2,7 @@
 
 This document is the standing guide for how this repo sources data for evaluation datasets. Every session that touches `apps/eval/dataset-builder`, `packages/datasets`, `packages/coding-agent-sessions`, or a new dataset follows it. A change to a rule here needs Ezz's ruling, recorded with its date.
 
-The decision record is [ADR 0001 of eval/dataset](../apps/eval/dataset-builder/docs/adr/0001-the-dataset-is-rebuilt-from-a-raw-event-log.md). The tracking item is #8990.
+The decision record is [ADR 0001 of eval-dataset-builder](../apps/eval/dataset-builder/docs/adr/0001-the-dataset-is-rebuilt-from-a-raw-event-log.md). The tracking item is #8990.
 
 ## Purpose
 
