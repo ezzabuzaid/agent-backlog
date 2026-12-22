@@ -59,4 +59,4 @@ Why: the evaluation sets how deep a run reads, except where the depth changes wh
 
 `apps/eval/src/build-tests.ts` and `apps/eval/src/lookups.ts` → `build-collections.ts`, `backlog.ts`, `duplicate-notes.ts` and `agent-searches.ts`.
 
-Ezz chose to move the builder (2026-12-10), without its listing job (#7837). The promptfoo eval is deleted (#8172), so the move is done and the builder has one home. `TestCollection` of `@zukhruf/evals` writes the files, and `build-collections.ts` writes them to a folder that `npx nx run eval-dataset:publish-snapshot` sends to the private dataset (`hf upload --delete "*"`, #8180).
+Ezz chose to move the builder (2026-12-10), without its listing job (#7837). The promptfoo eval is deleted (#8172), so the move is done and the builder has one home. `TestCollection` of `@zukhruf/evals` writes the files, and `build-collections.ts` writes them to a folder that `npx nx run eval-dataset:publish-snapshot` (deleted with that builder on 2026-12-22) sends to the private dataset (`hf upload --delete "*"`, #8180).
