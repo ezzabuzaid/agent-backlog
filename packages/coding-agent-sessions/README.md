@@ -8,7 +8,7 @@ The words in these documents have one meaning each. See the glossary in [CONTEXT
 
 ## Use it
 
-The package is private. A project of this workspace adds it to its `dependencies`, as `apps/eval/dataset` does:
+The package is private. A project of this workspace adds it to its `dependencies`, as `apps/eval/dataset-builder` does:
 
 ```json
 {
@@ -159,9 +159,9 @@ A session that holds no step yet has no rows. A session that the agent removes d
 
 ## Who uses it
 
-| Consumer            | How                                                                                                                                                                                                                              | Record         |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `apps/eval/dataset` | `openBronze` in `src/bronze/bronze.ts` builds the source over `new ClaudeCodeStore({ root })` and copies each stream into the project's one SQLite file, `output/warehouse.sqlite` (bronze's `raw_*` tables) with `append_dedup` | c1c39ae, #8990 |
+| Consumer                    | How                                                                                                                                                                                                                              | Record         |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `apps/eval/dataset-builder` | `openBronze` in `src/bronze/bronze.ts` builds the source over `new ClaudeCodeStore({ root })` and copies each stream into the project's one SQLite file, `output/warehouse.sqlite` (bronze's `raw_*` tables) with `append_dedup` | c1c39ae, #8990 |
 
 ## The same concepts in other systems
 

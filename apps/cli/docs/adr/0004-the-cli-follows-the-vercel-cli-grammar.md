@@ -8,7 +8,7 @@ its pilot had its answer. The eval's reader in
 only reader of both grammars, so the copy entry C12 left `docs/copied-code.md`.
 
 Amended on 2026-12-22: that reader is now
-`apps/eval/dataset/src/silver/command-lines.ts`.
+`apps/eval/dataset-builder/src/silver/command-lines.ts`.
 
 ## Context
 

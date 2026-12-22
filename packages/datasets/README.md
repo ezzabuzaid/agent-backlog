@@ -124,7 +124,7 @@ Two builds of one release read bronze as of the same point with the same rule fi
 
 | Consumer                                                              | How                                       | Record |
 | --------------------------------------------------------------------- | ----------------------------------------- | ------ |
-| agent-backlog `apps/eval/dataset` (first)                             | everything above                          | #8990  |
+| agent-backlog `apps/eval/dataset-builder` (first)                     | everything above                          | #8990  |
 | agent-plugin memory-curator eval (later, after the move to littlebit) | `DatasetBuilder`, `GroupRoles`, `Release` | #9370  |
 
 ## The same concepts in other systems
