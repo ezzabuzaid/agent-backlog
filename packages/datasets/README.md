@@ -166,6 +166,7 @@ Two builds from one point of the warehouse give one digest and the same bytes. E
 | `ReleaseLock`    | `download_checksums`       | `checksums.tsv`             | DVC `dvc.lock`                                                      |
 | `Subset`         | `BuilderConfig`            | `BuilderConfig`             | —                                                                   |
 | `Split`          | `Split`, `ReadInstruction` | split dict                  | —                                                                   |
+| `features`       | `Features`                 | `FeaturesDict`              | —                                                                   |
 | `GroupRoles`     | —                          | —                           | sklearn `GroupShuffleSplit(groups)`, ML.NET `samplingKeyColumnName` |
 | the checks       | `VerificationMode`         | —                           | Dagster asset checks, dbt tests                                     |
 
