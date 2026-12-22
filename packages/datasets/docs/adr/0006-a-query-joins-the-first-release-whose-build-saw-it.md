@@ -22,10 +22,10 @@ A query's release is the first release whose build saw it. A release takes the q
 
 A closed release is stable by construction: data can arrive as late as it likes and lands in the next open release. Bronze stays a plain copy with no completeness gate. A query can be in a later release than the time its agent ran it. The rule replaces the release part of ADR 0003; the role and split parts of ADR 0003 stay true.
 
-No code assigns a query to a release yet. `Release` declares only a `name` and a `cutOff` ([src/release.ts](../../src/release.ts)); the build that selects each release's queries implements this rule.
+No code assigns a query to a release yet. `Release` declares only a `name` and a `cutOff` (`src/release.ts`, which ADR 0009 removed); the build that selects each release's queries implements this rule.
 
 ## Confirmation
 
-- Commit 2466d42 records the ruling in [docs/dataset-framework.md](../../../../docs/dataset-framework.md), in the `Release` entry of [GLOSSARY.md](../../GLOSSARY.md), and in the comment on `cutOff` in [src/release.ts](../../src/release.ts).
+- Commit 2466d42 records the ruling in [docs/dataset-framework.md](../../../../docs/dataset-framework.md), in the `Release` entry of [GLOSSARY.md](../../GLOSSARY.md), and in the comment on `cutOff` in `src/release.ts`, which ADR 0009 removed.
 - #9457 is done without a build: the bronze checks it asked for are not needed.
 - Precedent: the TREC Deep Learning track publishes one query set per year, and a query belongs to the year it was collected ([TREC DL](https://microsoft.github.io/msmarco/TREC-Deep-Learning.html)). Stream processing separates event time from processing time, and gives late data a rule of its own ([Flink: event time and watermarks](https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/time/#event-time-and-watermarks), [lateness](https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/time/#lateness)).
