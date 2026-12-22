@@ -65,7 +65,10 @@ export const duplicates = new DatasetBuilder({
       corpus,
       queries: duplicateQueries,
       qrels: duplicateQrels, // this dataset ships its answers
-      splits: [new Split({ name: 'test', role: 'test' })],
+      splits: [
+        new Split({ name: 'dev', role: 'dev' }),
+        new Split({ name: 'test', role: 'test' }),
+      ],
     }),
   ],
 });
