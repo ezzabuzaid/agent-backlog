@@ -2,6 +2,10 @@
 
 Superseded in part on 2026-12-22 for where the checks run. A check is an elt `View` of failing rows that `DatasetBuilder.build` reads before it writes the folder, not an elt `DatasetCheck` (#9250), so the first publish does not wait for elt. The answer-existed check is no longer a release check of its own: silver tags such a lookup `answer_missing` (#9578). Reason and probe: the ruling of 2026-12-22 in docs/dataset-framework.md.
 
+Superseded in part on 2026-12-22 (#9609) for one of the first blocking checks, "each split at or above its minimum": a split has no minimum ([ADR 0008](./0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md)).
+
+Superseded in part on 2026-12-22 for the list of blocking checks. They are: no secret in the files, no query in two roles, no row missing or doubled, and no closed release whose published files differ from its lock. The judge-agreement bound is dropped, since judging belongs to the evaluation (ruling of 2026-12-22 in docs/dataset-framework.md, #9349).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

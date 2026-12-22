@@ -10,7 +10,7 @@ type Content = {
   asOf: string;
   rules: Readonly<Record<string, string>>;
   tables: Readonly<Record<string, { rows: number; sha256: string }>>;
-  splits: Readonly<Record<string, { queries: number; minimum: number }>>;
+  splits: Readonly<Record<string, Readonly<Record<string, number>>>>;
   funnel: Readonly<Record<string, Readonly<Record<string, number>>>>;
   checks: readonly {
     name: string;
@@ -29,10 +29,7 @@ const lockFile = z.strictObject({
     z.string(),
     z.strictObject({ rows: count, sha256: z.string() }),
   ),
-  splits: z.record(
-    z.string(),
-    z.strictObject({ queries: count, minimum: count }),
-  ),
+  splits: z.record(z.string(), z.record(z.string(), count)),
   funnel: z.record(z.string(), z.record(z.string(), count)),
   checks: z.array(
     z.strictObject({
@@ -74,6 +71,7 @@ export class ReleaseLock {
   // Table → rule fingerprint.
   readonly rules: Content['rules'];
   readonly tables: Content['tables'];
+  // Subset → split → number of queries.
   readonly splits: Content['splits'];
   // Table → reason → rows not kept.
   readonly funnel: Content['funnel'];

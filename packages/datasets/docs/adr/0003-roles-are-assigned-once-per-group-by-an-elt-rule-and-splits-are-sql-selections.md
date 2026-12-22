@@ -4,6 +4,8 @@ Superseded in part on 2026-12-21 (#9457) for the release of a query. A query's r
 
 Superseded in part on 2026-12-22 (#9608) for "adding queries never moves an old one". A group's key is its smallest text, so a new query can change the key and with it the role of older queries. A released query keeps the role that its published release gives it ([ADR 0007](./0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md)).
 
+Superseded in part on 2026-12-22 (#9609) for the splits. Each subset holds its own splits, and a split has no minimum ([ADR 0008](./0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

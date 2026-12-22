@@ -17,8 +17,8 @@ const content = {
     gold_queries: { rows: 40, sha256: 'bb' },
   },
   splits: {
-    dev: { queries: 10, minimum: 5 },
-    test: { queries: 30, minimum: 20 },
+    search: { dev: 10, test: 30 },
+    similar: { dev: 4, test: 8 },
   },
   funnel: { gold_queries: { duplicate: 3, empty: 1 } },
   checks: [
@@ -32,8 +32,8 @@ test('the digest does not depend on the order of object keys', () => {
     checks: content.checks,
     funnel: { gold_queries: { empty: 1, duplicate: 3 } },
     splits: {
-      test: { minimum: 20, queries: 30 },
-      dev: { minimum: 5, queries: 10 },
+      similar: { test: 8, dev: 4 },
+      search: { test: 30, dev: 10 },
     },
     tables: {
       gold_queries: { sha256: 'bb', rows: 40 },
@@ -91,12 +91,12 @@ test('the digest changes when tables changes', () => {
   assert.notEqual(changed.digest, lock.digest);
 });
 
-test('the digest changes when splits changes', () => {
+test('the digest changes when the count of one split changes', () => {
   const lock = new ReleaseLock(content);
 
   const changed = new ReleaseLock({
     ...content,
-    splits: { ...content.splits, dev: { queries: 11, minimum: 5 } },
+    splits: { ...content.splits, search: { dev: 11, test: 30 } },
   });
 
   assert.notEqual(changed.digest, lock.digest);
@@ -163,6 +163,17 @@ test('a lock missing a field is refused with InvalidReleaseLock', async () => {
     await readFile(path, 'utf8'),
   );
   await writeFile(path, JSON.stringify(stored));
+
+  await assert.rejects(ReleaseLock.read(path), InvalidReleaseLock);
+});
+
+test('a lock that stores { queries, minimum } in place of the count of a split is refused with InvalidReleaseLock', async () => {
+  await using folder = await new TemporaryFiles().directory('release-lock-');
+  const path = join(folder.path, 'release.lock.json');
+  const lock: ReleaseLock = Reflect.construct(ReleaseLock, [
+    { ...content, splits: { search: { dev: { queries: 10, minimum: 5 } } } },
+  ]);
+  await lock.write(path);
 
   await assert.rejects(ReleaseLock.read(path), InvalidReleaseLock);
 });

@@ -2,6 +2,8 @@
 
 Superseded in part on 2026-12-22 (#9583) for a closed release. `build` writes the open release only, and a closed release is its published copy ([ADR 0007](./0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md)).
 
+Superseded in part on 2026-12-22 (#9609) for the lock's splits, which count the queries of each split of each subset, with no minimum ([ADR 0008](./0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

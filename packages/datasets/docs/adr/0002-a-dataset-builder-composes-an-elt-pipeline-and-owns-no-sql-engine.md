@@ -2,6 +2,8 @@
 
 Superseded in part on 2026-12-21 (#9557) for its destinations. `DatasetBuilder` takes one `SQLiteDestination` that holds every layer, kept apart by table prefix, not two (`bronze`, `warehouse`): Ezz ruled on 2026-12-21 that all layers live in one database file, as dbt and Dagster keep schemas of one warehouse (docs/dataset-framework.md).
 
+Superseded in part on 2026-12-22 (#9609) for the pipeline. The project runs its elt `Pipeline` once, and each builder reads the warehouse it filled ([ADR 0008](./0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
