@@ -4,6 +4,8 @@ A **release** is a named set of queries closed at a cut-off ([GLOSSARY.md](../..
 
 `DatasetBuilder` and its `build` are still on paper ([README](../../README.md)), so this page tells the rule that `build` follows when it is built. The `Release` class is built: it holds the name and the cut-off ([src/release.ts](../../src/release.ts)).
 
+> **Changed on 2026-12-22 (Ezz).** A project declares no release and no cut-off. `build` makes a draft named by its date, the upload freezes it, and the next build takes the queries that no frozen release holds. The rule of this page stays: a late query joins the next release. Read "cut-off" below as the time of the build that was uploaded.
+
 ## An example: a session that arrives late
 
 Two releases are declared:

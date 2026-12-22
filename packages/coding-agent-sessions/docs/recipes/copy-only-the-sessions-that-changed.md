@@ -144,14 +144,23 @@ const pipeline = new Pipeline({
       name: 'coding-agent-sessions',
       source,
       destination,
-      steps: [source.sessions, source.steps, source.toolCalls].map(
-        (stream) =>
-          new Copy(stream, destination.table(stream.name), {
-            id: stream.name,
-            syncMode: 'incremental',
-            destinationSyncMode: 'append_dedup',
-          }),
-      ),
+      steps: [
+        new Copy(source.sessions, destination.table('sessions'), {
+          id: 'sessions',
+          syncMode: 'incremental',
+          destinationSyncMode: 'append_dedup',
+        }),
+        new Copy(source.steps, destination.table('steps'), {
+          id: 'steps',
+          syncMode: 'incremental',
+          destinationSyncMode: 'append_dedup',
+        }),
+        new Copy(source.toolCalls, destination.table('tool_calls'), {
+          id: 'tool_calls',
+          syncMode: 'incremental',
+          destinationSyncMode: 'append_dedup',
+        }),
+      ],
     }),
   ],
   admission: new SemaphoreSlim(1),

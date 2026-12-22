@@ -2,6 +2,8 @@
 
 > **Built except `DatasetBuilder`.** Ezz accepted the API on paper on 2026-12-18 (#8990). `Release`, `GroupRoles`, `Split`, `Subset` and `ReleaseLock` are built and exported; `DatasetBuilder` is not built yet (#9393), so its signature, `build` and the errors `ReleaseRefused`, `UnknownRelease` and `ReleaseClosed` are still on paper.
 
+> **Changed on 2026-12-22, not in the API below yet.** Ezz ruled that `build` creates the release by itself, named by its date: a project declares no `Release` and no cut-off, the upload freezes a draft, and `build` takes no release name. So `releases`, `cutOff`, `UnknownRelease` and `ReleaseClosed` below go when `DatasetBuilder` is built (#9393; [docs/dataset-framework.md](../../docs/dataset-framework.md), rulings of 2026-12-22).
+
 Builds a versioned evaluation dataset from raw sources in three layers, and writes each release as a Hugging Face dataset folder with a lock file. The layers are bronze (the source as it was copied), silver (facts of the domain) and gold (one consumer's shape). [elt](https://github.com/ezzabuzaid/elt) runs the copies and the derived tables; `@zukhruf/evals` writes the Hugging Face layout and card. This package adds what turns tables into a dataset release: releases, roles, splits, subsets, the gates and the lock file.
 
 The words in these documents have one meaning each. See the glossary in [GLOSSARY.md](./GLOSSARY.md).
