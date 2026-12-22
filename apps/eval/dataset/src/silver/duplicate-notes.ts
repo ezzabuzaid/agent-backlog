@@ -12,8 +12,6 @@ import type { Declaration } from './warehouse.ts';
 // Raise it whenever DUPLICATE_NOTE changes, so each description is read again.
 const ruleVersion = 1;
 
-// Copied from src/sources/duplicate-notes.ts, which the builders still read;
-// mirror a change in both until the builders read this table.
 // A possessive ("#3753's rule") names a part of an item and "not covered by" names none, so neither counts.
 const DUPLICATE_NOTE =
   /duplicates? (?:of )?#(\d+)|dup(?:licate)? of #(\d+)|same as #(\d+)|supersed(?:es|ed by) #(\d+)|(?:merged|folded) into #(\d+)(?!\d|'s)|subsumed (?:by|into|in) #(\d+)(?!\d|'s)|replaced by #(\d+)(?!\d|'s)|(?<!not )covered (?:by|in) #(\d+)(?!\d|'s)/i;

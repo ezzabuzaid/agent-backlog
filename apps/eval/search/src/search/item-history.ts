@@ -19,8 +19,7 @@ const row = z.object({
 export type ItemHistoryRow = z.infer<typeof row>;
 
 /**
- * Each corpus item's history, as
- * apps/eval/dataset/src/builders/lookup-context.ts writes it to
+ * Each corpus item's history, a row of the dataset's
  * `item-history.jsonl`, asked as of a time T in epoch milliseconds. An event at or after T is after T, and no answer reads it.
  */
 export class ItemHistory {

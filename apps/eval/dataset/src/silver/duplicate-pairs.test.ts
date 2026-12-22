@@ -8,8 +8,6 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { Backlog } from '../sources/backlog.ts';
-import { DuplicateNotes } from '../sources/duplicate-notes.ts';
 import { refreshSilver } from './refresh.ts';
 
 const repository = {
@@ -48,15 +46,12 @@ async function build(
   });
 
   using database = open(warehousePath, { readOnly: true });
-  return {
-    backlogPath: store.databasePath,
-    pairs: database
-      .prepare(
-        'SELECT query_item_id, query, answer_item_id, kept, reason FROM silver_duplicate_pairs ORDER BY query_item_id',
-      )
-      .all()
-      .map((row) => ({ ...row })),
-  };
+  return database
+    .prepare(
+      'SELECT query_item_id, query, answer_item_id, kept, reason FROM silver_duplicate_pairs ORDER BY query_item_id',
+    )
+    .all()
+    .map((row) => ({ ...row }));
 }
 
 const earlier = { title: 'Search the backlog', description: 'by title' };
@@ -78,7 +73,7 @@ test('each phrase of a duplicate note pairs the title with the earlier item it n
     'covered in #1',
   ];
 
-  const { pairs } = await build(folder.path, [
+  const pairs = await build(folder.path, [
     earlier,
     ...phrases.map((phrase, at) => ({
       title: `query ${at + 2}`,
@@ -101,7 +96,7 @@ test('each phrase of a duplicate note pairs the title with the earlier item it n
 test('a possessive, not covered by and a description with no note give no pair', async () => {
   await using folder = await new TemporaryFiles().directory('duplicates-');
 
-  const { pairs } = await build(folder.path, [
+  const pairs = await build(folder.path, [
     earlier,
     {
       title: 'possessive',
@@ -117,7 +112,7 @@ test('a possessive, not covered by and a description with no note give no pair',
 test('a note naming a later item or a missing one is kept as a pair that does not count, with its reason', async () => {
   await using folder = await new TemporaryFiles().directory('duplicates-');
 
-  const { pairs } = await build(
+  const pairs = await build(
     folder.path,
     [
       { title: 'names a later item', description: 'duplicate of #3' },
@@ -153,32 +148,22 @@ test('a note naming a later item or a missing one is kept as a pair that does no
   ]);
 });
 
-test('the kept pairs are the pairs DuplicateNotes gives over the same items', async () => {
+test('a description with two duplicate notes gives the pair of the first', async () => {
   await using folder = await new TemporaryFiles().directory('duplicates-');
 
-  const { pairs, backlogPath } = await build(
-    folder.path,
-    [
-      earlier,
-      { title: 'a copy', description: 'Duplicate of #1.' },
-      { title: 'later', description: 'superseded by #5' },
-      { title: 'possessive', description: "merged into #1's search" },
-      { title: 'gone', description: 'by title' },
-      { title: 'names gone', description: 'replaced by #5 and #2' },
-      { title: 'covered', description: 'covered in #2' },
-      { title: 'negated', description: 'not covered by #2' },
-    ],
-    [5],
-  );
+  const pairs = await build(folder.path, [
+    earlier,
+    { title: 'Rank the backlog', description: 'by score' },
+    { title: 'two notes', description: 'same as #2, duplicate of #1' },
+  ]);
 
-  assert.deepEqual(
-    pairs
-      .filter(({ kept }) => kept === 1)
-      .map(({ query_item_id, query, answer_item_id }) => ({
-        queryId: String(query_item_id),
-        query,
-        answer: answer_item_id,
-      })),
-    new DuplicateNotes().pairs(new Backlog(backlogPath).items()),
-  );
+  assert.deepEqual(pairs, [
+    {
+      query_item_id: 3,
+      query: 'two notes',
+      answer_item_id: 2,
+      kept: 1,
+      reason: null,
+    },
+  ]);
 });

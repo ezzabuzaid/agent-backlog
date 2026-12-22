@@ -5,26 +5,20 @@ import {
   type Word,
 } from '@zukhruf/shell';
 
-import type { BashCall } from './bash-calls.ts';
-
 // Loading compiles the parser's wasm, so it runs once per process.
 const shell = await ShellParser.load();
 
 /** `search` matches keywords, `similar` matches meaning. */
-export type Flag = 'search' | 'similar';
+type Flag = 'search' | 'similar';
 
-export type Search = { readonly query: string; readonly flag: Flag };
-
-/** The calls of one command line share its output, so each keeps its line. */
 export type BacklogCall =
   | {
       readonly kind: 'search';
-      readonly search: Search;
-      readonly line: BashCall;
+      readonly search: { readonly query: string; readonly flag: Flag };
     }
   | { readonly kind: 'list' }
-  | { readonly kind: 'pick'; readonly id: number; readonly line: BashCall }
-  | { readonly kind: 'create'; readonly line: BashCall };
+  | { readonly kind: 'pick'; readonly id: number }
+  | { readonly kind: 'create' };
 
 interface Grammar {
   readonly searches: ReadonlyMap<string, readonly (readonly [string, Flag])[]>;
@@ -121,18 +115,11 @@ const NOUN_VERB: Grammar = {
   },
 };
 
-export async function backlogCalls(
-  calls: readonly BashCall[],
-): Promise<BacklogCall[]> {
-  const found: BacklogCall[] = [];
-  for (const line of calls) {
-    if (!line.command.includes('agent-backlog')) continue;
-    for (const command of await backlogCommands(line.command)) {
-      const call = backlogCall(command, line);
-      if (call) found.push(call);
-    }
-  }
-  return found;
+/** The agent-backlog calls of a Bash command line, in the order it runs them. */
+export async function backlogCalls(line: string): Promise<BacklogCall[]> {
+  return (await backlogCommands(line)).flatMap(
+    (command) => backlogCall(command) ?? [],
+  );
 }
 
 /** Keeps the commands found before a script the shell cannot parse. */
@@ -153,10 +140,7 @@ async function backlogCommands(line: string): Promise<ProgramCommand[]> {
   return commands;
 }
 
-function backlogCall(
-  { args }: ProgramCommand,
-  line: BashCall,
-): BacklogCall | undefined {
+function backlogCall({ args }: ProgramCommand): BacklogCall | undefined {
   const [first] = afterGlobals(args, NOUN_GLOBALS);
   const grammar =
     first?.kind === 'known' && NOUNS.has(first.value) ? NOUN_VERB : VERB;
@@ -167,16 +151,16 @@ function backlogCall(
   if (searches) {
     for (const [option, flag] of searches) {
       const query = flagValue(rest, option)?.trim();
-      if (query) return { kind: 'search', search: { query, flag }, line };
+      if (query) return { kind: 'search', search: { query, flag } };
     }
     // A search whose query holds a variable is a list call of unknown text.
     return { kind: 'list' };
   }
-  if (name === grammar.create) return { kind: 'create', line };
+  if (name === grammar.create) return { kind: 'create' };
   const [target] = rest;
   if (grammar.picks.has(name) && target?.kind === 'known') {
     const id = target.value.replace(/^#/, '');
-    if (/^\d+$/.test(id)) return { kind: 'pick', id: Number(id), line };
+    if (/^\d+$/.test(id)) return { kind: 'pick', id: Number(id) };
   }
   return undefined;
 }

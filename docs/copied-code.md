@@ -38,41 +38,13 @@ agent-plugin `apps/personal/skills/memory-curator/eval/run.ts` (the source, stri
 
 The same parts: take the configurations of a `@zukhruf/search-space` space, build each one's setup from its `values`, time it, record the 1-minute `os.loadavg()` beside each time, and store one record per configuration keyed by its id. The different parts: memory-curator runs each configuration once in grid order, also selects by `--slice`, `--smoke` and `--sample`, and writes a TREC run file and a cost file per id; the optimize sweep runs a design's configurations in a seeded order, times each with `measure` (a timing experiment) or stores the score of each case (a quality experiment, with a decision rule it refuses to change), and stores one row per run; since agent-plugin 4845bd8 it also has `--smoke` (each configuration once on a subset, into its own table). Interim rule: mirror every fix of the same parts in both copies and name both files in the commit. A third consumer extracts them (#8114).
 
-## C13: the columns of the dataset that both eval projects read
-
-`apps/eval/dataset/src/dataset/cards.ts` (`HISTORY`: the parquet schema of `item-history.parquet` that `writeItemHistory` writes) and `apps/eval/search/src/search/item-history.ts` (its zod row), 2026-12-16, #8780; the lookup query columns left the card with #9035, so `apps/eval/search/src/search/lookup-query.ts` (`lookupQuery.fields`) is their one declaration.
-
-The same parts: an item-history row holds `_id`, `created_at_ms` and `events` of `{ session, at_ms }`. A copy by design, not a Rule of Three wait: Ezz ruled on 2026-12-16 that the two projects share no code and meet only at the Hugging Face dataset, whose parquet schema types these columns (the producer, `@zukhruf/evals` ranking ADR 0023) while the search root checks each row it reads (the consumer). A change to a column changes both in one commit. The different part: until #8797 re-pins the search eval, `item-history.ts` reads the `item-history.jsonl` of `fa8776b`.
+The old scripts of `apps/eval/dataset` were deleted on 2026-12-22, so C13, C15, C16, C17, C18, C20, M7 and M8 are no longer in this ledger: each had one copy there. What stays of them is `apps/eval/search/src/hf-download.ts` (C18; capricious `apps/scifact` holds the other place, zukhruf #9363), `apps/eval/search/src/indexing/collection-index.ts` (M8), `apps/eval/dataset/src/silver/duplicate-notes.ts` (C20), and `apps/eval/search/src/search/item-history.ts` (C13), which reads the published dataset.
 
 ## C14: the list of condition kinds in the schema
 
 `packages/backlog-store/src/database/schema.ts`: the `kind` CHECK of `conditions` (the source, schema 8, ADR 0002) and of `condition_tombstones` (the copy, schema 9, ADR 0003, #8815 step 2a).
 
 The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')`. The different part: none. Interim rule: a new or renamed condition kind changes both CHECKs, and the domain's `ConditionInput` and `StoredCondition` unions, in one commit that names both. #8827 holds the trigger, a third place.
-
-## C15: the list of the lookup qrels files
-
-`apps/eval/dataset/src/builders/shown-lookups.ts` (`FILES`, the source) and `apps/eval/dataset/src/builders/lookup-context.ts` (`QRELS`, the copy), recorded 2026-12-17.
-
-The same parts: `['search', 'similar']` × `['dev', 'test', 'fresh']` as `qrels/${subset}/${split}.jsonl`, in that order. The different parts: the name of the constant, and what each script does with the files: shown-lookups filters each file's rows in place, lookup-context reads every file's query ids as the judged lookups. Interim rule: mirror every fix in both copies and name both files in the commit. #9006 waits on #8990: its step F deletes both copies with the old builders and closes #9006 as obsolete.
-
-## C16: the rows of a JSONL file with its trailing line break kept
-
-`apps/eval/dataset/src/builders/shown-lookups.ts` (the source) and `apps/eval/dataset/src/builders/lookup-context.ts` (the copy, in its loop over `QUERIES`), recorded 2026-12-17.
-
-The same parts: split the file's text on `'\n'`, read `lines.at(-1) === ''` as the file's last line break, drop that empty last entry from the rows, and write the rows back joined by `'\n'` with a last line break only when the file had one. The different parts: shown-lookups groups the rows by why each one is kept or dropped, and writes no last line break when no row is kept; lookup-context keeps only judged rows, adds each one's search context, and writes the last line break whenever the file had one. Interim rule: mirror every fix in both copies and name both files in the commit. #9007 waits on #8990: its step F deletes both copies with the old builders and closes #9007 as obsolete.
-
-## C17: the written corpus.jsonl is the snapshot's to the byte
-
-`apps/eval/dataset/src/builders/fresh-collections.ts` (the source) and `apps/eval/dataset/src/builders/synthetic-collections.ts` (the copy), recorded 2026-12-17.
-
-The same parts: after the writes, read `corpus.jsonl` from the written folder, compare it with `Buffer.equals` to the pinned revision's `corpus.jsonl`, and throw `${repo}/corpus.jsonl is not the snapshot's corpus.jsonl.` when they differ, so publishing the folder as an update changes no file of the dataset. The different parts: fresh-collections reads the snapshot's bytes at the check, and its layout writes wrote the corpus; synthetic-collections reads the snapshot's bytes once, writes them to the folder before its subsets, and checks against those bytes. Interim rule: mirror every fix in both copies and name both files in the commit. #9008 waits on #8990: its step F deletes both copies with the old builders and closes #9008 as obsolete.
-
-## C18: read a Hugging Face repository at a commit through `hf download`
-
-`apps/eval/dataset/src/dataset/hf-download.ts` (the source) and `apps/eval/search/src/hf-download.ts` (the copy), recorded 2026-12-17, #9027.
-
-The same parts: `hfDownload(repo, revision, include)` runs `hf download <name> --repo-type <type> --revision <commit> --include <glob>… --format quiet` with `execFile` (no shell, no `--local-dir`), and reads the folder it prints with `new DirFileSystem(folder)` of `@zukhruf/fs` (fs ADR 0018). The different part: the comment that names the other copy. The two eval projects share no code (C13), so each holds its own. Interim rule: mirror every fix in both copies and name both files in the commit. A third place exists in another repo: capricious `apps/scifact/src/collections/scifact.ts` (found 2026-12-18), so the extraction is due: zukhruf #9363.
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
@@ -90,18 +62,6 @@ Source: `apps/cli/src/cli/command-layer.ts` (`openBacklog`). Copy: `apps/explore
 
 The same parts: `AGENT_BACKLOG_URL` set (from the project's own startup env schema) gives `RemoteBacklog(url)` from `@agent-backlog/backlog-remote`; unset gives the local SQLite store (`BacklogRepository` over `getBacklogDirectory()`), with no fallback between them. The different part: the CLI also builds `LocalSearch` for the local path, while the explorer needs no search. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #7257 holds the trigger, a third consumer.
 
-## M8: the eval's model cache location
-
-`apps/eval/search/src/indexing/collection-index.ts` (the source) and `apps/eval/dataset/src/synthetic/model.ts` (the copy, 2026-12-14, #8214): `output/cache/model-cache.sqlite`, table `model_cache`, through a `ModelCacheStore` of `@zukhruf/model-middleware` over a `SqliteDatabase` of `@zukhruf/database` (since 2026-12-18, #9070: zukhruf's move-model-cache-to-database codemod; the store makes its table at its first operation).
-
-The same parts: the file name under the project's `output/cache/`, the table and the store, so a re-run pays for no answer it has. The different part: since 2026-12-16 (#8778) each project has its own file, `apps/eval/search/output/cache/model-cache.sqlite` (vectors and reranker scores) and `apps/eval/dataset/output/cache/model-cache.sqlite` (the synthetic queries' generations), the second begun as a copy of the first. Interim rule: a change of the file name, the table or the store is made in both files, and the commit names both. #8247 holds the trigger, a third consumer.
-
-## M7: the tool calls of a Claude Code transcript with their results
-
-`apps/eval/dataset/src/sources/agent-searches/bash-calls.ts` (the walk over `step.tool_calls`) and agent-plugin `apps/personal/skills/housekeeping/src/session.mjs` (`toolCalls`), made 2026-12-07 in f28552e.
-
-The same parts: walk a `@deepagents/trajectory` trajectory's main steps and each subagent trajectory's steps, and join every `step.tool_calls` entry to the `step.observation.results` entry whose `source_call_id` is its `tool_call_id`, keeping only calls that have a result. The different part: the eval keeps each Bash call in order as its command, its result's text and its step's time (`at`; a step with no time throws), to check that a search printed the item an agent then picked and to give each lookup the time of its search (#8281); housekeeping keeps every tool with its input, cwd, times and result detail. On 2026-12-10 the eval's copy moved to retrieval-eval `apps/agent-backlog/src/build/` (459d6e2; since eb8b871 the walk is in `agent-searches.ts`), and on 2026-12-14 that root came back here as `apps/eval` and the promptfoo eval's `build-tests.ts` was deleted (#8172), so two copies remain. Interim rule: mirror every fix in both copies and name both files in the commit. The trigger fired on 2026-12-18: deepagents #7526 shipped the reader (`Facts.toolCalls`, and `walkSteps` is exported, @deepagents/trajectory 7.119.0), and `packages/coding-agent-sessions` already uses both. #7532 switches the housekeeping copy; the eval copy goes when #8990's `build` reads the bronze `tool_calls` stream.
-
 M9, the paired-bootstrap compare of two promptfoo providers, is no longer in this ledger: its copy `apps/eval/src/compare.ts` was deleted with the promptfoo eval on 2026-12-14 (#8172), and mteb keeps its source `recipes/compare-runs/compare.ts`. The eval now compares with `capricious compare`.
 
 ## M9: whether npm has a version in a range
@@ -117,9 +77,3 @@ Source: zukhruf `docs/writing-package-docs.md` (as of 9f0d4534). Copies: elt `do
 The same parts: the whole guide. The different parts: here, each relative link to a zukhruf package, tool or ADR is a GitHub link to zukhruf, so it resolves; the rules still name `@zukhruf/*` and zukhruf examples.
 
 This is the third copy (strike 3). Ezz chose it on 2026-12-20 over extracting the guide to one home now, and filed the extraction for later (elt #5620). Interim rule: mirror every fix in all three copies and name the three files in the commit.
-
-## C20: the duplicate-note regular expression
-
-`apps/eval/dataset/src/sources/duplicate-notes.ts` (the source) and `apps/eval/dataset/src/silver/duplicate-notes.ts` (the copy), recorded 2026-12-21 (#9548).
-
-The same parts: the regular expression `DUPLICATE_NOTE` (duplicate of, dup of, same as, supersedes or superseded by, merged or folded into, subsumed by, replaced by, covered by; not a possessive, not "not covered by"). The different parts: the source pairs the items in memory for the old builders; the copy is an elt rule that writes the named id of every bronze item, and the view `silver_duplicate_pairs` decides kept and its reason. Interim rule: mirror every fix in both copies and name both files in the commit. Step F of #8990 deletes the source with the old builders, which ends the copy.

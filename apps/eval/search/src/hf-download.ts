@@ -9,9 +9,6 @@ import { DirFileSystem } from '@zukhruf/fs';
  * prints (@zukhruf/fs ADR 0018). The `hf` CLI reads `HF_TOKEN` itself. No
  * `--local-dir`: it writes the time of the download into the folder, so the
  * folder's snapshot would change at each download.
- *
- * apps/eval/dataset/src/dataset/hf-download.ts holds the source of this copy
- * (docs/copied-code.md C18).
  */
 export async function hfDownload(
   repo: { readonly type: 'dataset' | 'model'; readonly name: string },

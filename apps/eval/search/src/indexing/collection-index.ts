@@ -29,9 +29,6 @@ const CACHE_FOLDER = fileURLToPath(
 // snapshot of the same documents calls the model for none; and every score the
 // reranker gave, by its query and document, so a re-run reads the first
 // answer: a hosted reranker's scores drift between identical calls (#8124).
-// apps/eval/dataset/src/synthetic/model.ts keeps its generations in its own
-// copy of this file, with this table and store (strike 2, #8247: a change of
-// the table or store is made in both, and the commit names both files).
 const CACHE = join(CACHE_FOLDER, 'model-cache.sqlite');
 const CACHE_TABLE = 'model_cache';
 

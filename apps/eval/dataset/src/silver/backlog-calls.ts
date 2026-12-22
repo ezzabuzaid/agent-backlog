@@ -8,11 +8,8 @@ import { ComputedDataset } from '@eltjs/elt-sqlite';
 import shellPackage from '@zukhruf/shell/package.json' with { type: 'json' };
 import { z } from 'zod';
 
-import {
-  type BacklogCall,
-  backlogCalls,
-} from '../sources/agent-searches/backlog-calls.ts';
-import { shows } from '../sources/agent-searches/shown.ts';
+import { type BacklogCall, backlogCalls } from './command-lines.ts';
+import { shows } from './shown-items.ts';
 import type { Declaration } from './warehouse.ts';
 
 // Raise it whenever the grammar, the shown rule or this rule changes the calls
@@ -156,9 +153,10 @@ export class AgentBacklogCalls extends UniformTableRule<
 
 async function parts(call: ToolCall): Promise<TableRuleResult<Part>> {
   const { command, output: lineOutput, ...where } = call;
-  const [first, ...rest] = (
-    await backlogCalls([{ command, output: lineOutput, at: call.timestamp }])
-  ).map((found) => ({ ...where, ...columns(found, lineOutput) }));
+  const [first, ...rest] = (await backlogCalls(command)).map((found) => ({
+    ...where,
+    ...columns(found, lineOutput),
+  }));
   if (first === undefined) return { empty: true };
   return { parts: [first, ...rest] };
 }

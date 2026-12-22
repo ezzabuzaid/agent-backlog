@@ -6,11 +6,8 @@ import '../startup.ts';
 // One private Hugging Face dataset repository over one shared corpus: the
 // subsets search and similar (splits dev, test, fresh), duplicate (test,
 // fresh), similar-synthetic and duplicate-synthetic (test).
-// apps/eval/dataset builds it: build-collections.ts uploads a new snapshot;
-// fresh-collections.ts and synthetic-collections.ts add splits and subsets;
-// each prints its commit, and this file pins the commit it reads. Every file
-// of the commit, so each collection reads one folder whose snapshot is the
-// same for all.
+// This file pins the commit it reads. Every file of the commit, so each
+// collection reads one folder whose snapshot is the same for all.
 export const dataset = await hfDownload(
   { type: 'dataset', name: 'ezzabuzaid/agent-backlog-search' },
   'fa8776b566c35e8dd624d96b5cab0aa60e77d358',

@@ -7,6 +7,9 @@ its pilot had its answer. The eval's reader in
 `apps/eval/dataset/src/sources/agent-searches/backlog-calls.ts` is now the
 only reader of both grammars, so the copy entry C12 left `docs/copied-code.md`.
 
+Amended on 2026-12-22: that reader is now
+`apps/eval/dataset/src/silver/command-lines.ts`.
+
 ## Context
 
 Agents and people run the CLI many times each day. Before this decision, the

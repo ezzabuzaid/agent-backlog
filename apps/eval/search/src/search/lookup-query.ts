@@ -21,8 +21,8 @@ const row = z.object({
 });
 
 /**
- * A row of the lookups' `queries.jsonl`: its `text` and the context that
- * apps/eval/dataset/src/builders/lookup-context.ts adds to it. A row with no
+ * A row of the lookups' `queries.jsonl`: its `text` and its context, the
+ * time and session of the search. A row with no
  * context is refused.
  */
 export const lookupQuery: QueryFormat<LookupQuery> = {
