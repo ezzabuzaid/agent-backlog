@@ -45,7 +45,7 @@ A late query sits in a release that is dated after its search. In the example, a
 ## Evidence
 
 - `docs/dataset-framework.md`, line 43 (the ruling of 2026-12-21): a query's release is the first release whose build saw it; bronze arrival time is not the record, because 19,894 of 19,943 sessions show the reset of 2026-12-19; #9457 is closed.
-- `docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md`, line 13 (its Decision): states the old rule, "the first declared cut-off on or after its first-seen time"; its status line says it is superseded in part by [ADR 0006](../adr/0006-a-query-joins-the-first-release-whose-build-saw-it.md), which records this rule as the decision of 2026-12-21.
-- `README.md`, the `build({ release })` row of "What happens underneath": step 3 writes `silver_query_releases` as the queries in bronze up to the cut-off that no earlier release holds.
+- `docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md`, its Decision: states the old rule, "the first declared cut-off on or after its first-seen time"; its status line says it is superseded in part by [ADR 0006](../adr/0006-a-query-joins-the-first-release-whose-build-saw-it.md), which records this rule as the decision of 2026-12-21.
+- `README.md`, the `build({ release })` row of "What happens underneath": step 3 gives the open release the queries up to its cut-off that no closed release holds.
 - `src/release.ts`: `Release` holds `name` and `cutOff`; `src/release.test.ts` checks that a release keeps both, and that an empty name or an invalid cut-off throws `InvalidDeclaration`.
 - Commits `2466d42` and `762a7b4`: the docs and both ADRs take this rule (Ezz, 2026-12-21).

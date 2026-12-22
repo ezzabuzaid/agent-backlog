@@ -245,10 +245,10 @@ export class ReleaseLock {
 **Decisions**
 
 - [ADR 0001](./docs/adr/0001-the-package-is-named-datasets-and-its-classes-follow-hugging-face-tfds-dagster-and-dbt.md): the package is named datasets, and its classes follow Hugging Face, TFDS, Dagster and dbt.
-- [ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md): a dataset builder composes an elt pipeline and owns no SQL engine.
-- [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006 and ADR 0007).
-- [ADR 0004](./docs/adr/0004-a-build-reads-bronze-as-of-the-release-point-and-writes-a-release-lock.md): a build reads bronze as of the release point and writes a release lock (superseded in part by ADR 0007).
-- [ADR 0005](./docs/adr/0005-rules-tag-rows-and-a-blocking-check-stops-the-build-before-it-writes.md): rules tag rows, and a blocking check stops the build before it writes (superseded in part on 2026-12-22: the checks run in `build`).
+- [ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md): a dataset builder composes an elt pipeline and owns no SQL engine (superseded in part by ADR 0008: a builder takes no pipeline).
+- [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006, ADR 0007 and ADR 0008).
+- [ADR 0004](./docs/adr/0004-a-build-reads-bronze-as-of-the-release-point-and-writes-a-release-lock.md): a build reads bronze as of the release point and writes a release lock (superseded in part by ADR 0007 and ADR 0008).
+- [ADR 0005](./docs/adr/0005-rules-tag-rows-and-a-blocking-check-stops-the-build-before-it-writes.md): rules tag rows, and a blocking check stops the build before it writes (superseded in part on 2026-12-22: the checks run in `build`, and the list of blocking checks changed).
 - [ADR 0006](./docs/adr/0006-a-query-joins-the-first-release-whose-build-saw-it.md): a query joins the first release whose build saw it.
 - [ADR 0007](./docs/adr/0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md): a closed release is its published copy, and the next build reads its roles from there.
 - [ADR 0008](./docs/adr/0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md): a builder describes one dataset, and each subset holds its own splits.
