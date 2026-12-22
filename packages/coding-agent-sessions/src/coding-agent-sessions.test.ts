@@ -469,6 +469,157 @@ test('a copy loads one row per tool call of a session and of its subagents, with
   );
 });
 
+// A refused call's row, as Claude Code 2.1.332 writes it: the refusal as an
+// error result, and who refused on the entry itself.
+function refusal(
+  sessionId: string,
+  at: Date,
+  toolUseId: string,
+  content: string,
+  more: Entry,
+) {
+  return {
+    ...toolResult(sessionId, at, toolUseId, content, { is_error: true }),
+    toolUseResult: `Error: ${content}`,
+    ...more,
+  };
+}
+
+const refusedByHook = {
+  toolDenialKind: 'permission-rule',
+  permissionDecision: {
+    decision: 'reject',
+    source: 'hook',
+    reasonType: 'hook',
+    reasonCode: 'hook:PreToolUse',
+  },
+};
+
+test('a call that a hook, a permission rule or the user refused is denied with the text of its refusal, and a call that ran and failed is returned', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-denied-');
+  const at = new Date(Date.now() - dayMs);
+  const bash = (messageId: string, id: string, command: string) =>
+    assistant(D, at, messageId, {
+      type: 'tool_use',
+      id,
+      name: 'Bash',
+      input: { command },
+    });
+  const hookText = 'PreToolUse:Bash hook error: Use the nx target instead.';
+  const ruleText =
+    'Permission to use Bash with command rm -rf dist has been denied.';
+  const userText = "The user doesn't want to proceed with this tool use.";
+  await transcript(
+    dir.path,
+    '-work',
+    D,
+    [
+      typed(D, at, 'clean the build'),
+      bash('msg-d1', 'toolu-hook', 'tsc'),
+      refusal(D, at, 'toolu-hook', hookText, refusedByHook),
+      bash('msg-d2', 'toolu-rule', 'rm -rf dist'),
+      refusal(D, at, 'toolu-rule', ruleText, {
+        toolDenialKind: 'permission-rule',
+        permissionDecision: {
+          decision: 'reject',
+          source: 'config',
+          reasonType: 'rule',
+          ruleSource: 'userSettings',
+          reasonCode: 'rule:userSettings',
+        },
+      }),
+      bash('msg-d3', 'toolu-user', 'git clean -fd'),
+      refusal(D, at, 'toolu-user', userText, {
+        toolUseResult: 'User rejected tool use',
+        toolDenialKind: 'user-rejected',
+      }),
+      bash('msg-d4', 'toolu-failed', 'npm run build'),
+      toolResult(D, at, 'toolu-failed', 'Exit code 1', { is_error: true }),
+    ],
+    at,
+  );
+  const { read, written } = copy(dir.path, dir.path);
+
+  await written();
+
+  assert.deepEqual(
+    read(
+      'select tool_call_id, status, result, is_error from tool_calls order by step_id',
+    ),
+    [
+      {
+        tool_call_id: 'toolu-hook',
+        status: 'denied',
+        result: hookText,
+        is_error: 1,
+      },
+      {
+        tool_call_id: 'toolu-rule',
+        status: 'denied',
+        result: ruleText,
+        is_error: 1,
+      },
+      {
+        tool_call_id: 'toolu-user',
+        status: 'denied',
+        result: userText,
+        is_error: 1,
+      },
+      {
+        tool_call_id: 'toolu-failed',
+        status: 'returned',
+        result: 'Exit code 1',
+        is_error: 1,
+      },
+    ],
+  );
+});
+
+test('a refused call leaves a call with the same id in another trajectory of the session returned', async () => {
+  await using dir = await new TemporaryFiles().directory('sessions-same-id-');
+  const at = new Date(Date.now() - dayMs);
+  await sessionWithSubagent(dir.path, at);
+  const sidechain = { isSidechain: true, agentId: 'a1b2c3' };
+  await appendFile(
+    join(dir.path, 'projects', '-work', A, 'subagents', 'agent-a1b2c3.jsonl'),
+    lines([
+      assistant(
+        A,
+        at,
+        'msg-s2',
+        {
+          type: 'tool_use',
+          id: 'toolu-agent',
+          name: 'Bash',
+          input: { command: 'tsc' },
+        },
+        sidechain,
+      ),
+      refusal(A, at, 'toolu-agent', 'PreToolUse:Bash hook error: Use nx.', {
+        ...refusedByHook,
+        ...sidechain,
+      }),
+    ]),
+  );
+  const { read, written } = copy(dir.path, dir.path);
+
+  await written();
+
+  assert.deepEqual(
+    read(
+      'select trajectory_id, tool_call_id, status from tool_calls order by trajectory_id',
+    ),
+    [
+      { trajectory_id: A, tool_call_id: 'toolu-agent', status: 'returned' },
+      {
+        trajectory_id: 'agent-a1b2c3',
+        tool_call_id: 'toolu-agent',
+        status: 'denied',
+      },
+    ],
+  );
+});
+
 // The preview Claude Code writes into the transcript in place of an output it
 // saved to the session's tool-results/ folder.
 const persistedPreview = (path: string, preview: string) =>

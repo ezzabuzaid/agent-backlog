@@ -44,7 +44,7 @@ const catalog = new Catalog([sessionsStream, stepsStream, toolCallsStream]);
 
 // Raise it whenever a stream's rows change for one unchanged transcript, so
 // each saved group is read again.
-const readerVersion = 2;
+const readerVersion = 3;
 
 // trajectory decodes the transcripts, so a new release of it can change the
 // rows of an unchanged transcript too.

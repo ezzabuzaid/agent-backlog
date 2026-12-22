@@ -48,6 +48,6 @@ _Avoid_: Hash, checksum (nothing is hashed), version (one of its three parts)
 No person was at the keyboard during the session: Claude Code's `sdk-cli` entrypoint (`claude -p`, the Agent SDK), or Codex's `exec` source. The `headless` field takes it from `Store.sessionInfo`, once for each changed session, and is null when the session records no entrypoint or source (56d8fec, #9411; test "a session that records no entrypoint loads with no headless, and its cwd comes from the first entry that names one").
 _Avoid_: Non-interactive, automated, batch, unattended
 
-**Returned, unreturned**:
-The `status` of a tool call. Returned: the transcript holds the result of the call. Unreturned: the session stopped or ended before the result came back, so `result` and `is_error` are null on that row, and only there. elt has no conditional schema, so the status tells which rows hold a result (`src/streams/tool-calls-stream.ts`).
-_Avoid_: Failed (`is_error` marks a returned call that failed), pending, missing, orphaned
+**Returned, denied, unreturned**:
+The `status` of a tool call. Returned: the call ran, and the transcript holds its result. Denied: Claude Code records that it refused, interrupted or skipped the call, and `result` holds the text that the agent read instead. Unreturned: the session stopped or ended before the result came back, so `result` and `is_error` are null on that row, and only there. elt has no conditional schema, so the status tells which rows hold a result (`src/streams/tool-calls-stream.ts`).
+_Avoid_: Failed (`is_error` marks a returned call that failed), blocked, rejected, pending, missing, orphaned

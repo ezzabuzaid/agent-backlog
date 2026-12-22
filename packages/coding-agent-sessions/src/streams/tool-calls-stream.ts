@@ -9,7 +9,7 @@ import { Stream, validateRecords } from '@eltjs/elt';
 import { instant } from '../instant.ts';
 
 // elt requires every property on every record and declares no conditional
-// schema (oneOf, if/then), so the fields of a returned call are nullable and
+// schema (oneOf, if/then), so the fields of a call's result are nullable and
 // `status` says which rows hold them: null exactly on an unreturned row.
 const properties = {
   session_id: {
@@ -54,14 +54,14 @@ const properties = {
   },
   status: {
     type: 'string',
-    enum: ['returned', 'unreturned'],
+    enum: ['returned', 'denied', 'unreturned'],
     description:
-      'Whether the transcript holds the call’s result: returned, or unreturned when the session stopped or ended before the result came back. result and is_error are null exactly on an unreturned row.',
+      'What became of the call: returned when it ran and its result came back; denied when Claude Code records that it refused the call, for a hook, a permission rule or mode, auto mode or the user, or that it interrupted or skipped the call; unreturned when the session stopped or ended before a result came back. Codex and older Claude Code versions record no refusal, so a call they refused is returned. result and is_error are null exactly on an unreturned row.',
   },
   result: {
     type: ['string', 'null'],
     description:
-      'The result’s text as the transcript kept it; for an output Claude Code saved to tool-results/, its <persisted-output> preview. Null exactly when status is unreturned.',
+      'The result’s text as the transcript kept it; for an output Claude Code saved to tool-results/, its <persisted-output> preview; for a denied call, the text the agent read in place of an output. Null exactly when status is unreturned.',
   },
   persisted_output: {
     type: ['string', 'null'],
@@ -102,14 +102,18 @@ function callTime(listing: Listing<unknown>, call: ToolCallFact): string {
 const callKey = (trajectoryId: string, toolCallId: string) =>
   JSON.stringify([trajectoryId, toolCallId]);
 
-function result(call: ToolCallFact, saved: ReadonlyMap<string, string>) {
+function result(
+  call: ToolCallFact,
+  saved: ReadonlyMap<string, string>,
+  denied: ReadonlySet<string>,
+) {
+  const key = callKey(call.trajectoryId, call.toolCallId);
   return call.kind === 'returned'
     ? {
-        status: call.kind,
+        status: denied.has(key) ? 'denied' : call.kind,
         result: call.result,
         is_error: call.isError,
-        persisted_output:
-          saved.get(callKey(call.trajectoryId, call.toolCallId)) ?? null,
+        persisted_output: saved.get(key) ?? null,
       }
     : {
         status: call.kind,
@@ -134,9 +138,15 @@ export async function toolCallRecords(
       output.text,
     ]),
   );
+  const { facts } = store.adapter;
+  const denied = new Set(
+    facts
+      .toolDenials(trajectory)
+      .map((denial) => callKey(denial.trajectoryId, denial.toolCallId)),
+  );
   return validateRecords(
     toolCallsStream,
-    store.adapter.facts.toolCalls(trajectory).map((call) => ({
+    facts.toolCalls(trajectory).map((call) => ({
       session_id: listing.id,
       trajectory_id: call.trajectoryId,
       tool_call_id: call.toolCallId,
@@ -144,7 +154,7 @@ export async function toolCallRecords(
       timestamp: callTime(listing, call),
       tool: call.tool,
       arguments: JSON.stringify(call.arguments),
-      ...result(call, saved),
+      ...result(call, saved, denied),
     })),
     store.adapter.agent,
   );

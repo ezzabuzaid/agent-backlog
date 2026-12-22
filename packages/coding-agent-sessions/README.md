@@ -129,11 +129,11 @@ Each field has a description in the stream's JSON schema, in `src/streams/`. Som
 - `message` joins the text parts of a step with a blank line. An image or audio part gives no text.
 - `model` is set only on an `agent` step, and is null when the agent records none.
 - `cwd` and `headless` come from `Store.sessionInfo`, once for each changed session (56d8fec, #9411). `headless` is true for Claude Code's `sdk-cli` entrypoint (`claude -p`, the Agent SDK). It is null when the session records no entrypoint. On 2026-12-20, the 9 of 19,941 sessions that record none also hold no step, so they have no row.
-- A tool call has `status` `returned` or `unreturned`. `result` and `is_error` are null exactly on an `unreturned` row: the session stopped or ended before the result came back. elt has no conditional schema, so the status tells which rows hold a result.
+- A tool call has `status` `returned`, `denied` or `unreturned`. A `denied` call did not run, since a hook, a permission rule or the user refused it, and its `result` is the text that the agent read instead. `@deepagents/trajectory` also counts an interrupted or a skipped call as a denial. Codex and older Claude Code versions record no refusal, so a call that they refused is `returned`. `result` and `is_error` are null exactly on an `unreturned` row: the session stopped or ended before the result came back. elt has no conditional schema, so the status tells which rows hold a result.
 - For an output that Claude Code saved to `tool-results/`, `result` holds the `<persisted-output>` preview that the transcript kept, what the agent saw, and `persisted_output` holds the full text that `Store.persistedOutputs` of `@deepagents/trajectory` reads from the saved file. `persisted_output` is null when the output stayed in the transcript, when the saved file is gone, and on an `unreturned` row. A gone file gives no message: elt has no source message for a problem that does not fail the stream.
 - All times are UTC to the millisecond.
 
-The tests in `src/coding-agent-sessions.test.ts` show each stream's rows for a session with a subagent, a headless session, a session with returned, failed and unreturned calls, and a session with saved outputs, one of whose files is gone.
+The tests in `src/coding-agent-sessions.test.ts` show each stream's rows for a session with a subagent, a headless session, a session with returned, failed, denied and unreturned calls, and a session with saved outputs, one of whose files is gone.
 
 ## Copy only the changed sessions
 
