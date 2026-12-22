@@ -3,7 +3,8 @@ import { promisify } from 'node:util';
 
 import { DirFileSystem } from '@zukhruf/fs';
 
-// A copy of apps/eval/search/src/hf-download.ts, for datasets only. A fix goes to both.
+// A copy of apps/eval/search/src/hf-download.ts, for datasets only. A fix goes to
+// every copy that docs/copied-code.md names.
 export async function hfDownload(
   repo: string,
   revision: string,
