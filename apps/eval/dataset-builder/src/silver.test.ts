@@ -137,7 +137,7 @@ test('each silver dataset is counted with the rows the refresh made', async () =
 
   const lines = await runSilver(folder.path);
 
-  assert.deepEqual(lines.slice(6, 16), [
+  assert.deepEqual(lines.slice(6, 17), [
     'silver_backlog_calls: 3 rows, 2 parts (2 computed, 1 empty, 0 failed)',
     'silver_backlog_items: 1 rows',
     'silver_created_items: 0 rows',
@@ -147,6 +147,7 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     'silver_query_groups: 1 rows',
     'silver_duplicate_notes: 1 rows (1 computed, 0 empty, 0 failed)',
     'silver_duplicate_pairs: 0 rows',
+    'silver_duplicate_groups: 0 rows',
     'silver_lookup_facts: 1 rows',
   ]);
 });

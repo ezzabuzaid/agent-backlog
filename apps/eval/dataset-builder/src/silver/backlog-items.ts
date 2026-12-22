@@ -11,10 +11,11 @@ export default new View({
   columns: {
     item_id: 'The backlog item, as bronze backlog_items names it.',
     title: 'The title of the item.',
+    description: 'The description of the item, as bronze holds it.',
     created_at_ms: 'When the item was filed, in milliseconds since the epoch.',
   },
   sql: `
-      SELECT id AS item_id, title, created_at_ms
+      SELECT id AS item_id, title, description, created_at_ms
       FROM "${backlogItems.name}"
     `,
 });

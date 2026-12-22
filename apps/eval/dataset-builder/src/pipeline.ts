@@ -7,6 +7,7 @@ import codingAgentSessions from './bronze/coding-agent-sessions.ts';
 import backlogCalls from './silver/backlog-calls.ts';
 import backlogItems from './silver/backlog-items.ts';
 import createdItems from './silver/created-items.ts';
+import duplicateGroups from './silver/duplicate-groups.ts';
 import duplicateNotes from './silver/duplicate-notes.ts';
 import duplicatePairs from './silver/duplicate-pairs.ts';
 import lookupFacts from './silver/lookup-facts.ts';
@@ -31,6 +32,7 @@ export default new Pipeline({
     queryGroups,
     duplicateNotes,
     duplicatePairs,
+    duplicateGroups,
     lookupFacts,
   ],
   admission: new SemaphoreSlim(1),
