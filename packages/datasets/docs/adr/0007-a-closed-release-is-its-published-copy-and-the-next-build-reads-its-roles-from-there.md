@@ -21,7 +21,7 @@ The warehouse can be reset at any time, and the 30-day default does not matter f
 
 Open: a new query that links a released dev query and a released test query. No leader has a written rule for it. It depends on how searches are grouped (#9622).
 
-No code does this yet: `DatasetBuilder` is #9393.
+`DatasetBuilder.build` does this since 2026-12-22 (#9393). In the open case it refuses the draft for now, with the check `query-on-two-sides`.
 
 ## Confirmation
 

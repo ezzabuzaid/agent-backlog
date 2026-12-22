@@ -21,7 +21,7 @@ type Content = {
 
 const count = z.number().int().nonnegative();
 
-const lockFile = z.strictObject({
+export const lockFile = z.strictObject({
   release: z.string(),
   asOf: z.string(),
   rules: z.record(z.string(), z.string()),
@@ -129,12 +129,18 @@ export class ReleaseLock {
         `${path} is not a release lock: ${z.prettifyError(result.error)}`,
         { cause: result.error },
       );
-    const { digest, ...content } = result.data;
-    const lock = new ReleaseLock(content);
-    if (lock.digest !== digest)
-      throw new InvalidReleaseLock(
-        `${path} stores digest ${digest}, but its content hashes to ${lock.digest}.`,
-      );
-    return lock;
+    return verifyDigest(path, result.data);
   }
+}
+
+export function verifyDigest(
+  path: string,
+  { digest, ...content }: z.infer<typeof lockFile>,
+): ReleaseLock {
+  const lock = new ReleaseLock(content);
+  if (lock.digest !== digest)
+    throw new InvalidReleaseLock(
+      `${path} stores digest ${digest}, but its content hashes to ${lock.digest}.`,
+    );
+  return lock;
 }

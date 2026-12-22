@@ -1,9 +1,12 @@
 import type { DraftRelease } from './draft-release.ts';
 import { findMissingOrDoubledRows } from './missing-or-doubled-row.ts';
 import { findNearDuplicates } from './near-duplicates-on-two-sides.ts';
+import { type PublishedCopy, findChangedCopies } from './published-copy.ts';
 import { findQueriesOnTwoSides } from './query-on-two-sides.ts';
 import type { ReleaseLock } from './release-lock.ts';
 import { ReleaseRefused } from './release-refused.ts';
+
+const publishedCopyChanged = 'published-copy-changed';
 
 const checks = [
   {
@@ -17,20 +20,37 @@ const checks = [
     findRows: findMissingOrDoubledRows,
   },
   {
+    name: publishedCopyChanged,
+    severity: 'error',
+    findRows: (_release: DraftRelease, copies: readonly PublishedCopy[]) =>
+      findChangedCopies(copies),
+  },
+  {
     name: 'near-duplicates-on-two-sides',
     severity: 'warn',
     findRows: findNearDuplicates,
   },
 ] as const;
 
+/** Refuses the build before anything is read from a copy that is not the one of its record. */
+export function checkCopies(
+  dataset: string,
+  copies: readonly PublishedCopy[],
+): void {
+  const rows = findChangedCopies(copies);
+  if (rows.length > 0)
+    throw new ReleaseRefused(dataset, [{ check: publishedCopyChanged, rows }]);
+}
+
 export function checkRelease(
   dataset: string,
   release: DraftRelease,
+  copies: readonly PublishedCopy[],
 ): ReleaseLock['checks'] {
   const results = checks.map(({ name, severity, findRows }) => ({
     name,
     severity,
-    rows: findRows(release),
+    rows: findRows(release, copies),
   }));
   const failures = results
     .filter(({ severity, rows }) => severity === 'error' && rows.length > 0)

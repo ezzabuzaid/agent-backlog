@@ -1,30 +1,32 @@
-import type { SQLiteReading, View } from '@eltjs/elt-sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 
-import type { DraftCorpus } from './draft-corpus.ts';
+import type { SQLiteReading } from '@eltjs/elt-sqlite';
+
+import { type DraftCorpus, readCorpora } from './draft-corpus.ts';
+import type { FrozenSubset } from './frozen-subset.ts';
 import {
   type AnswerRow,
   type GroupRow,
   type LeftOutRow,
   readAnswers,
-  readDocuments,
   readGroups,
   readQueries,
 } from './gold-rows.ts';
-import type { GroupRoles, Role } from './group-roles.ts';
+import type { GroupRoles } from './group-roles.ts';
 import type { PublishedQuery } from './published-query.ts';
-import { releaseFilter } from './split-releases.ts';
+import { nameRelease } from './release-name.ts';
+import { type Assignment, assignSides } from './side-assignment.ts';
+import { type ReleaseNames, releaseFilter } from './split-releases.ts';
 import type { Split } from './split.ts';
 import type { Subset } from './subset.ts';
 import { readRules } from './warehouse-rules.ts';
-
-type Assignment = { readonly group: string; readonly role: Role };
 
 type DraftQuery = {
   readonly id: string;
   readonly text: string;
   readonly at: string;
   readonly release: string;
-  // One for each row of the groups table, so the checks see none and several.
+  // None and several are for the checks to find.
   readonly groups: readonly Assignment[];
 };
 
@@ -58,22 +60,6 @@ export type DraftRelease = {
   readonly subsets: readonly DraftSubset[];
 };
 
-async function assignRoles(
-  roles: GroupRoles,
-  rows: readonly GroupRow[],
-): Promise<ReadonlyMap<string, readonly Assignment[]>> {
-  const assignments = new Map<string, Assignment[]>();
-  for (const [group, members] of Map.groupBy(rows, (row) => row.group_key)) {
-    const [result] = await roles.compute([group]);
-    if (result === undefined || !('value' in result))
-      throw new Error(`GroupRoles gives the group ${group} no role.`);
-    const { role } = result.value;
-    for (const { query_id } of members)
-      assignments.getOrInsertComputed(query_id, () => []).push({ group, role });
-  }
-  return assignments;
-}
-
 function countReasons(rows: readonly LeftOutRow[]): Record<string, number> {
   return Object.fromEntries(
     [...Map.groupBy(rows, ({ reason }) => reason)]
@@ -85,9 +71,9 @@ function countReasons(rows: readonly LeftOutRow[]): Record<string, number> {
 function takeQueries(
   split: Split,
   kept: readonly DraftQuery[],
-  draft: string,
+  names: ReleaseNames,
 ): QueryById[] {
-  const takes = releaseFilter(split, draft);
+  const takes = releaseFilter(split, names);
   return kept
     .filter(({ release }) => takes(release))
     .flatMap(({ id, text, at, release, groups }) =>
@@ -100,55 +86,89 @@ function takeQueries(
     );
 }
 
-export async function assembleRelease(
-  { sql, position, at }: SQLiteReading,
+function draftSubset(
+  sql: DatabaseSync,
+  subset: Subset,
   {
-    roles,
-    subsets,
-  }: { readonly roles: GroupRoles; readonly subsets: readonly Subset[] },
-): Promise<DraftRelease> {
-  const name = at.toZonedDateTimeISO('UTC').toPlainDate().toString();
-  const groups = readGroups(sql, roles.groups);
-  const assignments = await assignRoles(roles, groups);
-  const corpora = new Map<View, DraftCorpus>();
-  const drafts = subsets.map((subset): DraftSubset => {
-    const rows = readQueries(sql, subset.queries);
-    const kept = rows
+    names,
+    corpus,
+    frozen,
+    assignments,
+  }: {
+    readonly names: ReleaseNames;
+    readonly corpus: DraftCorpus;
+    readonly frozen: FrozenSubset;
+    readonly assignments: ReadonlyMap<string, readonly Assignment[]>;
+  },
+): DraftSubset {
+  const rows = readQueries(sql, subset.queries).filter(
+    ({ _id }) => !frozen.queries.has(_id),
+  );
+  const kept = [
+    ...[...frozen.queries].map(([id, { text, at, release }]) => ({
+      id,
+      text,
+      at,
+      release,
+    })),
+    ...rows
       .filter((row) => row.kept === 1)
       .map(({ _id, text, at }) => ({
         id: _id,
         text,
         at,
-        release: name,
-        groups: assignments.get(_id) ?? [],
-      }));
-    return {
-      name: subset.name,
-      corpus: corpora.getOrInsertComputed(subset.corpus, (view) => ({
-        table: view.name,
-        path:
-          corpora.size === 0
-            ? 'corpus.parquet'
-            : `corpus/${subset.name}.parquet`,
-        documents: readDocuments(sql, view),
+        release: names.draft,
       })),
-      queries: {
-        table: subset.queries.name,
-        kept,
-        leftOut: rows.filter((row) => row.kept === 0),
-      },
-      answers: subset.qrels && {
-        table: subset.qrels.name,
-        rows: readAnswers(sql, subset.qrels),
-      },
-      splits: subset.splits.map((split) => ({
-        name: split.name,
-        queries: takeQueries(split, kept, name),
-      })),
-    };
+  ].map((query) => ({ ...query, groups: assignments.get(query.id) ?? [] }));
+  return {
+    name: subset.name,
+    corpus,
+    queries: {
+      table: subset.queries.name,
+      kept,
+      leftOut: rows.filter((row) => row.kept === 0),
+    },
+    answers: subset.qrels && {
+      table: subset.qrels.name,
+      rows: [
+        ...frozen.answers,
+        ...readAnswers(sql, subset.qrels).filter(
+          (row) => !frozen.queries.has(row['query-id']),
+        ),
+      ],
+    },
+    splits: subset.splits.map((split) => ({
+      name: split.name,
+      queries: takeQueries(split, kept, names),
+    })),
+  };
+}
+
+export async function assembleRelease(
+  { sql, position, at }: SQLiteReading,
+  {
+    roles,
+    subsets,
+    frozenNames,
+  }: {
+    readonly roles: GroupRoles;
+    readonly subsets: ReadonlyMap<Subset, FrozenSubset>;
+    readonly frozenNames: readonly string[];
+  },
+): Promise<DraftRelease> {
+  const date = at.toZonedDateTimeISO('UTC').toPlainDate().toString();
+  const names = { draft: nameRelease(date, frozenNames), frozen: frozenNames };
+  const groups = readGroups(sql, roles.groups);
+  const assignments = await assignSides(roles, groups, subsets.values());
+  const corpora = readCorpora(sql, subsets);
+  const drafts = [...subsets].map(([subset, frozen]) => {
+    const corpus = corpora.get(subset.corpus);
+    if (corpus === undefined)
+      throw new Error(`The subset ${subset.name} has no corpus.`);
+    return draftSubset(sql, subset, { names, corpus, frozen, assignments });
   });
   return {
-    name,
+    name: names.draft,
     asOf: position,
     rules: {
       ...Object.fromEntries(readRules(sql)),

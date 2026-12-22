@@ -1,14 +1,17 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 
 import { CompositeDataset } from '@eltjs/elt';
 import type { SQLiteDestination, SQLiteTable, View } from '@eltjs/elt-sqlite';
 
 import { assembleRelease } from './draft-release.ts';
+import { readFrozenSubset } from './frozen-subset.ts';
 import type { GroupRoles } from './group-roles.ts';
 import { InvalidDeclaration } from './invalid-declaration.ts';
-import { checkRelease } from './release-checks.ts';
+import { downloadCopy } from './published-copy.ts';
+import { checkCopies, checkRelease } from './release-checks.ts';
 import { writeRelease } from './release-folder.ts';
 import type { ReleaseLock } from './release-lock.ts';
+import { readRecords } from './release-record.ts';
 import { replaceFolder } from './replace-folder.ts';
 import type { Subset } from './subset.ts';
 
@@ -17,12 +20,13 @@ const repoId = /^[\w.-]+\/[\w.-]+$/;
 export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
   readonly name: string;
   readonly members: readonly [View, ...View[]];
+  readonly output: string;
   readonly #warehouse: SQLiteDestination;
   readonly #roles: GroupRoles;
   readonly #subsets: readonly Subset[];
+  readonly #repo: string;
   readonly #releases: string;
   readonly #prose: string;
-  readonly #output: string;
 
   constructor({
     name,
@@ -69,21 +73,28 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     this.#warehouse = warehouse;
     this.#roles = roles;
     this.#subsets = Object.freeze([...subsets]);
+    this.#repo = repo;
     this.#releases = releases;
     this.#prose = card.prose;
-    this.#output = output;
+    this.output = output;
     Object.freeze(this);
   }
 
   async build(): Promise<ReleaseLock> {
-    const records = (await readdir(this.#releases)).filter((file) =>
-      file.endsWith('.json'),
-    );
-    if (records.length > 0)
-      throw new Error(
-        `Dataset ${this.name} has the frozen releases ${records.join(', ')} in ${this.#releases}, and frozen releases are not built yet.`,
-      );
+    const records = await readRecords(this.#releases);
     const prose = await readFile(this.#prose, 'utf8');
+    const copies = await Promise.all(
+      records.map((record) => downloadCopy(this.#repo, record)),
+    );
+    checkCopies(this.name, copies);
+    const subsets = new Map(
+      await Promise.all(
+        this.#subsets.map(
+          async (subset) =>
+            [subset, await readFrozenSubset(subset.name, copies)] as const,
+        ),
+      ),
+    );
     const answer = this.#warehouse.reading();
     if ('expired' in answer)
       throw new Error(
@@ -92,10 +103,11 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     using reading = answer;
     const release = await assembleRelease(reading, {
       roles: this.#roles,
-      subsets: this.#subsets,
+      subsets,
+      frozenNames: records.map(({ lock }) => lock.release),
     });
-    const checks = checkRelease(this.name, release);
-    return await replaceFolder(this.#output, (folder) =>
+    const checks = checkRelease(this.name, release, copies);
+    return await replaceFolder(this.output, (folder) =>
       writeRelease(release, { checks, prose, folder }),
     );
   }

@@ -508,6 +508,7 @@ test('the answers of a query that is left out are no fault', async () => {
   assert.deepEqual(lock.checks, [
     { name: 'query-on-two-sides', severity: 'error', failing: 0 },
     { name: 'missing-or-doubled-row', severity: 'error', failing: 0 },
+    { name: 'published-copy-changed', severity: 'error', failing: 0 },
     { name: 'near-duplicates-on-two-sides', severity: 'warn', failing: 0 },
   ]);
   assert.equal(lock.tables['qrels/asked/dev.parquet']?.rows, 1);

@@ -701,6 +701,7 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
   assert.deepEqual(stored.checks, [
     { name: 'query-on-two-sides', severity: 'error', failing: 0 },
     { name: 'missing-or-doubled-row', severity: 'error', failing: 0 },
+    { name: 'published-copy-changed', severity: 'error', failing: 0 },
     { name: 'near-duplicates-on-two-sides', severity: 'warn', failing: 0 },
   ]);
   const files = await hashFiles(options.output);
@@ -841,7 +842,7 @@ test('a failure while writing leaves the old folder as it was and no draft besid
   assert.deepEqual(await readdir(join(scratch.path, 'output')), ['gold']);
 });
 
-test('a missing releases folder and a folder with a record each stop the build', async () => {
+test('a missing releases folder and a record that is not one each stop the build', async () => {
   await using scratch = await scratchFolder();
   const { destination, groups, corpus, queriesView, options } = datasetIn(
     scratch.path,
@@ -871,7 +872,10 @@ test('a missing releases folder and a folder with a record each stop the build',
   await assert.rejects(missing.build(), { code: 'ENOENT' });
   await assert.rejects(
     new DatasetBuilder({ ...options, subsets, releases: withRecord }).build(),
-    /frozen releases are not built yet/,
+    {
+      name: 'InvalidReleaseLock',
+      message: /2026-12-01\.json is not the record of a release/,
+    },
   );
 });
 

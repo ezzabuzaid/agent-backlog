@@ -1,0 +1,808 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { hash } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { parseArgs, promisify } from 'node:util';
+
+import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
+import {
+  SQLiteDestination,
+  SQLiteSyncHistory,
+  View,
+  warehouse,
+} from '@eltjs/elt-sqlite';
+import { SemaphoreSlim } from '@zukhruf/async';
+import { HfDatasetLayout, type QueryFormat } from '@zukhruf/evals/ranking';
+import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
+import { open } from '@zukhruf/sqlite-open';
+
+import {
+  DatasetBuilder,
+  GroupRoles,
+  ReleaseLock,
+  ReleaseRefused,
+  Split,
+  Subset,
+} from './index.ts';
+
+type QueryRow = {
+  id: string;
+  group: string;
+  text: string;
+  at: string;
+  reason: string | null;
+};
+type SubsetRows = {
+  queries: readonly QueryRow[];
+  answers?: readonly (readonly [query: string, document: string])[];
+  splits: readonly Pick<Split, 'name' | 'role' | 'releases'>[];
+};
+type Declaration = {
+  salt: string;
+  documents: Readonly<Record<string, string>>;
+  subsets: Readonly<Record<string, SubsetRows>>;
+};
+type LockFile = ReturnType<ReleaseLock['toJSON']>;
+type Outcome =
+  | { locks: LockFile[] }
+  | {
+      error: {
+        name: string;
+        message: string;
+        failures: ReleaseRefused['failures'];
+      };
+    };
+
+// Views over the rows of the declaration, in a warehouse of their own.
+async function builderOver(
+  path: string,
+  { salt, documents, subsets }: Declaration,
+): Promise<(output: string) => DatasetBuilder> {
+  const into = new SQLiteDestination({
+    path: join(path, `${crypto.randomUUID()}.sqlite`),
+  });
+  using database = open(into.path);
+  warehouse.apply(database, { rows: 'keep' });
+  const text = { type: 'string', description: 'A text.' } as const;
+  const rows = {
+    documents: Object.entries(documents).map(([id, content]) => ({
+      id,
+      content,
+    })),
+    groups: [
+      ...new Map(
+        Object.values(subsets)
+          .flatMap(({ queries }) => queries)
+          .map(({ id, group }) => [id, { id, group }]),
+      ).values(),
+    ],
+    ...Object.fromEntries(
+      Object.entries(subsets).flatMap(([name, { queries, answers = [] }]) => [
+        [`${name}_queries`, queries],
+        [
+          `${name}_answers`,
+          answers.map(([query, document]) => ({ query, document })),
+        ],
+      ]),
+    ),
+  };
+  const source = new IterableSource({
+    identity: 'frozen-test',
+    streams: {
+      declared: {
+        description: 'The rows of each View, as JSON.',
+        jsonSchema: {
+          type: 'object',
+          description: 'The rows of a View.',
+          properties: { view: text, rows: text },
+          required: ['view', 'rows'],
+        },
+        primaryKey: ['view'],
+        snapshot: () =>
+          Object.entries(rows).map(([view, content]) => ({
+            view,
+            rows: JSON.stringify(content),
+          })),
+      },
+    },
+  });
+  const declareView = (
+    view: string,
+    fields: Readonly<Record<string, string>>,
+  ) =>
+    new View({
+      into,
+      name: `gold_${view}`,
+      description: 'The rows of the declaration.',
+      columns: Object.fromEntries(
+        Object.keys(fields).map((name) => [name, 'A field.']),
+      ),
+      sql: `SELECT ${Object.entries(fields)
+        .map(([name, sql]) => `${sql} AS "${name}"`)
+        .join(
+          ', ',
+        )} FROM declared, json_each(declared.rows) WHERE declared.view = '${view}'`,
+    });
+  const groups = declareView('groups', {
+    query_id: "value ->> 'id'",
+    group_key: "value ->> 'group'",
+  });
+  const corpus = declareView('documents', {
+    _id: "value ->> 'id'",
+    title: 'NULL',
+    text: "value ->> 'content'",
+  });
+  const declared = Object.entries(subsets).map(
+    ([name, { answers, splits }]) => {
+      const queries = declareView(`${name}_queries`, {
+        _id: "value ->> 'id'",
+        text: "value ->> 'text'",
+        at: "value ->> 'at'",
+        kept: "value ->> 'reason' IS NULL",
+        reason: "value ->> 'reason'",
+      });
+      const shared = {
+        name,
+        corpus,
+        queries,
+        splits: splits.map((split) => new Split(split)),
+      };
+      if (answers === undefined) return new Subset(shared);
+      const qrels = declareView(`${name}_answers`, {
+        'query-id': "value ->> 'query'",
+        'corpus-id': "value ->> 'document'",
+        score: '1',
+      });
+      return new Subset({ ...shared, qrels });
+    },
+  );
+  const builderTo = (output: string) =>
+    new DatasetBuilder({
+      name: 'gold',
+      warehouse: into,
+      roles: new GroupRoles({ salt, devShare: 0.5, groups }),
+      subsets: declared,
+      repo: 'owner/gold',
+      releases: join(path, 'releases'),
+      card: { prose: join(path, 'card.md') },
+      output,
+    });
+  await new Pipeline({
+    clock: globalThis,
+    history: new SQLiteSyncHistory(),
+    connections: [
+      new Connection({
+        name: 'frozen-test',
+        source,
+        destination: into,
+        steps: [
+          new Copy(source.streams.declared, into.table('declared'), {
+            id: 'declared',
+            syncMode: 'incremental',
+            destinationSyncMode: 'append_dedup',
+          }),
+        ],
+      }),
+    ],
+    derived: [groups, builderTo(join(path, 'none'))],
+    admission: new SemaphoreSlim(1),
+  }).run();
+  return builderTo;
+}
+
+async function buildHere(
+  path: string,
+  outputs: readonly string[],
+  declaration: Declaration,
+): Promise<Outcome> {
+  const builderTo = await builderOver(path, declaration);
+  try {
+    return {
+      locks: await Array.fromAsync(outputs, async (output) =>
+        (await builderTo(output).build()).toJSON(),
+      ),
+    };
+  } catch (error) {
+    assert.ok(Error.isError(error));
+    const { name, message } = error;
+    const failures = error instanceof ReleaseRefused ? error.failures : [];
+    return { error: { name, message, failures } };
+  }
+}
+
+// The build runs in a process of its own, this file with `--build`, because
+// `hf` takes its cache and its offline mode from the environment.
+const {
+  values: { build: asked },
+} = parseArgs({ options: { build: { type: 'string' } } });
+if (asked !== undefined) {
+  const { path, outputs, declaration } = JSON.parse(asked);
+  const outcome = await buildHere(path, outputs, declaration);
+  process.stdout.write(JSON.stringify(outcome), () => process.exit());
+  await Promise.withResolvers().promise;
+}
+
+async function run(
+  path: string,
+  declaration: Declaration,
+  outputs: readonly string[] = [join(path, 'output')],
+): Promise<Outcome> {
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      '--conditions=@agent-backlog/source',
+      '--no-warnings',
+      import.meta.filename,
+      '--build',
+      JSON.stringify({ path, outputs, declaration }),
+    ],
+    {
+      env: {
+        ...process.env,
+        NODE_TEST_CONTEXT: undefined,
+        HF_HUB_OFFLINE: '1',
+        HF_HUB_CACHE: join(path, 'cache'),
+      },
+    },
+  );
+  return JSON.parse(stdout);
+}
+
+async function build(path: string, declaration: Declaration) {
+  const outcome = await run(path, declaration);
+  assert.ok('locks' in outcome, JSON.stringify(outcome));
+  const [lock] = outcome.locks;
+  assert.ok(lock !== undefined);
+  return lock;
+}
+
+async function fail(path: string, declaration: Declaration) {
+  const outcome = await run(path, declaration);
+  assert.ok('error' in outcome, 'The build is not refused.');
+  return outcome.error;
+}
+
+function scratchFolder() {
+  return new TemporaryFiles().directory('frozen-releases-', {
+    files: { 'card.md': '# Gold\n', 'releases/.gitkeep': '' },
+  });
+}
+
+// What an upload leaves: the folder in the cache of `hf`, and the record.
+async function freeze(path: string, lock: LockFile) {
+  const commit = hash('sha1', JSON.stringify(lock));
+  const folder = join(path, 'cache/datasets--owner--gold/snapshots', commit);
+  await mkdir(dirname(folder), { recursive: true });
+  await rename(join(path, 'output'), folder);
+  const record = join(path, 'releases', `${lock.release}.json`);
+  await writeFile(record, JSON.stringify({ commit, lock }));
+  return { release: lock.release, commit, folder, record };
+}
+
+const everyField: QueryFormat<Readonly<Record<string, unknown>>> = {
+  fields: [],
+  parse: (fields) => ({ ...fields }),
+  stringify: (query) => query,
+};
+
+async function readSplit(folder: string, subset: string, split: string) {
+  const { queries } = await new HfDatasetLayout({
+    subset,
+    split,
+    queries: everyField,
+  }).readTopics(new DirFileSystem(folder));
+  return Object.fromEntries(queries);
+}
+
+async function readAnswered(folder: string, subset: string, split: string) {
+  const { qrels, corpus } = await new HfDatasetLayout({ subset, split }).read(
+    new DirFileSystem(folder),
+  );
+  return {
+    corpus,
+    answers: Object.fromEntries(
+      [...qrels.queries].map((id) => [id, [...qrels.case(id).expected.keys()]]),
+    ),
+  };
+}
+
+function snapshot(folder: string): Promise<string> {
+  return new DirFileSystem(folder).snapshot();
+}
+
+// The side of each group follows from the salt `checks-test`.
+const salt = 'checks-test';
+const devGroup = 'group-2';
+const otherDevGroup = 'group-4';
+const testGroup = 'group-0';
+
+const bothRoles = [
+  { name: 'dev', role: 'dev', releases: 'all' },
+  { name: 'test', role: 'test', releases: 'all' },
+] as const;
+
+function query(id: string, group: string, changes: Partial<QueryRow> = {}) {
+  return {
+    id,
+    group,
+    text: `${id} alone`,
+    at: '2026-12-01T10:00:00.000Z',
+    reason: null,
+    ...changes,
+  };
+}
+
+const q1 = query('q1', devGroup);
+const q2 = query('q2', testGroup);
+
+function keyword(
+  queries: readonly QueryRow[],
+  splits: SubsetRows['splits'] = bothRoles,
+): Declaration {
+  return {
+    salt,
+    documents: { d1: 'The first' },
+    subsets: { keyword: { queries, splits } },
+  };
+}
+
+function answered(
+  queries: readonly QueryRow[],
+  answers: NonNullable<SubsetRows['answers']>,
+  documents: Declaration['documents'],
+): Declaration {
+  return {
+    salt,
+    documents,
+    subsets: { duplicates: { queries, answers, splits: bothRoles } },
+  };
+}
+
+test('a frozen query keeps its text, time, release, side and group whatever the View says of it now, and a new query has the name of the draft', async () => {
+  await using scratch = await scratchFolder();
+  const q3 = query('q3', devGroup);
+  const { release, folder } = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2, q3])),
+  );
+  const frozenDev = await readSplit(folder, 'keyword', 'dev');
+  const frozenTest = await readSplit(folder, 'keyword', 'test');
+
+  const lock = await build(
+    scratch.path,
+    keyword([
+      query('q1', 'group-9', { text: 'changed', at: '2026-12-09T00:00:00Z' }),
+      query('q2', testGroup, { reason: 'too short' }),
+      query('q4', otherDevGroup),
+    ]),
+  );
+
+  const output = join(scratch.path, 'output');
+  assert.notEqual(lock.release, release);
+  assert.deepEqual(await readSplit(output, 'keyword', 'dev'), {
+    ...frozenDev,
+    q4: {
+      text: 'q4 alone',
+      at: '2026-12-01T10:00:00.000Z',
+      release: lock.release,
+      role: 'dev',
+      group: otherDevGroup,
+    },
+  });
+  assert.deepEqual(Object.keys(frozenDev), ['q1', 'q3']);
+  assert.deepEqual(await readSplit(output, 'keyword', 'test'), frozenTest);
+  assert.deepEqual(lock.funnel, { gold_keyword_queries: {} });
+});
+
+test('the drafts on the day of a frozen release are .2 and then .3, and a query keeps its first release', async () => {
+  await using scratch = await scratchFolder();
+  const first = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2])),
+  );
+  const second = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2, query('q3', devGroup)])),
+  );
+
+  const third = await build(
+    scratch.path,
+    keyword([query('q4', otherDevGroup)]),
+  );
+
+  assert.equal(second.release, `${first.release}.2`);
+  assert.equal(third.release, `${first.release}.3`);
+  const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
+  assert.deepEqual(
+    Object.entries(dev).map(([id, { release }]) => [id, release]),
+    [
+      ['q1', first.release],
+      ['q3', second.release],
+      ['q4', third.release],
+    ],
+  );
+});
+
+test('a new query takes the side of the frozen query of its group, although its salt hashes the group to the other side', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(scratch.path, await build(scratch.path, keyword([q1, q2])));
+  const groups = new View({
+    into: new SQLiteDestination({ path: join(scratch.path, 'unused') }),
+    name: 'unused',
+    description: 'Not read.',
+    columns: { query_id: 'A query.' },
+    sql: 'SELECT 1 AS query_id',
+  });
+  const otherSalt = 'salt-0';
+  const hashed = await new GroupRoles({
+    salt: otherSalt,
+    devShare: 0.5,
+    groups,
+  }).compute([devGroup]);
+  assert.deepEqual(hashed, [{ value: { role: 'test' } }]);
+
+  await build(scratch.path, {
+    ...keyword([query('q3', devGroup)]),
+    salt: otherSalt,
+  });
+
+  const output = join(scratch.path, 'output');
+  assert.deepEqual(Object.keys(await readSplit(output, 'keyword', 'dev')), [
+    'q1',
+    'q3',
+  ]);
+  assert.deepEqual(Object.keys(await readSplit(output, 'keyword', 'test')), [
+    'q2',
+  ]);
+});
+
+test('a new query takes the side of a frozen query that is in its group under a new key', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(scratch.path, await build(scratch.path, keyword([q1, q2])));
+
+  await build(
+    scratch.path,
+    keyword([query('q2', otherDevGroup), query('q3', otherDevGroup)]),
+  );
+
+  const held = await readSplit(join(scratch.path, 'output'), 'keyword', 'test');
+  assert.deepEqual(Object.keys(held), ['q2', 'q3']);
+  assert.equal(held['q2']?.['group'], testGroup);
+  assert.equal(held['q3']?.['group'], otherDevGroup);
+});
+
+test('a new query whose group holds a frozen dev query and a frozen test query is refused', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(scratch.path, await build(scratch.path, keyword([q1, q2])));
+
+  const { failures } = await fail(
+    scratch.path,
+    keyword([
+      query('q1', 'joined'),
+      query('q2', 'joined'),
+      query('q3', 'joined'),
+    ]),
+  );
+
+  assert.deepEqual(failures, [
+    {
+      check: 'query-on-two-sides',
+      rows: ['The query q3 of gold_keyword_queries is in dev and in test.'],
+    },
+  ]);
+});
+
+test('a frozen query that another subset takes keeps its side there', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(scratch.path, await build(scratch.path, keyword([q1, q2])));
+  const { subsets, ...rest } = keyword([q2]);
+
+  const lock = await build(scratch.path, {
+    ...rest,
+    subsets: {
+      ...subsets,
+      similar: { queries: [query('q1', testGroup), q2], splits: bothRoles },
+    },
+  });
+
+  const output = join(scratch.path, 'output');
+  assert.deepEqual(Object.keys(await readSplit(output, 'similar', 'dev')), [
+    'q1',
+  ]);
+  assert.deepEqual(lock.splits['similar'], { dev: 1, test: 1 });
+});
+
+test('closed, newest and the name of a frozen release each take their queries, and an unknown name is refused', async () => {
+  await using scratch = await scratchFolder();
+  const { release } = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2])),
+  );
+  const queries = [q1, q2, query('q3', devGroup)];
+  const splitsNaming = (name: string) =>
+    [
+      { name: 'every', role: 'dev', releases: 'all' },
+      { name: 'frozen', role: 'dev', releases: 'closed' },
+      { name: 'fresh', role: 'dev', releases: 'newest' },
+      { name: 'named', role: 'dev', releases: [name] },
+    ] as const;
+
+  await build(scratch.path, keyword(queries, splitsNaming(release)));
+  const unknown = await fail(
+    scratch.path,
+    keyword(queries, splitsNaming('2020-01-01')),
+  );
+
+  const output = join(scratch.path, 'output');
+  const taken = async (split: string) =>
+    Object.keys(await readSplit(output, 'keyword', split));
+  assert.deepEqual(await taken('every'), ['q1', 'q3']);
+  assert.deepEqual(await taken('frozen'), ['q1']);
+  assert.deepEqual(await taken('fresh'), ['q3']);
+  assert.deepEqual(await taken('named'), ['q1']);
+  assert.match(
+    unknown.message,
+    /Split named names 2020-01-01, and the dataset has only /,
+  );
+});
+
+test('the splits of a frozen release are those of its card, and a subset that is no longer declared is ignored', async () => {
+  await using scratch = await scratchFolder();
+  const splits = [
+    { name: 'tune', role: 'dev', releases: 'all' },
+    { name: 'confirm', role: 'test', releases: 'all' },
+  ] as const;
+  const { subsets, ...rest } = keyword([q1, q2], splits);
+  await freeze(
+    scratch.path,
+    await build(scratch.path, {
+      ...rest,
+      subsets: {
+        ...subsets,
+        old: { queries: [query('q9', devGroup)], splits: bothRoles },
+      },
+    }),
+  );
+
+  const lock = await build(scratch.path, keyword([]));
+
+  const output = join(scratch.path, 'output');
+  assert.deepEqual(lock.splits, { keyword: { dev: 1, test: 1 } });
+  assert.deepEqual(Object.keys(await readSplit(output, 'keyword', 'dev')), [
+    'q1',
+  ]);
+});
+
+test('a frozen query keeps its answers, and a removed document that one names stays in the corpus', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(
+    scratch.path,
+    await build(
+      scratch.path,
+      answered(
+        [q1, q2],
+        [
+          ['q1', 'd1'],
+          ['q1', 'd2'],
+          ['q2', 'd2'],
+        ],
+        { d1: 'The first', d2: 'The second', d3: 'The third' },
+      ),
+    ),
+  );
+
+  await build(
+    scratch.path,
+    answered(
+      [q1, query('q4', devGroup)],
+      [
+        ['q1', 'd4'],
+        ['q4', 'd4'],
+        ['q2', 'd4'],
+      ],
+      { d2: 'The second, changed', d4: 'The fourth' },
+    ),
+  );
+
+  const output = join(scratch.path, 'output');
+  const dev = await readAnswered(output, 'duplicates', 'dev');
+  const held = await readAnswered(output, 'duplicates', 'test');
+  assert.deepEqual(dev.answers, { q1: ['d1', 'd2'], q4: ['d4'] });
+  assert.deepEqual(held.answers, { q2: ['d2'] });
+  assert.equal(dev.corpus.size, 3);
+  assert.deepEqual(await dev.corpus.get('d1'), {
+    title: undefined,
+    text: 'The first',
+  });
+  assert.equal((await dev.corpus.get('d2'))?.text, 'The second, changed');
+});
+
+async function assertCopyRefused(
+  harm: (folder: string) => Promise<void>,
+  row: RegExp,
+) {
+  await using scratch = await scratchFolder();
+  const { folder } = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2])),
+  );
+  await build(scratch.path, keyword([q1, q2]));
+  const output = join(scratch.path, 'output');
+  const before = await snapshot(output);
+  await harm(folder);
+
+  const { name, failures } = await fail(
+    scratch.path,
+    keyword([q1, q2], [{ name: 'dev', role: 'dev', releases: ['unknown'] }]),
+  );
+
+  assert.equal(name, 'ReleaseRefused');
+  assert.deepEqual(
+    failures.map(({ check, rows }) => [check, rows.length]),
+    [['published-copy-changed', 1]],
+  );
+  assert.match(failures[0]?.rows[0] ?? '', row);
+  assert.equal(await snapshot(output), before);
+}
+
+test('a changed byte in a frozen file refuses the build with published-copy-changed alone, and the old output stays', async () => {
+  await assertCopyRefused(async (folder) => {
+    const file = join(folder, 'queries/keyword/dev.parquet');
+    const bytes = await readFile(file);
+    bytes.writeUInt8(bytes.readUInt8(40) ^ 1, 40);
+    await writeFile(file, bytes);
+  }, /^The copy of \S+ in owner\/gold at [0-9a-f]{40} has another queries\/keyword\/dev\.parquet than its record: sha256 /);
+});
+
+test('a missing frozen file refuses the build with published-copy-changed alone, and the old output stays', async () => {
+  await assertCopyRefused(
+    (folder) => rm(join(folder, 'queries/keyword/dev.parquet')),
+    /^The copy of \S+ in owner\/gold at [0-9a-f]{40} has no queries\/keyword\/dev\.parquet\.$/,
+  );
+});
+
+test('a missing frozen card refuses the build with published-copy-changed alone, and the old output stays', async () => {
+  await assertCopyRefused(
+    (folder) => rm(join(folder, 'README.md')),
+    /^The copy of \S+ in owner\/gold at [0-9a-f]{40} has no README\.md\.$/,
+  );
+});
+
+test('two frozen releases that give one query two sides are refused', async () => {
+  await using scratch = await scratchFolder();
+  const one = await build(scratch.path, keyword([q1, q2]));
+  const other = join(scratch.path, 'other');
+  await rename(join(scratch.path, 'output'), other);
+  const two = await build(scratch.path, keyword([query('q1', testGroup), q2]));
+  await freeze(scratch.path, two);
+  await rename(other, join(scratch.path, 'output'));
+  await freeze(
+    scratch.path,
+    new ReleaseLock({ ...one, release: '2020-01-01' }).toJSON(),
+  );
+
+  const { failures } = await fail(scratch.path, keyword([q2]));
+
+  assert.deepEqual(failures, [
+    {
+      check: 'query-on-two-sides',
+      rows: ['The query q1 of gold_keyword_queries is in dev and in test.'],
+    },
+  ]);
+});
+
+test('the tenth release of a day comes after the ninth, so a query of both has the text of the ninth', async () => {
+  await using scratch = await scratchFolder();
+  const nine = await build(scratch.path, keyword([q1, q2]));
+  await rename(join(scratch.path, 'output'), join(scratch.path, 'nine'));
+  const ten = await build(
+    scratch.path,
+    keyword([{ ...q1, text: 'the tenth' }, q2]),
+  );
+  await freeze(
+    scratch.path,
+    new ReleaseLock({ ...ten, release: '2020-01-01.10' }).toJSON(),
+  );
+  await rename(join(scratch.path, 'nine'), join(scratch.path, 'output'));
+  await freeze(
+    scratch.path,
+    new ReleaseLock({ ...nine, release: '2020-01-01.9' }).toJSON(),
+  );
+
+  await build(scratch.path, keyword([]));
+
+  const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
+  assert.equal(dev['q1']?.['text'], 'q1 alone');
+});
+
+test('a record with a wrong name, commit, digest or field, or that is not JSON, is refused and named', async () => {
+  await using scratch = await scratchFolder();
+  const lock = await build(scratch.path, keyword([q1, q2]));
+  const { record, commit } = await freeze(scratch.path, lock);
+  const refuseRecord = async (path: string, content: string) => {
+    await rm(join(scratch.path, 'releases'), { recursive: true });
+    await mkdir(join(scratch.path, 'releases'));
+    await writeFile(path, content);
+    return await fail(scratch.path, keyword([q1, q2]));
+  };
+  const renamed = join(scratch.path, 'releases', '2020-01-01.json');
+
+  const refusals = [
+    [renamed, await refuseRecord(renamed, JSON.stringify({ commit, lock }))],
+    [
+      record,
+      await refuseRecord(record, JSON.stringify({ commit: 'main', lock })),
+    ],
+    [
+      record,
+      await refuseRecord(
+        record,
+        JSON.stringify({ commit, lock: { ...lock, asOf: 'another' } }),
+      ),
+    ],
+    [
+      record,
+      await refuseRecord(
+        record,
+        JSON.stringify({ commit, lock, note: 'more' }),
+      ),
+    ],
+    [record, await refuseRecord(record, 'not JSON')],
+  ] as const;
+
+  assert.deepEqual(
+    refusals.map(([path, { name, message }]) => [
+      name,
+      message.startsWith(`${path} `),
+    ]),
+    refusals.map(() => ['InvalidReleaseLock', true]),
+  );
+});
+
+test('a release that Hugging Face does not have stops the build with the words of hf', async () => {
+  await using scratch = await scratchFolder();
+  const { folder } = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2])),
+  );
+  await rm(folder, { recursive: true });
+
+  const { message } = await fail(scratch.path, keyword([q1, q2]));
+
+  assert.match(message, /Local entry not found/);
+});
+
+test('two builds of one point over a frozen release give the same digest and the same bytes', async () => {
+  await using scratch = await scratchFolder();
+  const documents = { d1: 'The first', d2: 'The second' };
+  await freeze(
+    scratch.path,
+    await build(
+      scratch.path,
+      answered(
+        [q1, q2],
+        [
+          ['q1', 'd1'],
+          ['q2', 'd2'],
+        ],
+        documents,
+      ),
+    ),
+  );
+  const one = join(scratch.path, 'one');
+  const other = join(scratch.path, 'another');
+
+  const outcome = await run(
+    scratch.path,
+    answered([query('q3', devGroup)], [['q3', 'd3']], { d3: 'The third' }),
+    [one, other],
+  );
+
+  assert.ok('locks' in outcome, JSON.stringify(outcome));
+  const [first, second] = outcome.locks;
+  assert.equal(first?.digest, second?.digest);
+  assert.equal(first?.tables['corpus.parquet']?.rows, 3);
+  assert.equal(await snapshot(one), await snapshot(other));
+});

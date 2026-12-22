@@ -15,10 +15,9 @@ import { DirFileSystem } from '@zukhruf/fs';
 import { gradeAnswers } from './draft-answers.ts';
 import { loadCorpus } from './draft-corpus.ts';
 import type { DraftRelease, DraftSubset } from './draft-release.ts';
+import { card } from './published-copy.ts';
 import { PublishedQueryFormat } from './published-query.ts';
 import { ReleaseLock } from './release-lock.ts';
-
-const card = 'README.md';
 
 function queriesPath(subset: string, split: string) {
   return `queries/${subset}/${split}.parquet`;

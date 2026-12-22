@@ -1,10 +1,6 @@
 # @agent-backlog/datasets
 
-> **Built except `DatasetBuilder`.** Ezz accepted the API on paper on 2026-12-18 (#8990). `Release`, `GroupRoles`, `Split`, `Subset` and `ReleaseLock` are built and exported; `DatasetBuilder` is not built yet (#9393), so its signature, `build` and the errors `ReleaseRefused`, `UnknownRelease` and `ReleaseClosed` are still on paper.
-
-> **Changed on 2026-12-22, not in the API below yet.** Ezz ruled that `build` creates the release by itself, named by its date: a project declares no `Release` and no cut-off, the upload freezes a draft, and `build` takes no release name. So `releases`, `cutOff`, `UnknownRelease` and `ReleaseClosed` below go when `DatasetBuilder` is built (#9393; [docs/dataset-framework.md](../../docs/dataset-framework.md), rulings of 2026-12-22).
-
-Builds a versioned evaluation dataset from raw sources in three layers, and writes each release as a Hugging Face dataset folder with a lock file. The layers are bronze (the source as it was copied), silver (facts of the domain) and gold (one consumer's shape). [elt](https://github.com/ezzabuzaid/elt) runs the copies and the derived tables; `@zukhruf/evals` writes the Hugging Face layout and card. This package adds what turns tables into a dataset release: releases, roles, splits, subsets, the gates and the lock file.
+Builds a versioned evaluation dataset from raw sources in three layers, and writes each release as a Hugging Face dataset folder with a lock file. The layers are bronze (the source as it was copied), silver (facts of the domain) and gold (one consumer's shape). [elt](https://github.com/ezzabuzaid/elt) runs the copies and the derived tables; `@zukhruf/evals` writes the Hugging Face layout and card. This package adds what turns tables into a dataset release: the sides (`dev` and `test`), splits, subsets, releases, the checks and the lock file.
 
 The words in these documents have one meaning each. See the glossary in [GLOSSARY.md](./GLOSSARY.md).
 
@@ -12,125 +8,135 @@ The standing guide is [docs/dataset-framework.md](../../docs/dataset-framework.m
 
 ## Declare a dataset
 
-A project declares one `DatasetBuilder` for each dataset it publishes. Every part is built with `new` where you can see it.
+One file declares one dataset and default-exports it. It imports the SQL views that hold the corpus, the queries and the answers.
 
 ```ts
-import { SQLiteDestination } from '@eltjs/elt-sqlite';
-
 import {
   DatasetBuilder,
   GroupRoles,
-  Release,
   Split,
   Subset,
 } from '@agent-backlog/datasets';
 
-const warehouse = new SQLiteDestination({ path: 'output/warehouse.sqlite' });
+import { destination } from '../../destination.ts';
+import duplicateGroups from '../../silver/duplicate-groups.ts';
+import corpus from './corpus.ts';
+import qrels from './qrels.ts';
+import queries from './queries.ts';
 
-export const search = new DatasetBuilder({
-  name: 'agent-backlog-search',
-  warehouse,
-  releases: [
-    new Release({
-      name: '2026-12',
-      cutOff: new Date('2026-12-31T23:59:59.999Z'),
-    }),
-  ],
-  roles: new GroupRoles({
-    salt: 'agent-backlog-search',
-    devShare: 0.5,
-    groups: queryGroups, // a silver table: (query_id, group_key)
-  }),
-  subsets: [
-    new Subset({
-      name: 'search',
-      corpus,
-      queries: searchQueries, // no qrels: the evaluation judges this dataset
-      splits: [
-        new Split({ name: 'dev', role: 'dev' }),
-        new Split({ name: 'test', role: 'test', releases: 'closed' }),
-        new Split({ name: 'fresh', role: 'test', releases: 'newest' }),
-      ],
-    }),
-  ],
-  checks, // views of failing rows, severity warn | error (shape not on paper yet, #9393)
-  card: { prose: 'search-card.md' }, // the only hand-written part
-  output: 'output/agent-backlog-search',
-});
-
-export const duplicates = new DatasetBuilder({
+export default new DatasetBuilder({
   name: 'agent-backlog-duplicates',
-  // the same warehouse; its own releases, roles, checks, card and output
+  warehouse: destination,
+  roles: new GroupRoles({
+    salt: 'agent-backlog-duplicates',
+    devShare: 0.5,
+    groups: duplicateGroups, // a silver table: (query_id, group_key)
+  }),
   subsets: [
     new Subset({
       name: 'duplicate',
       corpus,
-      queries: duplicateQueries,
-      qrels: duplicateQrels, // this dataset ships its answers
+      queries,
+      qrels, // leave it out when the dataset ships no answers
       splits: [
         new Split({ name: 'dev', role: 'dev' }),
         new Split({ name: 'test', role: 'test' }),
       ],
     }),
   ],
+  repo: 'ezzabuzaid/agent-backlog-duplicates',
+  releases: 'releases/agent-backlog-duplicates', // one record for each upload, in git
+  card: { prose: 'src/gold/duplicates/card.md' }, // the only hand-written part
+  output: 'output/agent-backlog-duplicates',
 });
 ```
 
-The project runs its elt `Pipeline` once, which copies the sources and refreshes the derived tables, and then calls `build` on each builder.
-
-The example declares `warehouse` with no bronze copies. [Build the bronze layer of a dataset](./docs/recipes/build-the-bronze-layer-of-a-dataset.md) gives them.
-
-## Build a release
+The builder is an elt `CompositeDataset`. The project puts it in the `derived` list of its one pipeline, after the silver tables, and it brings the views of its subsets with it:
 
 ```ts
-const lock = await search.build({ release: '2026-12', clock });
-// → output/agent-backlog-search/  (HF parquet layout, README.md card, release.lock.json)
+export default new Pipeline({
+  // …
+  derived: [duplicatePairs, duplicateGroups, duplicates],
+});
 ```
 
-`build` refuses to write the folder when a blocking check fails, and the lock file lists every check result.
+A view gives these columns, by name:
+
+| View    | Columns                                                                                         |
+| ------- | ----------------------------------------------------------------------------------------------- |
+| corpus  | `_id`, `title` (or NULL), `text`                                                                |
+| queries | `_id`, `text`, `at` (ISO time), `kept` (0 or 1), `reason` (why a row with `kept` 0 is left out) |
+| qrels   | `query-id`, `corpus-id`, `score`                                                                |
+| groups  | `query_id`, `group_key`                                                                         |
+
+## Build a draft
+
+```ts
+await pipeline.run();
+const lock = await duplicates.build();
+```
+
+`build` writes a draft into `output`, named by the date of the data it read:
+
+```
+output/agent-backlog-duplicates/
+  README.md                       the card: the prose, and the files of each split
+  corpus.parquet
+  queries/duplicate/dev.parquet   and test.parquet
+  qrels/duplicate/dev.parquet     and test.parquet
+  release.lock.json               counts, the sha256 of each file, what was left out and why, the checks
+```
+
+The next build replaces the draft. When a build fails or a check refuses it, the folder stays as it was.
+
+## Freeze a release
+
+An upload of `output` freezes the draft. It leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group and answers. Only a query that no frozen release holds gets a side, and it follows its group when the group has a frozen query. A second draft on the day of a frozen release is `<date>.2`.
+
+The upload itself is no part of this package: the `hf` CLI does it.
+
+## The checks
+
+`build` runs four checks before it writes. Three refuse the draft with `ReleaseRefused`:
+
+| Check                    | Fails when                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `query-on-two-sides`     | a query is on `dev` and on `test`                                                                                   |
+| `missing-or-doubled-row` | an id is there twice, a query has no group or no answer, or an answer names a query or a document that is not there |
+| `published-copy-changed` | a file of a frozen release is missing or differs from its record                                                    |
+
+One warns, and the lock counts it: `near-duplicates-on-two-sides`, two queries with almost the same words (token Jaccard 0.6 or more) on different sides.
+
+## Errors
+
+| Error                | When                                                                                                                                                                                                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                         |
+| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, or a split that names a release that does not exist. Fix the declaration. |
+| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                               |
 
 ## Prove a build is deterministic
 
 ```ts
-const again = await search.build({ release: '2026-12', clock });
-assert.deepEqual(again.digest, lock.digest);
+const again = await duplicates.build();
+assert.equal(again.digest, lock.digest);
 ```
 
-Two builds of one release read bronze as of the same point with the same rule fingerprints, so their locks are equal.
-
-## What happens underneath
-
-| Call                       | Underneath                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new DatasetBuilder(…)`    | validates names only: the releases that each subset's splits name exist, and every subset name is unique. No I/O.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `build({ release })`       | The project has run its pipeline. 1. reads each closed release at its pinned commit and checks the files against the sha256 in its lock ([ADR 0007](./docs/adr/0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md)). 2. reads the warehouse as of one point (elt as-of reading). 3. gives the open release the queries up to its cut-off that no closed release holds, so a late query joins it. 4. takes the role and group of a released query from its release, and computes a role with `GroupRoles` only for a group with no released query. Its tables carry the name of the dataset, so two builders share one warehouse. 5. runs every check: reads its `View` of failing rows; a blocking error stops here with `ReleaseRefused`. 6. writes each subset and split through `HfDatasetLayout`, the card through `DatasetCard` plus `card.md`. 7. writes `release.lock.json`. |
-| `new ReleaseLock(content)` | copies and freezes the content, and sets `digest` to the sha256 of its canonical JSON (keys sorted at every depth), so two equal contents give one digest whatever their key order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `lock.write(path)`         | writes `toJSON()` (the content and its digest) as 2-space JSON plus a newline.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `ReleaseLock.read(path)`   | parses the file, validates every field, hashes the content's canonical JSON again and throws `InvalidReleaseLock` when it differs from the stored digest.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-
-## Errors
-
-| Error                | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ReleaseRefused`     | a blocking check failed. Read `failures` (each check's failing rows are the rows of its view) and fix the data or the rule.                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `UnknownRelease`     | `build({ release })` names no declared release. Declare it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `ReleaseClosed`      | the release's cut-off is past and its lock exists with another digest. A closed release never changes: declare a new release.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `InvalidReleaseLock` | `ReleaseLock.read` finds a file that is not JSON, lacks a field, or whose content does not hash to its stored digest. The lock is damaged: build the open release again, or take a closed release's lock from git.                                                                                                                                                                                                                                                                                                                                                                       |
-| `InvalidDeclaration` | a declaration makes no sense: a `Release` with an empty name or an invalid cut-off; a `GroupRoles` whose `devShare` is not strictly between 0 and 1; a `Split` with an empty name or one that is not a Hugging Face split name (letters, digits and `_`, joined by `.`), a role other than `dev` or `test`, or a release list that is empty or names one twice; a `Subset` with an empty name or one that is not a Hugging Face config name (letters, digits, `-` and `_`), with no split, or with two splits of one name. Fix the declaration; it is thrown by `new`, before any build. |
+Two builds from one point of the warehouse give one digest and the same bytes. Each run of the pipeline moves the point, also when it copies nothing new.
 
 ## What the package does not do
 
-- **It does not copy, derive tables, read as of a point, partition, keep lineage or redact.** elt does these ([ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md)).
+- **It does not copy, derive tables, read as of a point or redact.** elt does these ([ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md)).
 - **It does not write the Hugging Face layout or card.** `@zukhruf/evals` does (card metadata fields: zukhruf #9389).
-- **It does not upload.** The `hf` CLI does, as an Nx target.
-- **It does not schedule, and has no UI, Python runtime or distributed runner.** It never will.
+- **It does not upload, and it does not judge.** The `hf` CLI uploads, and the evaluation judges.
+- **It does not look for secrets yet** (#9395). No dataset is uploaded before it does.
 
 ## Who uses it
 
-| Consumer                                                              | How                                       | Record |
-| --------------------------------------------------------------------- | ----------------------------------------- | ------ |
-| agent-backlog `apps/eval/dataset-builder` (first)                     | everything above                          | #8990  |
-| agent-plugin memory-curator eval (later, after the move to littlebit) | `DatasetBuilder`, `GroupRoles`, `Release` | #9370  |
+| Consumer                                                              | How                            | Record |
+| --------------------------------------------------------------------- | ------------------------------ | ------ |
+| agent-backlog `apps/eval/dataset-builder` (first)                     | everything above               | #8990  |
+| agent-plugin memory-curator eval (later, after the move to littlebit) | `DatasetBuilder`, `GroupRoles` | #9370  |
 
 ## The same concepts in other systems
 
@@ -138,12 +144,12 @@ Two builds of one release read bronze as of the same point with the same rule fi
 | ---------------- | -------------------------- | --------------------------- | ------------------------------------------------------------------- |
 | `DatasetBuilder` | `DatasetBuilder`           | `DatasetBuilder`            | `Definitions` / dbt project                                         |
 | `build`          | `download_and_prepare`     | `tfds build`                | materialize / `dbt build`                                           |
-| `Release`        | `Version`                  | `VERSION` + `RELEASE_NOTES` | —                                                                   |
+| a release        | `Version`                  | `VERSION` + `RELEASE_NOTES` | —                                                                   |
 | `ReleaseLock`    | `download_checksums`       | `checksums.tsv`             | DVC `dvc.lock`                                                      |
 | `Subset`         | `BuilderConfig`            | `BuilderConfig`             | —                                                                   |
 | `Split`          | `Split`, `ReadInstruction` | split dict                  | —                                                                   |
 | `GroupRoles`     | —                          | —                           | sklearn `GroupShuffleSplit(groups)`, ML.NET `samplingKeyColumnName` |
-| `DatasetCheck`   | `VerificationMode`         | —                           | `AssetCheckSpec` + severity + `blocking` / dbt test `severity`      |
+| the checks       | `VerificationMode`         | —                           | Dagster asset checks, dbt tests                                     |
 
 ## Why no npm package does this
 
@@ -152,32 +158,29 @@ Searched on 2026-12-18 (`registry.npmjs.org/-/v1/search`): `keywords:stdlib data
 ## API
 
 ```ts
-export class DatasetBuilder {
+export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
   constructor(options: {
     name: string;
-    warehouse: SQLiteDestination; // every layer, read as of one point; the project's pipeline has filled it
-    releases: readonly Release[];
+    warehouse: SQLiteDestination; // the project's pipeline has filled it
     roles: GroupRoles;
-    subsets: readonly Subset[];
-    checks: readonly DatasetCheck[]; // this package's own type; its shape is not on paper yet (#9393)
+    subsets: readonly Subset[]; // one or more
+    repo: string; // owner/name on Hugging Face
+    releases: string; // the folder with one record for each upload
     card: { prose: string }; // path of card.md
-    output: string; // the folder `publish` uploads
+    output: string; // the folder that an upload sends
   });
-  build(options: {
-    release: string;
-    clock: Clock;
-    signal?: AbortSignal;
-  }): Promise<ReleaseLock>;
+  readonly output: string;
+  build(): Promise<ReleaseLock>;
 }
 
-export class Release {
-  constructor(options: { name: string; cutOff: Date });
-  readonly name: string;
-  readonly cutOff: Date; // a query belongs to the first release whose build saw it; a late query joins the next open release
+export class ReleaseRefused extends Error {
+  readonly failures: readonly {
+    readonly check: string;
+    readonly rows: readonly string[];
+  }[];
 }
 
 export class GroupRoles extends UniformRule {
-  // an elt rule: one row in, one row out
   constructor(options: {
     salt: string;
     devShare: number;
@@ -207,35 +210,23 @@ export class Subset {
 
 export class ReleaseLock {
   readonly release: string;
-  readonly asOf: string; // the bronze as-of point
+  readonly asOf: string; // the point of the warehouse that was read
   readonly rules: Readonly<Record<string, string>>; // table → rule fingerprint
-  readonly tables: Readonly<Record<string, { rows: number; sha256: string }>>;
+  readonly tables: Readonly<Record<string, { rows: number; sha256: string }>>; // by file
   readonly splits: Readonly<Record<string, Readonly<Record<string, number>>>>; // subset → split → queries
-  readonly funnel: Readonly<Record<string, Readonly<Record<string, number>>>>; // table → reason → rows not kept
+  readonly funnel: Readonly<Record<string, Readonly<Record<string, number>>>>; // view → reason → rows left out
   readonly checks: readonly {
     name: string;
     severity: 'warn' | 'error';
     failing: number;
   }[];
   readonly digest: string; // sha256 of all of the above
-  constructor(content: {
-    release: string;
-    asOf: string;
-    rules: Record<string, string>;
-    tables: Record<string, { rows: number; sha256: string }>;
-    splits: Record<string, Record<string, number>>;
-    funnel: Record<string, Record<string, number>>;
-    checks: readonly {
-      name: string;
-      severity: 'warn' | 'error';
-      failing: number;
-    }[];
-  }); // computes the digest from the content
   write(path: string): Promise<void>;
-  toJSON(): object; // the content's fields and digest, what write stores
   static read(path: string): Promise<ReleaseLock>;
 }
 ```
+
+A split takes the queries of its role from `all` releases, from the frozen ones (`closed`), from the draft alone (`newest`), or from the releases it names. A split with no query is not in the folder, and the lock counts 0 for it.
 
 ## Documentation
 
@@ -245,15 +236,17 @@ export class ReleaseLock {
 
 **Recipes**
 
+- [Build a dataset end to end](./docs/recipes/build-a-dataset-end-to-end.md)
 - [Build the bronze layer of a dataset](./docs/recipes/build-the-bronze-layer-of-a-dataset.md)
 
 **Decisions**
 
 - [ADR 0001](./docs/adr/0001-the-package-is-named-datasets-and-its-classes-follow-hugging-face-tfds-dagster-and-dbt.md): the package is named datasets, and its classes follow Hugging Face, TFDS, Dagster and dbt.
 - [ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md): a dataset builder composes an elt pipeline and owns no SQL engine (superseded in part by ADR 0008: a builder takes no pipeline).
-- [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006, ADR 0007 and ADR 0008).
-- [ADR 0004](./docs/adr/0004-a-build-reads-bronze-as-of-the-release-point-and-writes-a-release-lock.md): a build reads bronze as of the release point and writes a release lock (superseded in part by ADR 0007 and ADR 0008).
+- [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006 to ADR 0009).
+- [ADR 0004](./docs/adr/0004-a-build-reads-bronze-as-of-the-release-point-and-writes-a-release-lock.md): a build reads bronze as of the release point and writes a release lock (superseded in part by ADR 0007 to ADR 0009).
 - [ADR 0005](./docs/adr/0005-rules-tag-rows-and-a-blocking-check-stops-the-build-before-it-writes.md): rules tag rows, and a blocking check stops the build before it writes (superseded in part on 2026-12-22: the checks run in `build`, and the list of blocking checks changed).
 - [ADR 0006](./docs/adr/0006-a-query-joins-the-first-release-whose-build-saw-it.md): a query joins the first release whose build saw it.
 - [ADR 0007](./docs/adr/0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md): a closed release is its published copy, and the next build reads its roles from there.
 - [ADR 0008](./docs/adr/0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md): a builder describes one dataset, and each subset holds its own splits.
+- [ADR 0009](./docs/adr/0009-build-makes-the-release-and-the-upload-freezes-it.md): build makes the release, and the upload freezes it.
