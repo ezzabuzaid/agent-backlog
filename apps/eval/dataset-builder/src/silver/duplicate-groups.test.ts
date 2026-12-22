@@ -1,38 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { BacklogRepository } from '@agent-backlog/backlog-store';
+import { runSilverOnItems } from '../testing/run-silver-on-items.ts';
 
-import { runSilver } from '../testing/run-silver.ts';
-
-// Copied from build() of duplicate-pairs.test.ts; this copy takes descriptions
-// only, removes no item and reads the groups.
 async function build(folder: string, descriptions: readonly string[]) {
-  await mkdir(join(folder, '.claude', 'projects'), { recursive: true });
-  const store = new BacklogRepository(join(folder, '.agent-backlog'));
-  try {
-    for (const [at, description] of descriptions.entries())
-      store.create(
-        {
-          name: 'agent-backlog',
-          gitCommonDirectory: '/work/agent-backlog/.git',
-        },
-        {
-          title: `item ${at + 1}`,
-          description,
-          kind: 'feature',
-          workType: 'change',
-        },
-      );
-  } finally {
-    store.close();
-  }
-  await runSilver(folder);
+  await runSilverOnItems(
+    folder,
+    descriptions.map((description, at) => ({
+      title: `item ${at + 1}`,
+      description,
+    })),
+  );
 
   using database = open(join(folder, 'output/warehouse.sqlite'), {
     readOnly: true,

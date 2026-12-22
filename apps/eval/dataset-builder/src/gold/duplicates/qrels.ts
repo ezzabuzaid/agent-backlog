@@ -1,0 +1,24 @@
+import { View } from '@eltjs/elt-sqlite';
+
+import { destination } from '../../destination.ts';
+import duplicatePairs from '../../silver/duplicate-pairs.ts';
+
+export default new View({
+  into: destination,
+  name: 'gold_duplicates_qrels',
+  description:
+    'The answers of agent-backlog-duplicates: each kept pair of silver_duplicate_pairs as one judgment.',
+  columns: {
+    'query-id': 'The id of the item that asks, as text.',
+    'corpus-id': 'The id of the item that answers, as text.',
+    score: '1, since the pair is a duplicate.',
+  },
+  sql: `
+      SELECT
+        CAST(query_item_id AS TEXT) AS "query-id",
+        CAST(answer_item_id AS TEXT) AS "corpus-id",
+        1 AS score
+      FROM "${duplicatePairs.name}"
+      WHERE kept
+    `,
+});

@@ -1,43 +1,20 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { BacklogRepository } from '@agent-backlog/backlog-store';
-
-import { runSilver } from '../testing/run-silver.ts';
-
-const repository = {
-  name: 'agent-backlog',
-  gitCommonDirectory: '/work/agent-backlog/.git',
-};
+import { runSilverOnItems } from '../testing/run-silver-on-items.ts';
 
 type Note = { readonly title: string; readonly description: string };
 
-// Files each note as an item, ids from 1 in order, removes the items of
-// `removed`, and runs the silver script on that backlog.
 async function build(
   folder: string,
   notes: readonly Note[],
   removed: readonly number[] = [],
 ) {
-  await mkdir(join(folder, '.claude', 'projects'), { recursive: true });
-  const store = new BacklogRepository(join(folder, '.agent-backlog'));
-  try {
-    for (const note of notes)
-      store.create(repository, {
-        ...note,
-        kind: 'feature',
-        workType: 'change',
-      });
-    for (const id of removed) store.remove(id);
-  } finally {
-    store.close();
-  }
-  await runSilver(folder);
+  await runSilverOnItems(folder, notes, removed);
 
   using database = open(join(folder, 'output/warehouse.sqlite'), {
     readOnly: true,

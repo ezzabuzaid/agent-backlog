@@ -4,6 +4,14 @@ import { SemaphoreSlim } from '@zukhruf/async';
 
 import agentBacklog from './bronze/agent-backlog.ts';
 import codingAgentSessions from './bronze/coding-agent-sessions.ts';
+import duplicatesAnswerTexts from './gold/duplicates/answer-texts.ts';
+import duplicatesAnswers from './gold/duplicates/answers.ts';
+import duplicatesCorpus from './gold/duplicates/corpus.ts';
+import duplicatesQrels from './gold/duplicates/qrels.ts';
+import duplicatesQueries from './gold/duplicates/queries.ts';
+import searchCorpus from './gold/search/corpus.ts';
+import searchKeywordQueries from './gold/search/keyword-queries.ts';
+import searchSimilarQueries from './gold/search/similar-queries.ts';
 import backlogCalls from './silver/backlog-calls.ts';
 import backlogItems from './silver/backlog-items.ts';
 import createdItems from './silver/created-items.ts';
@@ -34,6 +42,14 @@ export default new Pipeline({
     duplicatePairs,
     duplicateGroups,
     lookupFacts,
+    searchCorpus,
+    searchKeywordQueries,
+    searchSimilarQueries,
+    duplicatesAnswers,
+    duplicatesAnswerTexts,
+    duplicatesCorpus,
+    duplicatesQueries,
+    duplicatesQrels,
   ],
   admission: new SemaphoreSlim(1),
 });
