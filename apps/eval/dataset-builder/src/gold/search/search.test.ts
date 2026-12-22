@@ -136,6 +136,8 @@ test('a keyword search and a similar search are each a query of their own table,
       at: '2026-12-19T09:00:00.000Z',
       kept: 1,
       reason: null,
+      project: 'work',
+      automated: 0,
     },
   ]);
   assert.deepEqual(rows('SELECT * FROM gold_search_similar_queries'), [
@@ -145,6 +147,8 @@ test('a keyword search and a similar search are each a query of their own table,
       at: '2026-12-19T09:00:00.000Z',
       kept: 1,
       reason: null,
+      project: 'work',
+      automated: 0,
     },
   ]);
   assert.deepEqual(rows('SELECT * FROM gold_search_corpus'), [

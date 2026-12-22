@@ -10,6 +10,13 @@ The searches that Claude Code agents ran on a backlog of software tickets, and t
 
 Each search has its time, its release, its side and its group. The group is the Claude Code session that ran it. All searches of one session are on one side.
 
+Two more fields say where a search came from, so that you can filter or weigh by them:
+
+- **project**: the folder that the session ran in, such as "zukhruf", which has nearly half of the searches.
+- **automated**: true when no person was in the session (`claude -p` or the Agent SDK). Few searches are.
+
+Both are empty when the fact is not known.
+
 ## Sides
 
 Use `dev` to tune a search tool, as often as you want. Use `test` once, to confirm a choice.
@@ -23,5 +30,5 @@ Use `dev` to tune a search tool, as often as you want. Use `test` once, to confi
 
 - **One backlog.** The tickets are one person's, about 55 code repositories, nearly all in English.
 - **Tickets change.** Their text is that of the release day, so a ticket can say more than it did when the search ran.
-- **Some searches are not real questions**, such as a bare ticket number.
+- **Nothing is left out.** Some searches are not real questions, such as a bare ticket number, and some texts repeat. Choose in your evaluation which searches count.
 - **The sides are not fully apart.** Different sessions can use the same words, so some searches in `test` are close to one in `dev`. `release.lock.json` counts them, as `near-duplicates-on-two-sides`.

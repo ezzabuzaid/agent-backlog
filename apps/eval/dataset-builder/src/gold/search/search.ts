@@ -24,6 +24,7 @@ export default new DatasetBuilder({
       name: 'search',
       corpus,
       queries: keywordQueries,
+      features: { project: 'string', automated: 'bool' },
       splits: [
         new Split({ name: 'dev', role: 'dev' }),
         new Split({ name: 'test', role: 'test' }),
@@ -33,6 +34,7 @@ export default new DatasetBuilder({
       name: 'similar',
       corpus,
       queries: similarQueries,
+      features: { project: 'string', automated: 'bool' },
       splits: [
         new Split({ name: 'dev', role: 'dev' }),
         new Split({ name: 'test', role: 'test' }),

@@ -189,7 +189,13 @@ async function readSearches(home: string, subset: string, split: string) {
   }).readTopics(new DirFileSystem(join(home, 'output/agent-backlog-search')));
   return queries
     .values()
-    .map(({ text, group, role }) => ({ text, group, role }))
+    .map(({ text, group, role, project, automated }) => ({
+      text,
+      group,
+      role,
+      project,
+      automated,
+    }))
     .toArray()
     .sort((one, other) => (String(one.text) < String(other.text) ? -1 : 1));
 }
@@ -218,30 +224,68 @@ async function hashFiles(folder: string): Promise<Record<string, string>> {
   return hashes;
 }
 
-test('each search is a query of the subset of its flag, on the side of its session', async () => {
+test('each search is a query of the subset of its flag, on the side of its session, with its project and whether it was automated', async () => {
   await using home = await draftHome();
   await runRefresh(home.path);
 
   await runDraft(home.path);
 
   assert.deepEqual(await readSearches(home.path, 'search', 'dev'), [
-    { text: 'parquet', group: OTHER_DEV_SESSION, role: 'dev' },
-    { text: 'reaper', group: DEV_SESSION, role: 'dev' },
-    { text: 'release lock', group: DEV_SESSION, role: 'dev' },
+    {
+      text: 'parquet',
+      group: OTHER_DEV_SESSION,
+      role: 'dev',
+      project: 'work',
+      automated: false,
+    },
+    {
+      text: 'reaper',
+      group: DEV_SESSION,
+      role: 'dev',
+      project: 'work',
+      automated: false,
+    },
+    {
+      text: 'release lock',
+      group: DEV_SESSION,
+      role: 'dev',
+      project: 'work',
+      automated: false,
+    },
   ]);
   assert.deepEqual(await readSearches(home.path, 'search', 'test'), [
-    { text: 'devbox timer', group: OTHER_TEST_SESSION, role: 'test' },
-    { text: 'warm start', group: TEST_SESSION, role: 'test' },
+    {
+      text: 'devbox timer',
+      group: OTHER_TEST_SESSION,
+      role: 'test',
+      project: 'work',
+      automated: false,
+    },
+    {
+      text: 'warm start',
+      group: TEST_SESSION,
+      role: 'test',
+      project: 'work',
+      automated: false,
+    },
   ]);
   assert.deepEqual(await readSearches(home.path, 'similar', 'dev'), [
     {
       text: 'sessions are lost after a restart',
       group: DEV_SESSION,
       role: 'dev',
+      project: 'work',
+      automated: false,
     },
   ]);
   assert.deepEqual(await readSearches(home.path, 'similar', 'test'), [
-    { text: 'the index is built twice', group: TEST_SESSION, role: 'test' },
+    {
+      text: 'the index is built twice',
+      group: TEST_SESSION,
+      role: 'test',
+      project: 'work',
+      automated: false,
+    },
   ]);
 });
 

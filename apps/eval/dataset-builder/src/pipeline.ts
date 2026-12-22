@@ -19,6 +19,7 @@ import lookups from './silver/lookups.ts';
 import queryGroups from './silver/query-groups.ts';
 import searchCalls from './silver/search-calls.ts';
 import searches from './silver/searches.ts';
+import sessions from './silver/sessions.ts';
 
 export default new Pipeline({
   clock: globalThis,
@@ -38,6 +39,7 @@ export default new Pipeline({
     duplicatePairs,
     duplicateGroups,
     lookupFacts,
+    sessions,
     searchDataset,
     duplicatesAnswers,
     duplicatesAnswerTexts,
