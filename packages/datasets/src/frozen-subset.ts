@@ -8,6 +8,7 @@ import {
   type PublishedQuery,
   PublishedQueryFormat,
 } from './published-query.ts';
+import type { Subset } from './subset.ts';
 
 /** What the frozen releases hold of one subset. */
 export type FrozenSubset = {
@@ -35,16 +36,19 @@ function listAnswers(qrels: Qrels): AnswerRow[] {
   );
 }
 
-async function readSplits(subset: string, { files }: PublishedCopy) {
+async function readSplits(
+  { name, features }: Subset,
+  { files }: PublishedCopy,
+) {
   const published = await readCard(files);
-  const splits = published.dataFiles(`${subset}-queries`)?.keys() ?? [];
-  const judged = published.names().includes(`${subset}-qrels`);
+  const splits = published.dataFiles(`${name}-queries`)?.keys() ?? [];
+  const judged = published.names().includes(`${name}-qrels`);
   return await Promise.all(
     [...splits].map(async (split) => {
       const layout = new HfDatasetLayout({
-        subset,
+        subset: name,
         split,
-        queries: new PublishedQueryFormat(),
+        queries: new PublishedQueryFormat(features),
       });
       if (!judged) {
         const { queries } = await layout.readTopics(files);
@@ -58,7 +62,7 @@ async function readSplits(subset: string, { files }: PublishedCopy) {
           const document = await corpus.get(id);
           if (document === undefined)
             throw new Error(
-              `The split ${split} of ${subset} in ${files.root} has an answer ${id}, which its corpus does not have.`,
+              `The split ${split} of ${name} in ${files.root} has an answer ${id}, which its corpus does not have.`,
             );
           const { title, text } = document;
           return { _id: id, title: title ?? null, text };
@@ -70,7 +74,7 @@ async function readSplits(subset: string, { files }: PublishedCopy) {
 }
 
 export async function readFrozenSubset(
-  subset: string,
+  subset: Subset,
   copies: readonly PublishedCopy[],
 ): Promise<FrozenSubset> {
   const splits = (

@@ -1,6 +1,13 @@
 import type { QueryFormat } from '@zukhruf/evals/ranking';
 import z from 'zod';
 
+import {
+  type FeatureValues,
+  type Features,
+  featureFields,
+  publishedFeatures,
+} from './query-features.ts';
+
 const publishedQuery = z.object({
   text: z.string(),
   at: z.string(),
@@ -9,26 +16,39 @@ const publishedQuery = z.object({
   group: z.string(),
 });
 
-export type PublishedQuery = Readonly<z.infer<typeof publishedQuery>>;
+export type PublishedQuery = Readonly<z.infer<typeof publishedQuery>> & {
+  readonly features: FeatureValues;
+};
+
+const ownFields = publishedQuery.keyof().options.map(
+  (name) =>
+    [
+      {
+        name,
+        type: 'BYTE_ARRAY',
+        converted_type: 'UTF8',
+        repetition_type: 'REQUIRED',
+      },
+    ] as const,
+);
 
 export class PublishedQueryFormat implements QueryFormat<PublishedQuery> {
-  readonly fields = publishedQuery.keyof().options.map(
-    (name) =>
-      [
-        {
-          name,
-          type: 'BYTE_ARRAY',
-          converted_type: 'UTF8',
-          repetition_type: 'REQUIRED',
-        },
-      ] as const,
-  );
+  readonly fields: QueryFormat<PublishedQuery>['fields'];
+  readonly #features: z.ZodType<FeatureValues>;
 
-  parse(row: Readonly<Record<string, unknown>>): PublishedQuery {
-    return publishedQuery.parse(row);
+  constructor(features: Features) {
+    this.fields = [...ownFields, ...featureFields(features)];
+    this.#features = publishedFeatures(features);
   }
 
-  stringify({ text, at, release, role, group }: PublishedQuery) {
-    return { text, at, release, role, group };
+  parse(row: Readonly<Record<string, unknown>>): PublishedQuery {
+    return {
+      ...publishedQuery.parse(row),
+      features: this.#features.parse(row),
+    };
+  }
+
+  stringify({ text, at, release, role, group, features }: PublishedQuery) {
+    return { text, at, release, role, group, ...features };
   }
 }

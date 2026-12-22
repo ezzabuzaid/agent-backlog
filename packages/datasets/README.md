@@ -69,6 +69,24 @@ A view gives these columns, by name:
 | qrels   | `query-id`, `corpus-id`, `score`                                                                |
 | groups  | `query_id`, `group_key`                                                                         |
 
+### Publish more facts of each query
+
+A published query has `_id`, `text`, `at`, `release`, `role` and `group`. A subset can add its own facts, so that an evaluation can filter by them:
+
+```ts
+new Subset({
+  name: 'search',
+  corpus,
+  queries, // the view also gives the columns project and automated
+  features: { project: 'string', automated: 'bool' },
+  splits,
+});
+```
+
+The queries view gives one column for each feature: text for `string`, 0 or 1 for `bool`, and NULL when the fact is not known. The build publishes them as columns that can be null, in the order of the declaration, and gives them no meaning of its own.
+
+A name has letters, digits and `_`, and starts with no digit. `id` and the columns of a query (`_id`, `text`, `at`, `release`, `role`, `group`, `kept` and `reason`) are taken, in upper case too.
+
 ## Build a draft
 
 ```ts
@@ -91,7 +109,7 @@ The next build replaces the draft. When a build fails or a check refuses it, the
 
 ## Freeze a release
 
-An upload of `output` freezes the draft. It leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group and answers. Only a query that no frozen release holds gets a side, and it follows its group when the group has a frozen query. A second draft on the day of a frozen release is `<date>.2`.
+An upload of `output` freezes the draft. It leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group, features and answers. A feature that the frozen release does not have is null for its queries. Only a query that no frozen release holds gets a side, and it follows its group when the group has a frozen query. A second draft on the day of a frozen release is `<date>.2`.
 
 The upload itself is no part of this package: the `hf` CLI does it.
 
@@ -109,11 +127,11 @@ One warns, and the lock counts it: `near-duplicates-on-two-sides`, two queries w
 
 ## Errors
 
-| Error                | When                                                                                                                                                                                                                                                       |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                         |
-| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, or a split that names a release that does not exist. Fix the declaration. |
-| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                               |
+| Error                | When                                                                                                                                                                                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                                                       |
+| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, a feature name that is taken, or a split that names a release that does not exist. Fix the declaration. |
+| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                                                             |
 
 ## Prove a build is deterministic
 
@@ -204,6 +222,7 @@ export class Subset {
     corpus: View;
     queries: View;
     qrels?: View; // absent when the dataset ships no answers
+    features?: Readonly<Record<string, 'string' | 'bool'>>; // more facts of each query
     splits: readonly Split[]; // one or more, each name once
   });
 }
@@ -250,3 +269,4 @@ A split takes the queries of its role from `all` releases, from the frozen ones 
 - [ADR 0007](./docs/adr/0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md): a closed release is its published copy, and the next build reads its roles from there.
 - [ADR 0008](./docs/adr/0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md): a builder describes one dataset, and each subset holds its own splits.
 - [ADR 0009](./docs/adr/0009-build-makes-the-release-and-the-upload-freezes-it.md): build makes the release, and the upload freezes it.
+- [ADR 0010](./docs/adr/0010-a-subset-declares-the-extra-fields-of-its-queries-as-features.md): a subset declares the extra fields of its queries as features.

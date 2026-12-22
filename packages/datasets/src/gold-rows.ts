@@ -3,21 +3,37 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { SQLiteTable, View } from '@eltjs/elt-sqlite';
 import z from 'zod';
 
+import { type Features, storedFeatures } from './query-features.ts';
+import type { Subset } from './subset.ts';
+
 const documentRow = z.object({
   _id: z.string(),
   title: z.string().nullable(),
   text: z.string(),
 });
 
-const queryRow = z.discriminatedUnion('kept', [
-  z.object({
-    kept: z.literal(1),
-    _id: z.string(),
-    text: z.string(),
-    at: z.iso.datetime({ offset: true }),
-  }),
-  z.object({ kept: z.literal(0), _id: z.string(), reason: z.string() }),
-]);
+const keptRow = z.object({
+  kept: z.literal(1),
+  _id: z.string(),
+  text: z.string(),
+  at: z.iso.datetime({ offset: true }),
+});
+
+const leftOutRow = z.object({
+  kept: z.literal(0),
+  _id: z.string(),
+  reason: z.string(),
+});
+
+function queryRow(features: Features) {
+  return z.preprocess(
+    (row: object) => ({ ...row, features: row }),
+    z.discriminatedUnion('kept', [
+      keptRow.extend({ features: storedFeatures(features) }),
+      leftOutRow,
+    ]),
+  );
+}
 
 const answerRow = z.object({
   'query-id': z.string(),
@@ -28,8 +44,7 @@ const answerRow = z.object({
 const groupRow = z.object({ query_id: z.string(), group_key: z.string() });
 
 export type DocumentRow = z.infer<typeof documentRow>;
-type QueryRow = z.infer<typeof queryRow>;
-export type LeftOutRow = Extract<QueryRow, { kept: 0 }>;
+export type LeftOutRow = z.infer<typeof leftOutRow>;
 export type AnswerRow = z.infer<typeof answerRow>;
 export type GroupRow = z.infer<typeof groupRow>;
 
@@ -62,12 +77,16 @@ export function readDocuments(sql: DatabaseSync, view: View) {
   );
 }
 
-export function readQueries(sql: DatabaseSync, view: View) {
+export function readQueries(sql: DatabaseSync, { queries, features }: Subset) {
+  // Without AS, SQLite names a column as the View spells it.
+  const columns = Object.keys(features).map(
+    (name) => `, "${name}" AS "${name}"`,
+  );
   return read(
     sql,
-    view,
-    `SELECT _id, text, at, kept, reason FROM "${view.name}" ORDER BY _id`,
-    queryRow,
+    queries,
+    `SELECT _id, text, at, kept, reason${columns.join('')} FROM "${queries.name}" ORDER BY _id`,
+    queryRow(features),
   );
 }
 

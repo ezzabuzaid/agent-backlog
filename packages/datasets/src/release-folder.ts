@@ -44,7 +44,7 @@ async function writeCard(
 }
 
 async function writeSubset(
-  { name, corpus, answers, splits }: DraftSubset,
+  { name, corpus, features, answers, splits }: DraftSubset,
   folder: string,
 ): Promise<Map<string, number>> {
   const documents = loadCorpus(corpus);
@@ -59,7 +59,7 @@ async function writeSubset(
     const layout = new HfDatasetLayout({
       subset: name,
       split: split.name,
-      queries: new PublishedQueryFormat(),
+      queries: new PublishedQueryFormat(features),
     });
     rows.set(queriesPath(name, split.name), queries.size);
     if (answers === undefined) {

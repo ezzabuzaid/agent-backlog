@@ -1007,3 +1007,123 @@ test('two subsets of one name are refused with InvalidDeclaration', async () => 
     InvalidDeclaration,
   );
 });
+
+test('a subset publishes a column for each of its features, and a subset without features publishes only the fields of a query', async () => {
+  await using scratch = await scratchFolder();
+  const { destination, groups, corpus, queriesView, options } = datasetIn(
+    scratch.path,
+  );
+  const withFeatures = new View({
+    into: destination,
+    name: 'gold_keyword',
+    description: 'The queries.',
+    columns: {
+      _id: 'The id.',
+      text: 'The text.',
+      at: 'The time.',
+      kept: 'Whether the query is published.',
+      reason: 'Why not.',
+      automated: 'Whether no person asked.',
+      project: 'The project.',
+    },
+    sql: `
+      SELECT _id, text, at, kept, reason,
+        CASE _id WHEN 'k0' THEN NULL WHEN 'k1' THEN 0 ELSE 1 END AS automated,
+        CASE _id WHEN 'k1' THEN NULL ELSE 'project of ' || _id END AS project
+      FROM queries WHERE _id LIKE 'k%'`,
+  });
+  const builder = new DatasetBuilder({
+    ...options,
+    subsets: [
+      new Subset({
+        name: 'keyword',
+        corpus,
+        queries: withFeatures,
+        features: { project: 'string', automated: 'bool' },
+        splits: bothRoles,
+      }),
+      new Subset({
+        name: 'similar',
+        corpus,
+        queries: queriesView('gold_similar', 's'),
+        splits: bothRoles,
+      }),
+    ],
+  });
+  await load(
+    destination,
+    {
+      documents: [document('d1')],
+      queries: [...manyQueries('k'), ...manyQueries('s')],
+      answers: [],
+    },
+    [groups, builder],
+  );
+
+  const lock = await builder.build();
+
+  const keyword = await readSides(options.output, 'keyword');
+  const similar = await readSides(options.output, 'similar');
+  const fields = publishedRows('k', lock.release);
+  assert.deepEqual(Object.keys(keyword.published['k2'] ?? {}), [
+    'text',
+    'at',
+    'release',
+    'group',
+    'project',
+    'automated',
+  ]);
+  // HfDatasetLayout gives a row without its null fields.
+  assert.deepEqual(keyword.published, {
+    ...Object.fromEntries(
+      Object.entries(fields).map(([id, row]) => [
+        id,
+        { ...row, project: `project of ${id}`, automated: true },
+      ]),
+    ),
+    k0: { ...fields['k0'], project: 'project of k0' },
+    k1: { ...fields['k1'], automated: false },
+  });
+  assert.deepEqual(similar.published, publishedRows('s', lock.release));
+});
+
+test('a bool feature with a value other than 0, 1 or NULL is refused, and the error names the View', async () => {
+  await using scratch = await scratchFolder();
+  const { destination, groups, corpus, options } = datasetIn(scratch.path);
+  const queries = new View({
+    into: destination,
+    name: 'gold_keyword',
+    description: 'The queries.',
+    columns: {
+      _id: 'The id.',
+      text: 'The text.',
+      at: 'The time.',
+      kept: 'Whether the query is published.',
+      reason: 'Why not.',
+      automated: 'Whether no person asked.',
+    },
+    sql: 'SELECT _id, text, at, kept, reason, 2 AS automated FROM queries',
+  });
+  const builder = new DatasetBuilder({
+    ...options,
+    subsets: [
+      new Subset({
+        name: 'keyword',
+        corpus,
+        queries,
+        features: { automated: 'bool' },
+        splits: bothRoles,
+      }),
+    ],
+  });
+  await load(
+    destination,
+    { documents: [document('d1')], queries: manyQueries('k'), answers: [] },
+    [groups, builder],
+  );
+
+  await assert.rejects(builder.build(), {
+    name: 'TypeError',
+    message: /^gold_keyword gives the row .*features\.automated/s,
+  });
+});

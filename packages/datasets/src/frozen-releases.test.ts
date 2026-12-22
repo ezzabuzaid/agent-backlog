@@ -33,9 +33,11 @@ type QueryRow = {
   text: string;
   at: string;
   reason: string | null;
+  features?: Readonly<Record<string, string | number | null>>;
 };
 type SubsetRows = {
   queries: readonly QueryRow[];
+  features?: Subset['features'];
   answers?: readonly (readonly [query: string, document: string])[];
   splits: readonly Pick<Split, 'name' | 'role' | 'releases'>[];
 };
@@ -135,18 +137,25 @@ async function builderOver(
     text: "value ->> 'content'",
   });
   const declared = Object.entries(subsets).map(
-    ([name, { answers, splits }]) => {
+    ([name, { answers, features = {}, splits }]) => {
       const queries = declareView(`${name}_queries`, {
         _id: "value ->> 'id'",
         text: "value ->> 'text'",
         at: "value ->> 'at'",
         kept: "value ->> 'reason' IS NULL",
         reason: "value ->> 'reason'",
+        ...Object.fromEntries(
+          Object.keys(features).map((feature) => [
+            feature,
+            `value ->> '$.features.${feature}'`,
+          ]),
+        ),
       });
       const shared = {
         name,
         corpus,
         queries,
+        features,
         splits: splits.map((split) => new Split(split)),
       };
       if (answers === undefined) return new Subset(shared);
@@ -805,4 +814,82 @@ test('two builds of one point over a frozen release give the same digest and the
   assert.equal(first?.digest, second?.digest);
   assert.equal(first?.tables['corpus.parquet']?.rows, 3);
   assert.equal(await snapshot(one), await snapshot(other));
+});
+
+test('a query of a frozen release that lacks a feature has no value for it, and a new query has the value of the View', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(scratch.path, await build(scratch.path, keyword([q1, q2])));
+  const features = { project: 'zukhruf', automated: 1 };
+
+  await build(scratch.path, {
+    salt,
+    documents: { d1: 'The first' },
+    subsets: {
+      keyword: {
+        queries: [
+          query('q1', devGroup, { features }),
+          query('q3', devGroup, { features }),
+        ],
+        features: { project: 'string', automated: 'bool' },
+        splits: bothRoles,
+      },
+    },
+  });
+
+  const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
+  // HfDatasetLayout gives a row without its null fields.
+  assert.deepEqual(
+    Object.entries(dev).map(([id, { project, automated }]) => [
+      id,
+      project,
+      automated,
+    ]),
+    [
+      ['q1', undefined, undefined],
+      ['q3', 'zukhruf', true],
+    ],
+  );
+});
+
+test('a frozen query keeps its features, null included, whatever the View says of them now', async () => {
+  await using scratch = await scratchFolder();
+  const declare = (
+    first: NonNullable<QueryRow['features']>,
+    second: NonNullable<QueryRow['features']>,
+  ): Declaration => ({
+    salt,
+    documents: { d1: 'The first' },
+    subsets: {
+      keyword: {
+        queries: [
+          query('q1', devGroup, { features: first }),
+          query('q3', devGroup, { features: second }),
+          q2,
+        ],
+        features: { project: 'string', automated: 'bool' },
+        splits: bothRoles,
+      },
+    },
+  });
+  const { folder } = await freeze(
+    scratch.path,
+    await build(
+      scratch.path,
+      declare(
+        { project: 'zukhruf', automated: 0 },
+        { project: null, automated: null },
+      ),
+    ),
+  );
+
+  await build(
+    scratch.path,
+    declare({ project: 'elt', automated: 1 }, { project: 'elt', automated: 1 }),
+  );
+
+  const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
+  assert.deepEqual(dev, await readSplit(folder, 'keyword', 'dev'));
+  assert.equal(dev['q1']?.['project'], 'zukhruf');
+  assert.equal(dev['q1']?.['automated'], false);
+  assert.ok(dev['q3'] !== undefined && !('project' in dev['q3']));
 });

@@ -91,7 +91,7 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
       await Promise.all(
         this.#subsets.map(
           async (subset) =>
-            [subset, await readFrozenSubset(subset.name, copies)] as const,
+            [subset, await readFrozenSubset(subset, copies)] as const,
         ),
       ),
     );

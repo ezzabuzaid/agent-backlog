@@ -14,6 +14,7 @@ import {
 } from './gold-rows.ts';
 import type { GroupRoles } from './group-roles.ts';
 import type { PublishedQuery } from './published-query.ts';
+import type { FeatureValues, Features } from './query-features.ts';
 import { nameRelease } from './release-name.ts';
 import { type Assignment, assignSides } from './side-assignment.ts';
 import { type ReleaseNames, releaseFilter } from './split-releases.ts';
@@ -26,6 +27,7 @@ type DraftQuery = {
   readonly text: string;
   readonly at: string;
   readonly release: string;
+  readonly features: FeatureValues;
   // None and several are for the checks to find.
   readonly groups: readonly Assignment[];
 };
@@ -35,6 +37,7 @@ type QueryById = readonly [id: string, query: PublishedQuery];
 export type DraftSubset = {
   readonly name: string;
   readonly corpus: DraftCorpus;
+  readonly features: Features;
   readonly queries: {
     readonly table: string;
     readonly kept: readonly DraftQuery[];
@@ -76,12 +79,12 @@ function takeQueries(
   const takes = releaseFilter(split, names);
   return kept
     .filter(({ release }) => takes(release))
-    .flatMap(({ id, text, at, release, groups }) =>
+    .flatMap(({ id, text, at, release, features, groups }) =>
       groups
         .filter(({ role }) => role === split.role)
         .map(
           ({ group, role }) =>
-            [id, { text, at, release, role, group }] as const,
+            [id, { text, at, release, role, group, features }] as const,
         ),
     );
 }
@@ -101,28 +104,31 @@ function draftSubset(
     readonly assignments: ReadonlyMap<string, readonly Assignment[]>;
   },
 ): DraftSubset {
-  const rows = readQueries(sql, subset.queries).filter(
+  const rows = readQueries(sql, subset).filter(
     ({ _id }) => !frozen.queries.has(_id),
   );
   const kept = [
-    ...[...frozen.queries].map(([id, { text, at, release }]) => ({
+    ...[...frozen.queries].map(([id, { text, at, release, features }]) => ({
       id,
       text,
       at,
       release,
+      features,
     })),
     ...rows
       .filter((row) => row.kept === 1)
-      .map(({ _id, text, at }) => ({
+      .map(({ _id, text, at, features }) => ({
         id: _id,
         text,
         at,
         release: names.draft,
+        features,
       })),
   ].map((query) => ({ ...query, groups: assignments.get(query.id) ?? [] }));
   return {
     name: subset.name,
     corpus,
+    features: subset.features,
     queries: {
       table: subset.queries.name,
       kept,

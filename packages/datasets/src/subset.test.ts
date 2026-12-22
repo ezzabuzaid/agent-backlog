@@ -206,3 +206,83 @@ test('a subset without qrels is accepted and has none', async () => {
 
   assert.equal(subset.qrels, undefined);
 });
+
+test('a feature name that starts with a digit is refused with InvalidDeclaration', async () => {
+  await using scratch = await new TemporaryFiles().directory('subset-');
+  const views = viewsIn(join(scratch.path, 'warehouse.sqlite'));
+
+  assert.throws(
+    () =>
+      new Subset({
+        name: 'search',
+        ...views,
+        features: { '2nd': 'string' },
+        splits: [new Split({ name: 'dev', role: 'dev' })],
+      }),
+    InvalidDeclaration,
+  );
+});
+
+test('a feature name with a dash is refused with InvalidDeclaration', async () => {
+  await using scratch = await new TemporaryFiles().directory('subset-');
+  const views = viewsIn(join(scratch.path, 'warehouse.sqlite'));
+
+  assert.throws(
+    () =>
+      new Subset({
+        name: 'search',
+        ...views,
+        features: { 'session-id': 'string' },
+        splits: [new Split({ name: 'dev', role: 'dev' })],
+      }),
+    InvalidDeclaration,
+  );
+});
+
+test('a feature that differs only in case from a column that a build reads is refused with InvalidDeclaration', async () => {
+  await using scratch = await new TemporaryFiles().directory('subset-');
+  const views = viewsIn(join(scratch.path, 'warehouse.sqlite'));
+
+  assert.throws(
+    () =>
+      new Subset({
+        name: 'search',
+        ...views,
+        features: { Text: 'string' },
+        splits: [new Split({ name: 'dev', role: 'dev' })],
+      }),
+    InvalidDeclaration,
+  );
+});
+
+test('a feature named id, which the reader of a published dataset drops, is refused with InvalidDeclaration', async () => {
+  await using scratch = await new TemporaryFiles().directory('subset-');
+  const views = viewsIn(join(scratch.path, 'warehouse.sqlite'));
+
+  assert.throws(
+    () =>
+      new Subset({
+        name: 'search',
+        ...views,
+        features: { id: 'string' },
+        splits: [new Split({ name: 'dev', role: 'dev' })],
+      }),
+    InvalidDeclaration,
+  );
+});
+
+test('two features that differ only in case are refused with InvalidDeclaration', async () => {
+  await using scratch = await new TemporaryFiles().directory('subset-');
+  const views = viewsIn(join(scratch.path, 'warehouse.sqlite'));
+
+  assert.throws(
+    () =>
+      new Subset({
+        name: 'search',
+        ...views,
+        features: { project: 'string', Project: 'string' },
+        splits: [new Split({ name: 'dev', role: 'dev' })],
+      }),
+    InvalidDeclaration,
+  );
+});
