@@ -14,6 +14,10 @@ Any work on an evaluation dataset (`apps/eval/dataset-builder`, `packages/datase
 - `apps/eval/search` is a [capricious](https://github.com/ezzabuzaid/capricious) root: run its bin from the repo root, `npx capricious <command> --root apps/eval/search --env-file .env` (`HF_TOKEN` is the devbox's Hugging Face login, a write token that machines' `modules/hugging-face.nix` exports in every shell: the search root reads the private dataset with it; `.env` holds the other keys). Never run `capricious judge` or `judge-check` without Ezz's go: each sends a paid batch. `apps/eval/search/output/cache/` holds the search indexes, the vectors, OpenRouter's paid reranker scores and the synthetic queries' generations of 2026-12-14, git-ignored: move it, never delete it.
 - When Nx stops with an error that you do not expect, run it again with the output in a file: `NX_DAEMON=false npx nx … > log 2>&1; echo $?`.
 
+## elt code
+
+An app on `@eltjs/elt` has one file for each `Connection`, which default-exports it, and a `pipeline.ts` that default-exports `new Pipeline`. Each step writes its own `new Copy(stream, target, { id, syncMode, destinationSyncMode })`. No function wraps `Copy`, `Connection` or `Pipeline` (Ezz, 2026-12-22; zukhruf #9642 will lint it). Copy the shape of `apps/eval/dataset-builder/src`.
+
 ## Live checkout
 
 - On the Mac the global `agent-backlog` runs from this checkout's `apps/cli` source, so a broken save breaks every Mac session at once. Keep the CLI runnable after every saved edit; check with `cd /tmp && agent-backlog items list -n 1 --json --repository agent-backlog` (outside a git checkout the CLI needs `--repository`, since 0c6e8ed).

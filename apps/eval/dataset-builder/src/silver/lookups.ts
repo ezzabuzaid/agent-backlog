@@ -1,43 +1,45 @@
 import { View } from '@eltjs/elt-sqlite';
 
-import type { Declaration } from './warehouse.ts';
+import { destination } from '../destination.ts';
+import { backlogCallsParts } from './backlog-calls.ts';
+import backlogItems from './backlog-items.ts';
+import createdItems from './created-items.ts';
 
-export const silverLookups: Declaration = ({ ref, into }) =>
-  new View({
-    into,
-    name: 'silver_lookups',
-    description:
-      'Each pick whose call before it in its trajectory is a search: the search and the item the agent picked after it. A list between them, or another pick, leaves the pick unpaired. A lookup is kept only when the agent chose, from the results it read, an item that existed at the search.',
-    columns: {
-      session_id: 'The session of the search and the pick.',
-      trajectory_id:
-        'The trajectory of the search and the pick: the session’s own id for its main transcript, agent-<id> for a subagent.',
-      search_tool_call_id: 'The Bash tool call that ran the search.',
-      pick_tool_call_id: 'The Bash tool call that ran the pick.',
-      search_seq:
-        'The place of the search among the agent-backlog calls of its command line, from silver_backlog_calls_parts.',
-      pick_seq:
-        'The place of the pick among the agent-backlog calls of its command line, from silver_backlog_calls_parts.',
-      query: 'The query of the search.',
-      flag: 'How the search matches: search (keywords) or similar (meaning).',
-      item_id: 'The item the pick names.',
-      at: 'When the agent wrote the step of the search, in UTC.',
-      shown_rank:
-        'The place of the item among the results the search printed, from 1; an item the command line of the search filed is no result; NULL when it printed no such result.',
-      shown_count:
-        'How many results the search printed, without the items its command line filed.',
-      kept: '1 when the lookup can be used, else 0.',
-      reason:
-        'NULL when kept, else the first that holds: same_step when the pick ran in the agent step of the search, so the agent chose it before it read the results; not_shown when the item is not among the results the search printed; answer_missing when no item with the picked id existed at the search: silver_backlog_items has none, or the one it has was filed after the search, since the backlog once gave the id of a removed item to a newer one.',
-    },
-    sql: `
+export default new View({
+  into: destination,
+  name: 'silver_lookups',
+  description:
+    'Each pick whose call before it in its trajectory is a search: the search and the item the agent picked after it. A list between them, or another pick, leaves the pick unpaired. A lookup is kept only when the agent chose, from the results it read, an item that existed at the search.',
+  columns: {
+    session_id: 'The session of the search and the pick.',
+    trajectory_id:
+      'The trajectory of the search and the pick: the session’s own id for its main transcript, agent-<id> for a subagent.',
+    search_tool_call_id: 'The Bash tool call that ran the search.',
+    pick_tool_call_id: 'The Bash tool call that ran the pick.',
+    search_seq:
+      'The place of the search among the agent-backlog calls of its command line, from silver_backlog_calls_parts.',
+    pick_seq:
+      'The place of the pick among the agent-backlog calls of its command line, from silver_backlog_calls_parts.',
+    query: 'The query of the search.',
+    flag: 'How the search matches: search (keywords) or similar (meaning).',
+    item_id: 'The item the pick names.',
+    at: 'When the agent wrote the step of the search, in UTC.',
+    shown_rank:
+      'The place of the item among the results the search printed, from 1; an item the command line of the search filed is no result; NULL when it printed no such result.',
+    shown_count:
+      'How many results the search printed, without the items its command line filed.',
+    kept: '1 when the lookup can be used, else 0.',
+    reason:
+      'NULL when kept, else the first that holds: same_step when the pick ran in the agent step of the search, so the agent chose it before it read the results; not_shown when the item is not among the results the search printed; answer_missing when no item with the picked id existed at the search: silver_backlog_items has none, or the one it has was filed after the search, since the backlog once gave the id of a removed item to a newer one.',
+  },
+  sql: `
       WITH created AS MATERIALIZED (
         SELECT session_id, trajectory_id, tool_call_id, item_id
-        FROM "${ref('silver_created_items').name}"
+        FROM "${createdItems.name}"
       ),
       items AS (
         SELECT item_id, created_at_ms
-        FROM "${ref('silver_backlog_items').name}"
+        FROM "${backlogItems.name}"
       ),
       calls AS (
         SELECT
@@ -56,7 +58,7 @@ export const silverLookups: Declaration = ({ ref, into }) =>
           LAG(query) OVER trajectory AS before_query,
           LAG(flag) OVER trajectory AS before_flag,
           LAG(shown_ids) OVER trajectory AS before_shown_ids
-        FROM "${ref('silver_backlog_calls_parts').name}"
+        FROM "${backlogCallsParts.name}"
         WHERE kind IN ('search', 'list', 'pick')
         WINDOW trajectory AS (
           PARTITION BY session_id, trajectory_id
@@ -131,4 +133,4 @@ export const silverLookups: Declaration = ({ ref, into }) =>
         reason
       FROM reasoned
     `,
-  });
+});

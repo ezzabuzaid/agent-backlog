@@ -9,7 +9,8 @@ import {
 import { ComputedDataset } from '@eltjs/elt-sqlite';
 import { z } from 'zod';
 
-import type { Declaration } from './warehouse.ts';
+import { destination } from '../destination.ts';
+import searchCalls from './search-calls.ts';
 
 // Raise it whenever normalize() or searchId() changes, so each search is made
 // again.
@@ -128,12 +129,11 @@ function normalize(query: string): string {
   return query.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
 }
 
-export const silverSearches: Declaration = ({ ref, into }) =>
-  new ComputedDataset({
-    into,
-    name: 'silver_searches',
-    description:
-      'Each search of silver_search_calls with an id that lasts and the normalized text of its query.',
-    from: [ref('silver_search_calls')],
-    compute: new Searches(),
-  });
+export default new ComputedDataset({
+  into: destination,
+  name: 'silver_searches',
+  description:
+    'Each search of silver_search_calls with an id that lasts and the normalized text of its query.',
+  from: [searchCalls],
+  compute: new Searches(),
+});

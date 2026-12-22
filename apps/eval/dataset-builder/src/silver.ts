@@ -1,27 +1,23 @@
-import { homedir } from 'node:os';
+import { chmod, mkdir } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
-import { claudeCodeRoot } from '@deepagents/trajectory';
+import { warehouse } from '@eltjs/elt-sqlite';
 import { open } from '@zukhruf/sqlite-open';
+import { z } from 'zod';
 
-import { warehousePath } from './destination.ts';
-import { refreshSilver } from './silver/refresh.ts';
+import { destination } from './destination.ts';
+import pipeline from './pipeline.ts';
 
-const { copies, datasets } = await refreshSilver({
-  root: claudeCodeRoot({ ...process.env, HOME: homedir() }),
-  path: warehousePath,
-});
-for (const { stream, rows, written, deleted } of copies)
-  console.log(
-    `${stream}: ${rows} rows (${written} written, ${deleted} deleted)`,
-  );
-for (const dataset of datasets) {
-  const parts = dataset.kind === 'table rule' ? `, ${dataset.parts} parts` : '';
-  const status =
-    dataset.kind === 'view'
-      ? ''
-      : ` (${dataset.status.computed} computed, ${dataset.status.empty} empty, ${dataset.status.failed} failed)`;
-  console.log(`${dataset.name}: ${dataset.rows} rows${parts}${status}`);
-}
+const count = z.object({ n: z.number() });
+const derivedStatus = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('view') }),
+  z.object({
+    kind: z.literal('computed'),
+    computed: z.number(),
+    empty: z.number(),
+    failed: z.number(),
+  }),
+]);
 
 const measures = {
   'lookups by flag': `
@@ -63,8 +59,50 @@ const measures = {
     WHERE status = 'computed'`,
 };
 
-using database = open(warehousePath, { readOnly: true });
+// Every layer's rows come from private transcripts. mkdir sets the mode only on
+// a folder it creates, so an existing folder is closed too.
+const folder = dirname(destination.path);
+await mkdir(folder, { recursive: true, mode: 0o700 });
+await chmod(folder, 0o700);
+{
+  using database = open(destination.path);
+  warehouse.apply(database, { rows: 'keep' });
+}
+
+const results = await pipeline.run();
+
+using database = open(destination.path, { readOnly: true });
+const rows = (relation: string) =>
+  count.parse(database.prepare(`SELECT count(*) AS n FROM "${relation}"`).get())
+    .n;
+for (const { copy, count: written, deleted } of results)
+  console.log(
+    `${copy.from.name}: ${rows(copy.to.name)} rows (${written} written, ${deleted} deleted)`,
+  );
+for (const { name } of pipeline.derived) {
+  const status = derivedStatus.parse(
+    database
+      .prepare(
+        'SELECT kind, computed, empty, failed FROM derived_status WHERE dataset = ?',
+      )
+      .get(name),
+  );
+  if (status.kind === 'view') {
+    console.log(`${name}: ${rows(name)} rows`);
+    continue;
+  }
+  // A ComputedDataset does not say whether its rule is a table rule, so its
+  // parts view, which elt names <name>_parts, is looked up in the file.
+  const partsView = database
+    .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'view' AND name = ?")
+    .get(`${name}_parts`);
+  const parts =
+    partsView === undefined ? '' : `, ${rows(`${name}_parts`)} parts`;
+  console.log(
+    `${name}: ${rows(name)} rows${parts} (${status.computed} computed, ${status.empty} empty, ${status.failed} failed)`,
+  );
+}
 for (const [measure, sql] of Object.entries(measures))
   for (const { key, n } of database.prepare(sql).all())
     console.log(`${measure}: ${String(key)} ${String(n)}`);
-console.log(warehousePath);
+console.log(destination.path);

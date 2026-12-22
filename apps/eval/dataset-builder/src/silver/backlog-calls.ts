@@ -8,9 +8,10 @@ import { ComputedDataset } from '@eltjs/elt-sqlite';
 import shellPackage from '@zukhruf/shell/package.json' with { type: 'json' };
 import { z } from 'zod';
 
+import { toolCalls } from '../bronze/coding-agent-sessions.ts';
+import { destination } from '../destination.ts';
 import { type BacklogCall, backlogCalls } from './command-lines.ts';
 import { shows } from './shown-items.ts';
-import type { Declaration } from './warehouse.ts';
 
 // Raise it whenever the grammar, the shown rule or this rule changes the calls
 // of an unchanged tool call, so each one is parsed again.
@@ -190,12 +191,15 @@ function shownIds(lineOutput: string): number[] {
   return [...numbers].filter((id) => shows(lineOutput, id));
 }
 
-export const silverBacklogCalls: Declaration = ({ ref, into }) =>
-  new ComputedDataset({
-    into,
-    name: 'silver_backlog_calls',
-    description:
-      'Each Bash tool call whose command line names agent-backlog; silver_backlog_calls_parts holds one row for each agent-backlog call the line ran, seq being its place among them.',
-    from: [ref('tool_calls')],
-    compute: new AgentBacklogCalls(),
-  });
+export default new ComputedDataset({
+  into: destination,
+  name: 'silver_backlog_calls',
+  description:
+    'Each Bash tool call whose command line names agent-backlog; silver_backlog_calls_parts holds one row for each agent-backlog call the line ran, seq being its place among them.',
+  from: [toolCalls],
+  compute: new AgentBacklogCalls(),
+});
+
+export const backlogCallsParts = destination.table(
+  'silver_backlog_calls_parts',
+);

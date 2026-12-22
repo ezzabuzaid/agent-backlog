@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runSilver } from './testing/run-silver.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 

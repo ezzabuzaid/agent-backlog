@@ -7,7 +7,8 @@ import {
 import { ComputedDataset } from '@eltjs/elt-sqlite';
 import { z } from 'zod';
 
-import type { Declaration } from './warehouse.ts';
+import { backlogItems } from '../bronze/agent-backlog.ts';
+import { destination } from '../destination.ts';
 
 // Raise it whenever DUPLICATE_NOTE changes, so each description is read again.
 const ruleVersion = 1;
@@ -79,12 +80,11 @@ export class DuplicateNotes extends UniformRule<Item, Output, Reads> {
   }
 }
 
-export const silverDuplicateNotes: Declaration = ({ ref, into }) =>
-  new ComputedDataset({
-    into,
-    name: 'silver_duplicate_notes',
-    description:
-      'Each backlog item of bronze with the item its description names as its duplicate, if any.',
-    from: [ref('backlog_items')],
-    compute: new DuplicateNotes(),
-  });
+export default new ComputedDataset({
+  into: destination,
+  name: 'silver_duplicate_notes',
+  description:
+    'Each backlog item of bronze with the item its description names as its duplicate, if any.',
+  from: [backlogItems],
+  compute: new DuplicateNotes(),
+});
