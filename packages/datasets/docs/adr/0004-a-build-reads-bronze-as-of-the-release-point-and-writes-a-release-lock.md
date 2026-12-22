@@ -6,6 +6,8 @@ Superseded in part on 2026-12-22 (#9609) for the lock's splits, which count the 
 
 Superseded in part on 2026-12-22 (#9393) for `build({ release })` and `ReleaseClosed`. `build()` takes nothing and reads the newest data ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
 
+Superseded in part on 2026-12-22 (#9393) for the card. The card holds the prose of `card.md` and the files of each split; the counts and the funnel are in `release.lock.json` only.
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
