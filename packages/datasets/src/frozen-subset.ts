@@ -37,12 +37,11 @@ function listAnswers(qrels: Qrels): AnswerRow[] {
 }
 
 async function readSplits(
-  { name, features }: Subset,
+  { name, features, qrels: view }: Subset,
   { files }: PublishedCopy,
 ) {
   const published = await readCard(files);
   const splits = published.dataFiles(`${name}-queries`)?.keys() ?? [];
-  const judged = published.names().includes(`${name}-qrels`);
   return await Promise.all(
     [...splits].map(async (split) => {
       const layout = new HfDatasetLayout({
@@ -50,7 +49,7 @@ async function readSplits(
         split,
         queries: new PublishedQueryFormat(features),
       });
-      if (!judged) {
+      if (view === undefined) {
         const { queries } = await layout.readTopics(files);
         return { queries, answers: [], documents: [] };
       }

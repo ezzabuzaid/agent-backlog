@@ -1,5 +1,7 @@
 # A subset declares the extra fields of its queries as features
 
+Amended on 2026-12-22 (#9662): a frozen feature keeps its type, and `build` refuses another one.
+
 Status: Accepted 2026-12-22 (backlog #9622).
 
 Decision-makers: Ezz (the owner). He ruled that which searches count is a choice of the evaluation and not of the dataset, then picked "Add both" for the project and the automated mark of each search, and "Yes, build it" for this option.

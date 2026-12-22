@@ -1,6 +1,10 @@
 import type { QueryFormat } from '@zukhruf/evals/ranking';
 import z from 'zod';
 
+export const featureType = z.enum(['string', 'bool']);
+
+export type FeatureType = z.infer<typeof featureType>;
+
 // `published` reads a missing field as null: HfDatasetLayout gives a row
 // without its null fields, and a frozen release can be older than a feature.
 const types = {
@@ -18,10 +22,10 @@ const types = {
       .nullable(),
     published: z.boolean().nullable().default(null),
   },
-} as const;
+} as const satisfies Record<FeatureType, unknown>;
 
 /** The type of each feature by its name, as Hugging Face `Value` names it. */
-export type Features = Readonly<Record<string, keyof typeof types>>;
+export type Features = Readonly<Record<string, FeatureType>>;
 
 /** The value of each feature by its name; null is "not known". */
 export type FeatureValues = Readonly<Record<string, string | boolean | null>>;

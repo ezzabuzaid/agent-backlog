@@ -59,6 +59,26 @@ test('a split whose name is not a Hugging Face split name (datasets naming.py:29
   );
 });
 
+test('a split named all is refused with InvalidDeclaration, since Hugging Face keeps the name (datasets builder.py:950)', () => {
+  assert.throws(
+    () => new Split({ name: 'all', role: 'test' }),
+    InvalidDeclaration,
+  );
+});
+
+test('a split named ALL is refused with InvalidDeclaration, since Hugging Face ignores the case of the name', () => {
+  assert.throws(
+    () => new Split({ name: 'ALL', role: 'test' }),
+    InvalidDeclaration,
+  );
+});
+
+test('a split whose name only starts with all is accepted', () => {
+  const split = new Split({ name: 'all.dev', role: 'dev' });
+
+  assert.equal(split.name, 'all.dev');
+});
+
 test('a split with a role other than dev or test is refused with InvalidDeclaration', () => {
   assert.throws(
     () => Reflect.construct(Split, [{ name: 'train', role: 'train' }]),

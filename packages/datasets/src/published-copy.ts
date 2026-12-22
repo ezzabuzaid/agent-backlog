@@ -36,13 +36,14 @@ export async function downloadCopy(
     ...Object.keys(lock.tables),
   ]);
   const copy = `The copy of ${lock.release} in ${repo} at ${commit}`;
-  // The lock has no sha256 of the card, so the card can only be missing.
-  const cardChanges =
-    (await hashFile(files, card)) === undefined
-      ? [`${copy} has no ${card}.`]
-      : [];
-  const tableChanges = await Promise.all(
-    Object.entries(lock.tables).map(async ([path, { sha256 }]) => {
+  const recorded = [
+    [card, lock.card] as const,
+    ...Object.entries(lock.tables).map(
+      ([path, { sha256 }]) => [path, sha256] as const,
+    ),
+  ];
+  const changes = await Promise.all(
+    recorded.map(async ([path, sha256]) => {
       const found = await hashFile(files, path);
       if (found === undefined) return [`${copy} has no ${path}.`];
       if (found !== sha256)
@@ -52,7 +53,7 @@ export async function downloadCopy(
       return [];
     }),
   );
-  return { files, changes: [...cardChanges, ...tableChanges.flat()] };
+  return { files, changes: changes.flat() };
 }
 
 export function findChangedCopies(copies: readonly PublishedCopy[]): string[] {

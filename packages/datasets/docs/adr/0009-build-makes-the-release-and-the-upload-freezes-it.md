@@ -1,5 +1,7 @@
 # Build makes the release, and the upload freezes it
 
+Amended on 2026-12-22 (#9662) for point 3. The lock also holds the hash of the card and what each subset declares, and `build` refuses a declaration that a frozen release rules out: a subset that is gone or renamed, answers that were added or dropped, and a feature with another type. A subset that disappeared took the sides of its queries with it, so a query could change its side with no error.
+
 Status: Accepted 2026-12-22 (backlog #9393).
 
 Decision-makers: Ezz (the owner), in the session 556e2131. To the question of how a dataset declares its releases he asked "what is a release and should not running the framework create the release by itself", and then picked "Yes, declare nothing". He saw the whole API in five parts and said "Go, build it".

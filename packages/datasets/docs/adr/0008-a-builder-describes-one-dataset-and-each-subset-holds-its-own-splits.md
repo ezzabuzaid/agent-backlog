@@ -2,6 +2,8 @@
 
 Superseded in part on 2026-12-22 (#9393) for the releases and checks that a builder declares. It declares neither ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
 
+Amended on 2026-12-22 (#9662): a kept query that no split takes is counted in the lock's funnel as `no_split`.
+
 Status: Accepted 2026-12-22 (backlog #9609).
 
 Decision-makers: Ezz (the owner), in the session bd8d860f. He was shown four changes to the API he accepted on 2026-12-18 and picked "All four". On the minimum he had asked "How this have to do anything with dataset sourcing?"

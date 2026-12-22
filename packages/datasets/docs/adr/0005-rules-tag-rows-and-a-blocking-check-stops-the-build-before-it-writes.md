@@ -8,6 +8,8 @@ Superseded in part on 2026-12-22 for the list of blocking checks. They are: no s
 
 Superseded in part on 2026-12-22 (#9393) for who declares the checks. They are built into the builder, and a project declares none ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
 
+Superseded in part on 2026-12-22 (#9662): beside the checks, `build` refuses a warehouse where a table of the pipeline is not current or has failed or pending inputs. A rule that failed on an input leaves no row, so no check on the rows can see it.
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

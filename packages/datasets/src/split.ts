@@ -26,6 +26,11 @@ export class Split {
       throw new InvalidDeclaration(
         `Split ${name} is not a Hugging Face split name: letters, digits and '_', joined by '.'.`,
       );
+    // datasets/builder.py:950 compares the name in lower case.
+    if (name.toLowerCase() === 'all')
+      throw new InvalidDeclaration(
+        `Split ${name} has the name that Hugging Face keeps for all splits together.`,
+      );
     if (role !== 'dev' && role !== 'test')
       throw new InvalidDeclaration(
         `Split ${name} has role ${String(role)}; a role is dev or test.`,

@@ -12,9 +12,17 @@ const content = {
   release: '2026-12',
   asOf: '2026-12-31T23:59:59.999Z',
   rules: { gold_qrels: 'rule-a', gold_queries: 'rule-b' },
+  card: 'cc',
   tables: {
     gold_qrels: { rows: 120, sha256: 'aa' },
     gold_queries: { rows: 40, sha256: 'bb' },
+  },
+  subsets: {
+    search: {
+      features: { project: 'string', automated: 'bool' },
+      answers: false,
+    },
+    similar: { features: {}, answers: true },
   },
   splits: {
     search: { dev: 10, test: 30 },
@@ -25,7 +33,7 @@ const content = {
     { name: 'no-orphan-qrels', severity: 'error' as const, failing: 0 },
     { name: 'judged-share', severity: 'warn' as const, failing: 2 },
   ],
-};
+} as const;
 
 test('the digest does not depend on the order of object keys', () => {
   const reordered = {
@@ -39,10 +47,18 @@ test('the digest does not depend on the order of object keys', () => {
       gold_queries: { sha256: 'bb', rows: 40 },
       gold_qrels: { sha256: 'aa', rows: 120 },
     },
+    subsets: {
+      similar: { answers: true, features: {} },
+      search: {
+        answers: false,
+        features: { automated: 'bool', project: 'string' },
+      },
+    },
+    card: 'cc',
     rules: { gold_queries: 'rule-b', gold_qrels: 'rule-a' },
     asOf: content.asOf,
     release: content.release,
-  };
+  } as const;
 
   const lock = new ReleaseLock(content);
   const same = new ReleaseLock(reordered);
@@ -75,6 +91,42 @@ test('the digest changes when rules changes', () => {
   const changed = new ReleaseLock({
     ...content,
     rules: { ...content.rules, gold_qrels: 'rule-c' },
+  });
+
+  assert.notEqual(changed.digest, lock.digest);
+});
+
+test('the digest changes when card changes', () => {
+  const lock = new ReleaseLock(content);
+
+  const changed = new ReleaseLock({ ...content, card: 'dd' });
+
+  assert.notEqual(changed.digest, lock.digest);
+});
+
+test('the digest changes when the type of a feature changes', () => {
+  const lock = new ReleaseLock(content);
+
+  const changed = new ReleaseLock({
+    ...content,
+    subsets: {
+      ...content.subsets,
+      search: {
+        features: { project: 'bool', automated: 'bool' },
+        answers: false,
+      },
+    },
+  });
+
+  assert.notEqual(changed.digest, lock.digest);
+});
+
+test('the digest changes when a subset has answers or not', () => {
+  const lock = new ReleaseLock(content);
+
+  const changed = new ReleaseLock({
+    ...content,
+    subsets: { ...content.subsets, similar: { features: {}, answers: false } },
   });
 
   assert.notEqual(changed.digest, lock.digest);

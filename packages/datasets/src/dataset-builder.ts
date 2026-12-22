@@ -1,9 +1,11 @@
 import { readFile } from 'node:fs/promises';
+import { isAbsolute, relative, sep } from 'node:path';
 
 import { CompositeDataset } from '@eltjs/elt';
 import type { SQLiteDestination, SQLiteTable, View } from '@eltjs/elt-sqlite';
 
 import { assembleRelease } from './draft-release.ts';
+import { checkFrozenDeclarations } from './frozen-declaration.ts';
 import { readFrozenSubset } from './frozen-subset.ts';
 import type { GroupRoles } from './group-roles.ts';
 import { InvalidDeclaration } from './invalid-declaration.ts';
@@ -16,6 +18,11 @@ import { replaceFolder } from './replace-folder.ts';
 import type { Subset } from './subset.ts';
 
 const repoId = /^[\w.-]+\/[\w.-]+$/;
+
+function isOrHolds(folder: string, path: string): boolean {
+  const way = relative(folder, path);
+  return way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way);
+}
 
 export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
   readonly name: string;
@@ -68,6 +75,19 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
       throw new InvalidDeclaration(
         `Dataset ${name} has the repo ${repo}; a Hugging Face repo is owner/name.`,
       );
+    if (output.trim() === '')
+      throw new InvalidDeclaration(`Dataset ${name} needs an output folder.`);
+    // A build replaces the whole folder.
+    for (const [what, path] of [
+      ['the working directory', process.cwd()],
+      ['its warehouse', warehouse.path],
+      ['its releases folder', releases],
+      ['its prose file', card.prose],
+    ] as const)
+      if (isOrHolds(output, path))
+        throw new InvalidDeclaration(
+          `Dataset ${name} has the output ${output}, which is or holds ${what}, and a build replaces its output.`,
+        );
     this.name = name;
     this.members = Object.freeze([first, ...rest] as const);
     this.#warehouse = warehouse;
@@ -82,6 +102,11 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
 
   async build(): Promise<ReleaseLock> {
     const records = await readRecords(this.#releases);
+    checkFrozenDeclarations(
+      this.name,
+      this.#subsets,
+      records.map(({ lock }) => lock),
+    );
     const prose = await readFile(this.#prose, 'utf8');
     const copies = await Promise.all(
       records.map((record) => downloadCopy(this.#repo, record)),

@@ -123,7 +123,14 @@ export async function writeRelease(
     release: name,
     asOf,
     rules,
+    card: hash('sha256', await readFile(join(folder, card))),
     tables,
+    subsets: Object.fromEntries(
+      subsets.map((subset) => [
+        subset.name,
+        { features: subset.features, answers: subset.answers !== undefined },
+      ]),
+    ),
     splits: Object.fromEntries(
       subsets.map((subset) => [
         subset.name,

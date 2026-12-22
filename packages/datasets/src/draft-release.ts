@@ -63,9 +63,23 @@ export type DraftRelease = {
   readonly subsets: readonly DraftSubset[];
 };
 
-function countReasons(rows: readonly LeftOutRow[]): Record<string, number> {
+// Subsets can share a View, and what one of them publishes is not left out.
+function countLeftOut(subsets: readonly DraftSubset[]): Record<string, number> {
+  const taken = new Set(
+    subsets.flatMap(({ splits }) =>
+      splits.flatMap(({ queries }) => queries.map(([id]) => id)),
+    ),
+  );
+  const reasons = new Map(
+    subsets.flatMap(({ queries }) => [
+      ...queries.kept
+        .filter(({ id }) => !taken.has(id))
+        .map(({ id }) => [id, 'no_split'] as const),
+      ...queries.leftOut.map(({ _id, reason }) => [_id, reason] as const),
+    ]),
+  );
   return Object.fromEntries(
-    [...Map.groupBy(rows, ({ reason }) => reason)]
+    [...Map.groupBy(reasons.values(), (reason) => reason)]
       .map(([reason, { length }]) => [reason, length] as const)
       .sort(([one], [other]) => (one < other ? -1 : 1)),
   );
@@ -162,6 +176,7 @@ export async function assembleRelease(
     readonly frozenNames: readonly string[];
   },
 ): Promise<DraftRelease> {
+  const rules = readRules(sql);
   const date = at.toZonedDateTimeISO('UTC').toPlainDate().toString();
   const names = { draft: nameRelease(date, frozenNames), frozen: frozenNames };
   const groups = readGroups(sql, roles.groups);
@@ -177,14 +192,13 @@ export async function assembleRelease(
     name: names.draft,
     asOf: position,
     rules: {
-      ...Object.fromEntries(readRules(sql)),
+      ...Object.fromEntries(rules),
       roles: await roles.fingerprint(),
     },
     funnel: Object.fromEntries(
-      drafts.map(({ queries }) => [
-        queries.table,
-        countReasons(queries.leftOut),
-      ]),
+      [...Map.groupBy(drafts, ({ queries }) => queries.table)].map(
+        ([table, ofView]) => [table, countLeftOut(ofView)],
+      ),
     ),
     groups: { table: roles.groups.name, rows: groups },
     subsets: drafts,

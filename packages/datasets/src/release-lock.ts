@@ -4,12 +4,15 @@ import { readFile, writeFile } from 'node:fs/promises';
 import z from 'zod';
 
 import { InvalidReleaseLock } from './invalid-release-lock.ts';
+import { type Features, featureType } from './query-features.ts';
 
 type Content = {
   release: string;
   asOf: string;
   rules: Readonly<Record<string, string>>;
+  card: string;
   tables: Readonly<Record<string, { rows: number; sha256: string }>>;
+  subsets: Readonly<Record<string, { features: Features; answers: boolean }>>;
   splits: Readonly<Record<string, Readonly<Record<string, number>>>>;
   funnel: Readonly<Record<string, Readonly<Record<string, number>>>>;
   checks: readonly {
@@ -25,9 +28,17 @@ export const lockFile = z.strictObject({
   release: z.string(),
   asOf: z.string(),
   rules: z.record(z.string(), z.string()),
+  card: z.string(),
   tables: z.record(
     z.string(),
     z.strictObject({ rows: count, sha256: z.string() }),
+  ),
+  subsets: z.record(
+    z.string(),
+    z.strictObject({
+      features: z.record(z.string(), featureType),
+      answers: z.boolean(),
+    }),
   ),
   splits: z.record(z.string(), z.record(z.string(), count)),
   funnel: z.record(z.string(), z.record(z.string(), count)),
@@ -70,7 +81,11 @@ export class ReleaseLock {
   readonly asOf: Content['asOf'];
   // Table → rule fingerprint.
   readonly rules: Content['rules'];
+  // The sha256 of README.md.
+  readonly card: Content['card'];
   readonly tables: Content['tables'];
+  // What the build declared of each subset, also of one with no query.
+  readonly subsets: Content['subsets'];
   // Subset → split → number of queries.
   readonly splits: Content['splits'];
   // Table → reason → rows not kept.
@@ -79,19 +94,39 @@ export class ReleaseLock {
   readonly digest: string;
 
   constructor(content: Content) {
-    const { release, asOf, rules, tables, splits, funnel, checks } = deepFreeze(
-      structuredClone(content),
-    );
+    const {
+      release,
+      asOf,
+      rules,
+      card,
+      tables,
+      subsets,
+      splits,
+      funnel,
+      checks,
+    } = deepFreeze(structuredClone(content));
     this.release = release;
     this.asOf = asOf;
     this.rules = rules;
+    this.card = card;
     this.tables = tables;
+    this.subsets = subsets;
     this.splits = splits;
     this.funnel = funnel;
     this.checks = checks;
     this.digest = hash(
       'sha256',
-      canonicalJson({ release, asOf, rules, tables, splits, funnel, checks }),
+      canonicalJson({
+        release,
+        asOf,
+        rules,
+        card,
+        tables,
+        subsets,
+        splits,
+        funnel,
+        checks,
+      }),
     );
     Object.freeze(this);
   }
@@ -101,7 +136,9 @@ export class ReleaseLock {
       release: this.release,
       asOf: this.asOf,
       rules: this.rules,
+      card: this.card,
       tables: this.tables,
+      subsets: this.subsets,
       splits: this.splits,
       funnel: this.funnel,
       checks: this.checks,

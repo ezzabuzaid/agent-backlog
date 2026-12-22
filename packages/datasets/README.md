@@ -105,11 +105,15 @@ output/agent-backlog-duplicates/
   release.lock.json               counts, the sha256 of each file, what was left out and why, the checks
 ```
 
+`build` refuses a warehouse where a table of the pipeline is not `current`, or has failed or pending inputs, since rows would be missing with no sign of it. Run the pipeline to the end first.
+
 The next build replaces the draft. When a build fails or a check refuses it, the folder stays as it was.
 
 ## Freeze a release
 
-An upload of `output` freezes the draft. It leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group, features and answers. A feature that the frozen release does not have is null for its queries. Only a query that no frozen release holds gets a side, and it follows its group when the group has a frozen query. A second draft on the day of a frozen release is `<date>.2`.
+An upload of `output` freezes the draft. It leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group, features and answers. A feature that the frozen release does not have is null for its queries.
+
+The lock says what was declared, so a later declaration can add a subset, add a feature or drop one, and nothing else. A frozen subset stays declared under its name, with answers or without them as it was frozen, and its features keep their types. Another shape is another dataset with its own `repo`. Only a query that no frozen release holds gets a side, and it follows its group when the group has a frozen query. A second draft on the day of a frozen release is `<date>.2`.
 
 The upload itself is no part of this package: the `hf` CLI does it.
 
@@ -121,17 +125,17 @@ The upload itself is no part of this package: the `hf` CLI does it.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `query-on-two-sides`     | a query is on `dev` and on `test`                                                                                   |
 | `missing-or-doubled-row` | an id is there twice, a query has no group or no answer, or an answer names a query or a document that is not there |
-| `published-copy-changed` | a file of a frozen release is missing or differs from its record                                                    |
+| `published-copy-changed` | a file of a frozen release, the card too, is missing or differs from its record                                     |
 
 One warns, and the lock counts it: `near-duplicates-on-two-sides`, two queries with almost the same words (token Jaccard 0.6 or more) on different sides.
 
 ## Errors
 
-| Error                | When                                                                                                                                                                                                                                                                                     |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                                                       |
-| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, a feature name that is taken, or a split that names a release that does not exist. Fix the declaration. |
-| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                                                             |
+| Error                | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                                                                                                                                                                                                                                                     |
+| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, a feature name that is taken, a split that names a release that does not exist, a declaration that a frozen release rules out, or an `output` that is or holds the working directory, the warehouse, the `releases` folder or the prose file, since a build replaces its output. Fix the declaration. |
+| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                                                                                                                                                                                                                                                           |
 
 ## Prove a build is deterministic
 
@@ -232,7 +236,17 @@ export class ReleaseLock {
   readonly release: string;
   readonly asOf: string; // the point of the warehouse that was read
   readonly rules: Readonly<Record<string, string>>; // table → rule fingerprint
+  readonly card: string; // the sha256 of README.md
   readonly tables: Readonly<Record<string, { rows: number; sha256: string }>>; // by file
+  readonly subsets: Readonly<
+    Record<
+      string,
+      {
+        features: Readonly<Record<string, 'string' | 'bool'>>;
+        answers: boolean;
+      }
+    >
+  >; // what was declared
   readonly splits: Readonly<Record<string, Readonly<Record<string, number>>>>; // subset → split → queries
   readonly funnel: Readonly<Record<string, Readonly<Record<string, number>>>>; // view → reason → rows left out
   readonly checks: readonly {
@@ -246,7 +260,7 @@ export class ReleaseLock {
 }
 ```
 
-A split takes the queries of its role from `all` releases, from the frozen ones (`closed`), from the draft alone (`newest`), or from the releases it names. A split with no query is not in the folder, and the lock counts 0 for it.
+A split takes the queries of its role from `all` releases, from the frozen ones (`closed`), from the draft alone (`newest`), or from the releases it names. A split with no query is not in the folder, and the lock counts 0 for it. A kept query that no split takes is in the funnel, as `no_split`.
 
 ## Documentation
 

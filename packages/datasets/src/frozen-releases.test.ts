@@ -557,22 +557,15 @@ test('closed, newest and the name of a frozen release each take their queries, a
   );
 });
 
-test('the splits of a frozen release are those of its card, and a subset that is no longer declared is ignored', async () => {
+test('the splits of a frozen release are those of its card', async () => {
   await using scratch = await scratchFolder();
   const splits = [
     { name: 'tune', role: 'dev', releases: 'all' },
     { name: 'confirm', role: 'test', releases: 'all' },
   ] as const;
-  const { subsets, ...rest } = keyword([q1, q2], splits);
   await freeze(
     scratch.path,
-    await build(scratch.path, {
-      ...rest,
-      subsets: {
-        ...subsets,
-        old: { queries: [query('q9', devGroup)], splits: bothRoles },
-      },
-    }),
+    await build(scratch.path, keyword([q1, q2], splits)),
   );
 
   const lock = await build(scratch.path, keyword([]));
@@ -582,6 +575,180 @@ test('the splits of a frozen release are those of its card, and a subset that is
   assert.deepEqual(Object.keys(await readSplit(output, 'keyword', 'dev')), [
     'q1',
   ]);
+});
+
+// Freezes one declaration, and asserts that the build of the next one is
+// refused for it and leaves the output as it was.
+async function assertDeclarationRefused(
+  frozen: Declaration,
+  next: Declaration,
+  words: readonly RegExp[],
+) {
+  await using scratch = await scratchFolder();
+  const { release } = await freeze(
+    scratch.path,
+    await build(scratch.path, frozen),
+  );
+  await build(scratch.path, frozen);
+  const output = join(scratch.path, 'output');
+  const before = await snapshot(output);
+
+  const { name, message } = await fail(scratch.path, next);
+
+  assert.equal(name, 'InvalidDeclaration', message);
+  assert.ok(message.includes(release), message);
+  for (const word of words) assert.match(message, word);
+  assert.equal(await snapshot(output), before);
+}
+
+test('a frozen subset that is no longer declared is refused with InvalidDeclaration, and the old output stays', async () => {
+  const { subsets, ...rest } = keyword([q1, q2]);
+
+  await assertDeclarationRefused(
+    {
+      ...rest,
+      subsets: {
+        ...subsets,
+        old: { queries: [query('q9', devGroup)], splits: bothRoles },
+      },
+    },
+    { ...rest, subsets },
+    [/subset old\b/],
+  );
+});
+
+test('a frozen subset that has another name now is refused with InvalidDeclaration, and the old output stays', async () => {
+  const rows = { queries: [q1, q2], splits: bothRoles };
+  const documents = { d1: 'The first' };
+
+  await assertDeclarationRefused(
+    { salt, documents, subsets: { keyword: rows } },
+    { salt, documents, subsets: { search: rows } },
+    [/subset keyword\b/],
+  );
+});
+
+test('answers for a subset that is frozen without them are refused with InvalidDeclaration, and the old output stays', async () => {
+  const rows = { queries: [q1, q2], splits: bothRoles };
+  const documents = { d1: 'The first' };
+
+  await assertDeclarationRefused(
+    { salt, documents, subsets: { keyword: rows } },
+    {
+      salt,
+      documents,
+      subsets: {
+        keyword: {
+          ...rows,
+          answers: [
+            ['q1', 'd1'],
+            ['q2', 'd1'],
+          ],
+        },
+      },
+    },
+    [/subset keyword\b/, /without answers/],
+  );
+});
+
+test('a subset that is frozen with answers and has none now is refused with InvalidDeclaration, and the old output stays', async () => {
+  const rows = { queries: [q1, q2], splits: bothRoles };
+  const documents = { d1: 'The first' };
+
+  await assertDeclarationRefused(
+    {
+      salt,
+      documents,
+      subsets: {
+        keyword: {
+          ...rows,
+          answers: [
+            ['q1', 'd1'],
+            ['q2', 'd1'],
+          ],
+        },
+      },
+    },
+    { salt, documents, subsets: { keyword: rows } },
+    [/subset keyword\b/, /with answers/],
+  );
+});
+
+function withProject(
+  type: 'string' | 'bool',
+  project: string | number | null,
+): Declaration {
+  const features = { project };
+  return {
+    salt,
+    documents: { d1: 'The first' },
+    subsets: {
+      keyword: {
+        queries: [
+          query('q1', devGroup, { features }),
+          query('q2', testGroup, { features }),
+        ],
+        features: { project: type },
+        splits: bothRoles,
+      },
+    },
+  };
+}
+
+test('a frozen feature with values that has another type now is refused with InvalidDeclaration, and the old output stays', async () => {
+  await assertDeclarationRefused(
+    withProject('string', 'zukhruf'),
+    withProject('bool', 1),
+    [/subset keyword\b/, /feature project\b/, /\bstring\b/, /\bbool\b/],
+  );
+});
+
+test('a frozen feature with only nulls that has another type now is refused with InvalidDeclaration, and the old output stays', async () => {
+  await assertDeclarationRefused(
+    withProject('string', null),
+    withProject('bool', 1),
+    [/subset keyword\b/, /feature project\b/, /\bstring\b/, /\bbool\b/],
+  );
+});
+
+test('a feature that is no longer declared is left out of the next release', async () => {
+  await using scratch = await scratchFolder();
+  await freeze(
+    scratch.path,
+    await build(scratch.path, withProject('string', 'zukhruf')),
+  );
+
+  await build(scratch.path, keyword([q1, q2]));
+
+  const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
+  assert.deepEqual(Object.keys(dev), ['q1']);
+  assert.ok(dev['q1'] !== undefined && !('project' in dev['q1']));
+});
+
+test('a new subset beside a frozen one builds, and the frozen queries stay as they were', async () => {
+  await using scratch = await scratchFolder();
+  const { folder } = await freeze(
+    scratch.path,
+    await build(scratch.path, keyword([q1, q2])),
+  );
+  const { subsets, ...rest } = keyword([q1, q2]);
+
+  const lock = await build(scratch.path, {
+    ...rest,
+    subsets: {
+      ...subsets,
+      similar: { queries: [query('q3', devGroup)], splits: bothRoles },
+    },
+  });
+
+  assert.deepEqual(lock.splits, {
+    keyword: { dev: 1, test: 1 },
+    similar: { dev: 1, test: 0 },
+  });
+  assert.deepEqual(
+    await readSplit(join(scratch.path, 'output'), 'keyword', 'dev'),
+    await readSplit(folder, 'keyword', 'dev'),
+  );
 });
 
 test('a frozen query keeps its answers, and a removed document that one names stays in the corpus', async () => {
@@ -670,6 +837,19 @@ test('a missing frozen file refuses the build with published-copy-changed alone,
     (folder) => rm(join(folder, 'queries/keyword/dev.parquet')),
     /^The copy of \S+ in owner\/gold at [0-9a-f]{40} has no queries\/keyword\/dev\.parquet\.$/,
   );
+});
+
+test('a changed frozen card refuses the build with published-copy-changed alone, and the old output stays', async () => {
+  await assertCopyRefused(async (folder) => {
+    const file = join(folder, 'README.md');
+    const text = await readFile(file, 'utf8');
+    const changed = text.replace(
+      /\n\s+- split: "?test"?\n\s+path:[^\n]*test\.parquet"?/,
+      '',
+    );
+    assert.notEqual(changed, text);
+    await writeFile(file, changed);
+  }, /^The copy of \S+ in owner\/gold at [0-9a-f]{40} has another README\.md than its record: sha256 /);
 });
 
 test('a missing frozen card refuses the build with published-copy-changed alone, and the old output stays', async () => {
