@@ -2,6 +2,8 @@
 
 Superseded in part on 2026-12-21 (#9457) for the release of a query. A query's release is the first release whose build saw it, not the first cut-off on or after its first-seen time, so a query that reaches bronze late joins the next open release and a closed release never changes ([ADR 0006](./0006-a-query-joins-the-first-release-whose-build-saw-it.md)).
 
+Superseded in part on 2026-12-22 (#9608) for "adding queries never moves an old one". A group's key is its smallest text, so a new query can change the key and with it the role of older queries. A released query keeps the role that its published release gives it ([ADR 0007](./0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md)).
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context
