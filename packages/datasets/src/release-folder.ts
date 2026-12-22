@@ -67,7 +67,7 @@ async function writeSubset(
       await layout.write(new Topics(topics), folder);
       continue;
     }
-    const grades = gradeAnswers(answers, queries);
+    const grades = gradeAnswers(answers.rows, queries);
     await layout.write(
       new TestCollection({ ...topics, qrels: new Qrels(grades) }),
       folder,
@@ -80,13 +80,31 @@ async function writeSubset(
   return rows;
 }
 
+function dropEmptySplits(subsets: readonly DraftSubset[]): DraftSubset[] {
+  return subsets
+    .map((subset) => ({
+      ...subset,
+      splits: subset.splits.filter(({ queries }) => queries.length > 0),
+    }))
+    .filter(({ splits }) => splits.length > 0);
+}
+
 export async function writeRelease(
   { name, asOf, rules, funnel, subsets }: DraftRelease,
-  { prose, folder }: { readonly prose: string; readonly folder: string },
+  {
+    checks,
+    prose,
+    folder,
+  }: {
+    readonly checks: ReleaseLock['checks'];
+    readonly prose: string;
+    readonly folder: string;
+  },
 ): Promise<ReleaseLock> {
-  await writeCard(folder, subsets, prose);
+  const published = dropEmptySplits(subsets);
+  await writeCard(folder, published, prose);
   const rows = new Map<string, number>();
-  for (const subset of subsets)
+  for (const subset of published)
     for (const [path, count] of await writeSubset(subset, folder))
       rows.set(path, count);
 
@@ -116,7 +134,7 @@ export async function writeRelease(
       ]),
     ),
     funnel,
-    checks: [],
+    checks,
   });
   await lock.write(join(folder, 'release.lock.json'));
   return lock;

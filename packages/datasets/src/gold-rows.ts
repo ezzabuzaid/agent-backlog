@@ -28,7 +28,8 @@ const answerRow = z.object({
 const groupRow = z.object({ query_id: z.string(), group_key: z.string() });
 
 export type DocumentRow = z.infer<typeof documentRow>;
-export type QueryRow = z.infer<typeof queryRow>;
+type QueryRow = z.infer<typeof queryRow>;
+export type LeftOutRow = Extract<QueryRow, { kept: 0 }>;
 export type AnswerRow = z.infer<typeof answerRow>;
 export type GroupRow = z.infer<typeof groupRow>;
 

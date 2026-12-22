@@ -3,6 +3,7 @@ import { MemoryCorpus } from '@zukhruf/evals/ranking';
 import type { DocumentRow } from './gold-rows.ts';
 
 export type DraftCorpus = {
+  readonly table: string;
   readonly path: string;
   readonly documents: readonly DocumentRow[];
 };

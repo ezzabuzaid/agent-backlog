@@ -6,6 +6,7 @@ import type { SQLiteDestination, SQLiteTable, View } from '@eltjs/elt-sqlite';
 import { assembleRelease } from './draft-release.ts';
 import type { GroupRoles } from './group-roles.ts';
 import { InvalidDeclaration } from './invalid-declaration.ts';
+import { checkRelease } from './release-checks.ts';
 import { writeRelease } from './release-folder.ts';
 import type { ReleaseLock } from './release-lock.ts';
 import { replaceFolder } from './replace-folder.ts';
@@ -93,8 +94,9 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
       roles: this.#roles,
       subsets: this.#subsets,
     });
+    const checks = checkRelease(this.name, release);
     return await replaceFolder(this.#output, (folder) =>
-      writeRelease(release, { prose, folder }),
+      writeRelease(release, { checks, prose, folder }),
     );
   }
 }

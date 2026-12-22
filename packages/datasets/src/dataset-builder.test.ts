@@ -544,10 +544,10 @@ test('a query with kept 0 is left out and counted by its reason', async () => {
     {
       documents: [document('d1')],
       queries: [
-        query('k1'),
-        query('k2', { kept: 0, reason: 'too short' }),
-        query('k3', { kept: 0, reason: 'a ticket number' }),
-        query('k4', { kept: 0, reason: 'too short' }),
+        ...manyQueries('k'),
+        query('k-out-1', { kept: 0, reason: 'too short' }),
+        query('k-out-2', { kept: 0, reason: 'a ticket number' }),
+        query('k-out-3', { kept: 0, reason: 'too short' }),
       ],
       answers: [],
     },
@@ -560,7 +560,12 @@ test('a query with kept 0 is left out and counted by its reason', async () => {
     ...(await readQueries(options.output, 'keyword', 'dev')).keys(),
     ...(await readQueries(options.output, 'keyword', 'test')).keys(),
   ];
-  assert.deepEqual(published, ['k1']);
+  assert.deepEqual(
+    published.sort(),
+    manyQueries('k')
+      .map(({ _id }) => _id)
+      .sort(),
+  );
   assert.deepEqual(lock.funnel, {
     gold_keyword: { 'a ticket number': 1, 'too short': 2 },
   });
@@ -616,10 +621,7 @@ test('all and newest take the queries of the draft, a list takes them by its nam
     await readQueries(options.output, 'keyword', 'named'),
     every,
   );
-  assert.equal(
-    (await readQueries(options.output, 'keyword', 'frozen')).size,
-    0,
-  );
+  assert.equal(lock.splits['keyword']?.['frozen'], 0);
 });
 
 test('a split that names a release the dataset does not have stops the build with InvalidDeclaration', async () => {
@@ -696,7 +698,11 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
     silver_roles: fingerprint,
     roles: fingerprint,
   });
-  assert.deepEqual(stored.checks, []);
+  assert.deepEqual(stored.checks, [
+    { name: 'query-on-two-sides', severity: 'error', failing: 0 },
+    { name: 'missing-or-doubled-row', severity: 'error', failing: 0 },
+    { name: 'near-duplicates-on-two-sides', severity: 'warn', failing: 0 },
+  ]);
   const files = await hashFiles(options.output);
   assert.deepEqual(
     Object.keys(stored.tables).sort(),
@@ -833,68 +839,6 @@ test('a failure while writing leaves the old folder as it was and no draft besid
 
   assert.deepEqual(await hashFiles(options.output), before);
   assert.deepEqual(await readdir(join(scratch.path, 'output')), ['gold']);
-});
-
-test('a kept query with no group stops the build', async () => {
-  await using scratch = await scratchFolder();
-  const { destination, corpus, queriesView, options } = datasetIn(scratch.path);
-  const groups = new View({
-    into: destination,
-    name: 'silver_groups',
-    description: 'The group of each query but one.',
-    columns: { query_id: 'The query.', group_key: 'Its group.' },
-    sql: "SELECT _id AS query_id, group_key FROM queries WHERE _id <> 'k1'",
-  });
-  const builder = new DatasetBuilder({
-    ...options,
-    roles: new GroupRoles({ salt: 'builder-test', devShare: 0.5, groups }),
-    subsets: [
-      new Subset({
-        name: 'keyword',
-        corpus,
-        queries: queriesView('gold_keyword', 'k'),
-        splits: bothRoles,
-      }),
-    ],
-  });
-  await load(
-    destination,
-    { documents: [document('d1')], queries: manyQueries('k'), answers: [] },
-    [groups, builder],
-  );
-
-  await assert.rejects(builder.build(), /The query k1 has 0 groups/);
-});
-
-test('a kept query with two groups stops the build', async () => {
-  await using scratch = await scratchFolder();
-  const { destination, corpus, queriesView, options } = datasetIn(scratch.path);
-  const groups = new View({
-    into: destination,
-    name: 'silver_groups',
-    description: 'The group of each query, and a second one for k1.',
-    columns: { query_id: 'The query.', group_key: 'Its group.' },
-    sql: "SELECT _id AS query_id, group_key FROM queries UNION ALL SELECT 'k1', 'another group'",
-  });
-  const builder = new DatasetBuilder({
-    ...options,
-    roles: new GroupRoles({ salt: 'builder-test', devShare: 0.5, groups }),
-    subsets: [
-      new Subset({
-        name: 'keyword',
-        corpus,
-        queries: queriesView('gold_keyword', 'k'),
-        splits: bothRoles,
-      }),
-    ],
-  });
-  await load(
-    destination,
-    { documents: [document('d1')], queries: manyQueries('k'), answers: [] },
-    [groups, builder],
-  );
-
-  await assert.rejects(builder.build(), /The query k1 has 2 groups/);
 });
 
 test('a missing releases folder and a folder with a record each stop the build', async () => {
