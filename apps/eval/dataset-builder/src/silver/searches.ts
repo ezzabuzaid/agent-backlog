@@ -78,7 +78,7 @@ const search = z.object({
 type Search = z.infer<typeof search>;
 
 /** The id and the normalized text of each search. */
-export class Searches extends UniformRule<Search, Output, Reads> {
+class Searches extends UniformRule<Search, Output, Reads> {
   readonly key = {
     name: 'search',
     description: 'The search, as the JSON array [tool_call_id, flag, query].',

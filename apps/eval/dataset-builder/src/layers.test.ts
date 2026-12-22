@@ -3,29 +3,57 @@ import { glob } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import test from 'node:test';
 
-import { DerivedDataset } from '@eltjs/elt';
+import { Connection, DerivedDataset } from '@eltjs/elt';
 
 import pipeline from './pipeline.ts';
 
-test('every derived dataset carries the prefix of its layer and is in the pipeline', async () => {
-  const found: string[] = [];
-  const declared: unknown[] = [];
-  for await (const path of glob(['silver/*.ts', 'gold/*/*.ts'], {
+// The default export of each file that the pattern names, by its path.
+async function defaultExports(pattern: string): Promise<[string, unknown][]> {
+  const found: [string, unknown][] = [];
+  for await (const path of glob(pattern, {
     cwd: import.meta.dirname,
     exclude: ['**/*.test.ts'],
   })) {
-    const { default: dataset }: { default?: unknown } = await import(
+    const module: { default?: unknown } = await import(
       join(import.meta.dirname, path)
     );
-    if (!(dataset instanceof DerivedDataset)) continue;
-    declared.push(dataset);
-    const [layer] = path.split(sep);
-    if (!dataset.name.startsWith(`${layer}_`))
-      found.push(`${dataset.name} of ${path} has no prefix ${layer}_`);
-    if (!pipeline.derived.includes(dataset))
-      found.push(`${dataset.name} of ${path} is not in the pipeline`);
+    found.push([path, module.default]);
   }
+  return found;
+}
 
-  assert.deepEqual(found, []);
-  assert.equal(declared.length, pipeline.derived.length);
+test('every file of bronze default-exports a connection that the pipeline runs', async () => {
+  const files = await defaultExports('bronze/*.ts');
+
+  const wrong = files.filter(
+    ([, connection]) =>
+      !(connection instanceof Connection) ||
+      !pipeline.connections.includes(connection),
+  );
+
+  assert.deepEqual(
+    wrong.map(([path]) => path),
+    [],
+  );
+  assert.equal(files.length, pipeline.connections.length);
+});
+
+test('every file of silver and gold default-exports a dataset with the prefix of its layer that the pipeline refreshes', async () => {
+  const files = [
+    ...(await defaultExports('silver/*.ts')),
+    ...(await defaultExports('gold/*/*.ts')),
+  ];
+
+  const wrong = files.filter(
+    ([path, dataset]) =>
+      !(dataset instanceof DerivedDataset) ||
+      !dataset.name.startsWith(`${path.split(sep)[0]}_`) ||
+      !pipeline.derived.includes(dataset),
+  );
+
+  assert.deepEqual(
+    wrong.map(([path]) => path),
+    [],
+  );
+  assert.equal(files.length, pipeline.derived.length);
 });

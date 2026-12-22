@@ -74,7 +74,7 @@ type Item = z.infer<typeof item>;
  * The item each backlog item's description names as the same work, or as the
  * one that took it over.
  */
-export class DuplicateNotes extends UniformRule<Item, Output, Reads> {
+class DuplicateNotes extends UniformRule<Item, Output, Reads> {
   readonly key = {
     name: 'item',
     description: 'The id of the backlog item, as text.',

@@ -8,10 +8,13 @@ import { ComputedDataset } from '@eltjs/elt-sqlite';
 import shellPackage from '@zukhruf/shell/package.json' with { type: 'json' };
 import { z } from 'zod';
 
+import {
+  type BacklogCall,
+  backlogCalls,
+} from '../backlog-cli/command-lines.ts';
+import { shows } from '../backlog-cli/shown-items.ts';
 import { toolCalls } from '../bronze/coding-agent-sessions.ts';
 import { destination } from '../destination.ts';
-import { type BacklogCall, backlogCalls } from './command-lines.ts';
-import { shows } from './shown-items.ts';
 
 // Raise it whenever the grammar, the shown rule or this rule changes the calls
 // of an unchanged tool call, so each one is parsed again.
@@ -101,7 +104,7 @@ type ToolCall = Omit<z.infer<typeof returnedCall>, 'arguments' | 'result'> & {
 };
 
 /** Each agent-backlog call of a Bash command line, in the order the line runs them. */
-export class AgentBacklogCalls extends UniformTableRule<
+class AgentBacklogCalls extends UniformTableRule<
   ToolCall,
   Output,
   Place,
