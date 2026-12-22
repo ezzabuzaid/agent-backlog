@@ -5,7 +5,7 @@ import test from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { runSilverOnItems } from '../../testing/run-silver-on-items.ts';
+import { runRefreshOnItems } from '../../testing/run-refresh-on-items.ts';
 
 const items = [
   { title: 'Search the backlog', description: 'Duplicate of #3' },
@@ -22,7 +22,7 @@ const items = [
 test('an item that asks is kept when one of its pairs counts, else it has the reason', async () => {
   await using folder = await new TemporaryFiles().directory('gold-');
 
-  await runSilverOnItems(folder.path, items, [9]);
+  await runRefreshOnItems(folder.path, items, [9]);
 
   using database = open(join(folder.path, 'output/warehouse.sqlite'), {
     readOnly: true,
@@ -56,7 +56,7 @@ test('an item that asks is kept when one of its pairs counts, else it has the re
 test('a query is dated by when its item was filed, to the millisecond', async () => {
   await using folder = await new TemporaryFiles().directory('gold-');
 
-  await runSilverOnItems(folder.path, items);
+  await runRefreshOnItems(folder.path, items);
 
   using database = open(join(folder.path, 'output/warehouse.sqlite'), {
     readOnly: true,
@@ -76,7 +76,7 @@ test('a query is dated by when its item was filed, to the millisecond', async ()
 test('each kept pair is one judgment, and no other pair is', async () => {
   await using folder = await new TemporaryFiles().directory('gold-');
 
-  await runSilverOnItems(folder.path, items, [9]);
+  await runRefreshOnItems(folder.path, items, [9]);
 
   using database = open(join(folder.path, 'output/warehouse.sqlite'), {
     readOnly: true,

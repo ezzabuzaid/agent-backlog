@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../../testing/run-silver.ts';
+import { runRefresh } from '../../testing/run-refresh.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 
@@ -18,7 +18,7 @@ type Bash = {
   readonly output: string;
 };
 
-// Copied from transcript() of silver.test.ts, unchanged; a fix goes to both.
+// Copied from transcript() of refresh.test.ts, unchanged; a fix goes to both.
 function transcript(calls: readonly Bash[]): string {
   const common = {
     isSidechain: false,
@@ -115,7 +115,7 @@ test('a keyword search and a similar search are each a query of their own table,
     store.close();
   }
 
-  await runSilver(folder.path);
+  await runRefresh(folder.path);
 
   using database = open(join(folder.path, 'output/warehouse.sqlite'), {
     readOnly: true,

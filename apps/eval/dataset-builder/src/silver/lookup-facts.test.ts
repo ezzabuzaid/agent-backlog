@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runRefresh } from '../testing/run-refresh.ts';
 
 const FIRST = '7f1c2a90-0000-4000-8000-0000000000f1';
 const SECOND = '7f1c2a90-0000-4000-8000-0000000000f2';
@@ -165,7 +165,7 @@ async function build(
         .run(item, session, atMs);
   }
 
-  await runSilver(folder);
+  await runRefresh(folder);
 
   using database = open(join(folder, 'output/warehouse.sqlite'), {
     readOnly: true,

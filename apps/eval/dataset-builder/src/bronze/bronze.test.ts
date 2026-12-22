@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runRefresh } from '../testing/run-refresh.ts';
 
 const A = '7f1c2a90-0000-4000-8000-0000000000a1';
 
@@ -112,8 +112,8 @@ test('a run copies the transcripts and the backlog into bronze once, and a secon
   await transcript(dir.path, A, backlogSearch(A, at), at);
   backlogOfOneItem(dir.path);
 
-  const first = await runSilver(dir.path);
-  const second = await runSilver(dir.path);
+  const first = await runRefresh(dir.path);
+  const second = await runRefresh(dir.path);
 
   assert.deepEqual(first.slice(0, 6), [
     'sessions: 1 rows (1 written, 0 deleted)',
@@ -157,10 +157,10 @@ test('a transcript removed from Claude Code keeps its rows in bronze', async () 
   const at = new Date(Date.now() - 86_400_000);
   await transcript(dir.path, A, backlogSearch(A, at), at);
   backlogOfOneItem(dir.path);
-  await runSilver(dir.path);
+  await runRefresh(dir.path);
 
   await rm(join(dir.path, '.claude', 'projects', '-work', `${A}.jsonl`));
-  const after = await runSilver(dir.path);
+  const after = await runRefresh(dir.path);
 
   assert.deepEqual(after.slice(0, 6), [
     'sessions: 1 rows (0 written, 0 deleted)',

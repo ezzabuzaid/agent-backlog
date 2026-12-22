@@ -5,11 +5,11 @@ import test from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { runSilverOnItems } from '../../testing/run-silver-on-items.ts';
+import { runRefreshOnItems } from '../../testing/run-refresh-on-items.ts';
 
 // The corpus text of each item, in the order of `descriptions`, ids from 1.
 async function corpusTexts(folder: string, descriptions: readonly string[]) {
-  await runSilverOnItems(
+  await runRefreshOnItems(
     folder,
     descriptions.map((description, at) => ({
       title: `item ${at + 1}`,

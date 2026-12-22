@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runRefresh } from '../testing/run-refresh.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000e5';
 
@@ -38,7 +38,7 @@ test('an item edited between two passes keeps only its newest version in bronze,
       kind: 'feature',
       workType: 'change',
     });
-    await runSilver(dir.path);
+    await runRefresh(dir.path);
     const before = bronzeRows(
       dir.path,
       'SELECT id, version, status FROM backlog_items',
@@ -46,7 +46,7 @@ test('an item edited between two passes keeps only its newest version in bronze,
 
     store.update(1, { description: 'by title; done: the answer is #42' });
     const { completedAtMs } = store.setStatus(1, 'done');
-    const second = await runSilver(dir.path);
+    const second = await runRefresh(dir.path);
 
     assert.deepEqual(before, [{ id: 1, version: 1, status: 'open' }]);
     assert.equal(second[3], 'backlog_items: 1 rows (1 written, 0 deleted)');
@@ -81,14 +81,14 @@ test('each pass copies every event again in full, since item_events has no key',
       [],
       { session: SESSION, action: 'add' },
     );
-    await runSilver(dir.path);
+    await runRefresh(dir.path);
 
     store.update(
       1,
       { description: 'by title' },
       { session: SESSION, action: 'update' },
     );
-    const second = await runSilver(dir.path);
+    const second = await runRefresh(dir.path);
 
     const [add, update] = store.eventsOf(SESSION, [1])[1] ?? [];
     assert.equal(second[4], 'item_events: 2 rows (2 written, 0 deleted)');
@@ -122,10 +122,10 @@ test('a removed item leaves bronze and its tombstone is copied', async () => {
       kind: 'feature',
       workType: 'change',
     });
-    await runSilver(dir.path);
+    await runRefresh(dir.path);
 
     store.remove(1);
-    const second = await runSilver(dir.path);
+    const second = await runRefresh(dir.path);
 
     assert.deepEqual(second.slice(3, 6), [
       'backlog_items: 0 rows (0 written, 1 deleted)',
@@ -167,9 +167,9 @@ test('a second pass over an unchanged backlog writes no item or tombstone row', 
       workType: 'internal',
     });
     store.remove(dropped.id);
-    const first = await runSilver(dir.path);
+    const first = await runRefresh(dir.path);
 
-    const second = await runSilver(dir.path);
+    const second = await runRefresh(dir.path);
 
     assert.deepEqual(first.slice(3, 6), [
       'backlog_items: 1 rows (1 written, 0 deleted)',

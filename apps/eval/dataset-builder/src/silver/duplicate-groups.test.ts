@@ -5,10 +5,10 @@ import test from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { runSilverOnItems } from '../testing/run-silver-on-items.ts';
+import { runRefreshOnItems } from '../testing/run-refresh-on-items.ts';
 
 async function build(folder: string, descriptions: readonly string[]) {
-  await runSilverOnItems(
+  await runRefreshOnItems(
     folder,
     descriptions.map((description, at) => ({
       title: `item ${at + 1}`,

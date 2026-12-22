@@ -5,6 +5,8 @@ import test from 'node:test';
 
 import { Connection, DerivedDataset } from '@eltjs/elt';
 
+import { DatasetBuilder } from '@agent-backlog/datasets';
+
 import pipeline from './pipeline.ts';
 
 // The default export of each file that the pattern names, by its path.
@@ -38,22 +40,29 @@ test('every file of bronze default-exports a connection that the pipeline runs',
   assert.equal(files.length, pipeline.connections.length);
 });
 
-test('every file of silver and gold default-exports a dataset with the prefix of its layer that the pipeline refreshes', async () => {
+test('every file of silver and gold default-exports a dataset with the prefix of its layer that the pipeline refreshes, or in gold a DatasetBuilder of such datasets', async () => {
   const files = [
     ...(await defaultExports('silver/*.ts')),
     ...(await defaultExports('gold/*/*.ts')),
   ];
 
-  const wrong = files.filter(
+  const builders = files.filter(
     ([path, dataset]) =>
-      !(dataset instanceof DerivedDataset) ||
-      !dataset.name.startsWith(`${path.split(sep)[0]}_`) ||
-      !pipeline.derived.includes(dataset),
+      path.startsWith(`gold${sep}`) &&
+      dataset instanceof DatasetBuilder &&
+      dataset.members.every((member) => pipeline.derived.includes(member)),
+  );
+  const tables = files.filter(
+    ([path, dataset]) =>
+      dataset instanceof DerivedDataset &&
+      dataset.name.startsWith(`${path.split(sep)[0]}_`) &&
+      pipeline.derived.includes(dataset),
   );
 
+  const right = new Set([...builders, ...tables]);
   assert.deepEqual(
-    wrong.map(([path]) => path),
+    files.filter((file) => !right.has(file)).map(([path]) => path),
     [],
   );
-  assert.equal(files.length, pipeline.derived.length);
+  assert.equal(tables.length, pipeline.derived.length);
 });

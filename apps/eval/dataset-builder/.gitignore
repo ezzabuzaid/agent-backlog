@@ -1,2 +1,3 @@
-# Every layer's tables, which a run of the pipeline makes again from the sources.
-output/warehouse.sqlite*
+# Every layer's tables and each dataset's draft, which the `draft` target makes
+# again from the sources.
+output/

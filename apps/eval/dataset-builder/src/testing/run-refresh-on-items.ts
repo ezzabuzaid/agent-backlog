@@ -3,14 +3,14 @@ import { join } from 'node:path';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from './run-silver.ts';
+import { runRefresh } from './run-refresh.ts';
 
 /**
  * Files each item in the backlog store of the home folder `home`, ids from 1 in
- * order, removes the items of `removed`, and runs the `silver` script there on
+ * order, removes the items of `removed`, and runs the `refresh` script there on
  * that backlog and no transcripts.
  */
-export async function runSilverOnItems(
+export async function runRefreshOnItems(
   home: string,
   items: readonly { readonly title: string; readonly description: string }[],
   removed: readonly number[] = [],
@@ -30,5 +30,5 @@ export async function runSilverOnItems(
   } finally {
     store.close();
   }
-  await runSilver(home);
+  await runRefresh(home);
 }

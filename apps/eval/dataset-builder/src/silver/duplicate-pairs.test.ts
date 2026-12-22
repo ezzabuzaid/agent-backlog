@@ -5,7 +5,7 @@ import test from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { runSilverOnItems } from '../testing/run-silver-on-items.ts';
+import { runRefreshOnItems } from '../testing/run-refresh-on-items.ts';
 
 type Note = { readonly title: string; readonly description: string };
 
@@ -14,7 +14,7 @@ async function build(
   notes: readonly Note[],
   removed: readonly number[] = [],
 ) {
-  await runSilverOnItems(folder, notes, removed);
+  await runRefreshOnItems(folder, notes, removed);
 
   using database = open(join(folder, 'output/warehouse.sqlite'), {
     readOnly: true,

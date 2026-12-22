@@ -11,10 +11,13 @@
   "exclude": ["src/**/*.test.ts"],
   "references": [
     {
-      "path": "../../../packages/backlog-store/tsconfig.lib.json"
+      "path": "../../../packages/datasets/tsconfig.lib.json"
     },
     {
       "path": "../../../packages/coding-agent-sessions/tsconfig.lib.json"
+    },
+    {
+      "path": "../../../packages/backlog-store/tsconfig.lib.json"
     }
   ]
 }

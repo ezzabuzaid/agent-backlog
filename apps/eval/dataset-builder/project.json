@@ -5,13 +5,13 @@
   "projectType": "application",
   "tags": ["scope:apps"],
   "targets": {
-    "silver": {
+    "draft": {
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
         "envFile": "{workspaceRoot}/.env",
         "cwd": "{projectRoot}",
-        "command": "node --conditions=@agent-backlog/source src/silver.ts"
+        "command": "node --conditions=@agent-backlog/source src/refresh.ts && node --conditions=@agent-backlog/source src/draft.ts"
       }
     }
   }

@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runRefresh } from '../testing/run-refresh.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000c2';
 const START = Date.parse('2026-12-18T09:00:00.000Z');
@@ -93,7 +93,7 @@ function stepTime(index: number): string {
 }
 
 // Files one backlog item for each id with its creation time, removes the items
-// of removedIds, and runs the silver script on the backlog and the transcript.
+// of removedIds, and runs the refresh script on the backlog and the transcript.
 // Returns the path of the warehouse it wrote.
 async function refresh(
   folder: string,
@@ -128,7 +128,7 @@ async function refresh(
   } finally {
     backlog.close();
   }
-  await runSilver(folder);
+  await runRefresh(folder);
   return join(folder, 'output/warehouse.sqlite');
 }
 

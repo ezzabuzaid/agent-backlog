@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runRefresh } from '../testing/run-refresh.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000b1';
 
@@ -80,7 +80,7 @@ function transcript(at: Date, calls: readonly Bash[]): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// Runs the silver script on the transcript and an empty backlog.
+// Runs the refresh script on the transcript and an empty backlog.
 async function build(folder: string, calls: readonly Bash[]) {
   const at = new Date(Date.now() - 86_400_000);
   const file = join(folder, '.claude', 'projects', '-work', `${SESSION}.jsonl`);
@@ -89,7 +89,7 @@ async function build(folder: string, calls: readonly Bash[]) {
   await utimes(file, at, at);
 
   new BacklogRepository(join(folder, '.agent-backlog')).close();
-  await runSilver(folder);
+  await runRefresh(folder);
 
   using database = open(join(folder, 'output/warehouse.sqlite'), {
     readOnly: true,

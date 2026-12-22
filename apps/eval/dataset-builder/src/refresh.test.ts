@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from './testing/run-silver.ts';
+import { runRefresh } from './testing/run-refresh.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 
@@ -135,7 +135,7 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     backlog.close();
   }
 
-  const lines = await runSilver(folder.path);
+  const lines = await runRefresh(folder.path);
 
   assert.deepEqual(lines.slice(6, 17), [
     'silver_backlog_calls: 3 rows, 2 parts (2 computed, 1 empty, 0 failed)',
@@ -165,7 +165,7 @@ test('the refresh copies the backlog into bronze in the same run', async () => {
     backlog.close();
   }
 
-  await runSilver(folder.path);
+  await runRefresh(folder.path);
 
   using database = open(join(folder.path, 'output/warehouse.sqlite'), {
     readOnly: true,

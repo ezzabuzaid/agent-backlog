@@ -8,7 +8,7 @@ import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runSilver } from '../testing/run-silver.ts';
+import { runRefresh } from '../testing/run-refresh.ts';
 
 const FIRST = '7f1c2a90-0000-4000-8000-0000000000d1';
 const SECOND = '7f1c2a90-0000-4000-8000-0000000000d2';
@@ -93,7 +93,7 @@ function transcript({ id: session, start, calls }: Session): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// Runs the silver script on each session's transcript and an empty backlog. A
+// Runs the refresh script on each session's transcript and an empty backlog. A
 // second build in one folder adds its sessions to those of the first.
 async function build(folder: string, sessions: readonly Session[]) {
   const modified = new Date(Date.now() - 86_400_000);
@@ -111,7 +111,7 @@ async function build(folder: string, sessions: readonly Session[]) {
   }
 
   new BacklogRepository(join(folder, '.agent-backlog')).close();
-  await runSilver(folder);
+  await runRefresh(folder);
 
   using database = open(join(folder, 'output/warehouse.sqlite'), {
     readOnly: true,
