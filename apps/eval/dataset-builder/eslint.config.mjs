@@ -19,6 +19,16 @@ const declarers = {
   '@eltjs/elt-sqlite': ['ComputedDataset', 'View'],
 };
 
+const tables = declarers['@eltjs/elt-sqlite'].join('|');
+const defaultExport = 'ExportDefaultDeclaration > NewExpression';
+
+// The file of a layer is its dataset (Ezz, 2026-12-22): a helper lives outside
+// the layers.
+const isNo = (classes) =>
+  `Program:not(:has(${defaultExport}[callee.name=/^(${classes})$/]))`;
+const hasNoPrefix = (prefix) =>
+  `${defaultExport}[callee.name=/^(${tables})$/] > ObjectExpression > Property[key.name='name'] > Literal[value=/^(?!${prefix})/]`;
+
 export default defineConfig(
   ...baseConfig,
   {
@@ -99,6 +109,58 @@ export default defineConfig(
                 'Dataset layout: a dataset is declared only under src/bronze, src/silver or src/gold/<dataset>.',
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/bronze/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: isNo('Connection'),
+          message:
+            'Dataset layout: a file of src/bronze default-exports its new Connection.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/silver/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: isNo(tables),
+          message:
+            'Dataset layout: a file of src/silver default-exports its new View or ComputedDataset.',
+        },
+        {
+          selector: hasNoPrefix('silver_'),
+          message:
+            'Dataset layout: the name of a silver table starts with silver_.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/gold/*/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: isNo(`${tables}|DatasetBuilder`),
+          message:
+            'Dataset layout: a file of src/gold/<dataset> default-exports its new View, ComputedDataset or DatasetBuilder.',
+        },
+        {
+          selector: hasNoPrefix('gold_'),
+          message:
+            'Dataset layout: the name of a gold table starts with gold_.',
         },
       ],
     },
