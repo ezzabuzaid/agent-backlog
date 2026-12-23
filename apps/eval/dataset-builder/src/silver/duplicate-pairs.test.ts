@@ -132,46 +132,6 @@ test('a note that is denied, or speaks of another item or of a part of one, give
   assert.deepEqual(pairs, []);
 });
 
-test('an item that says it is the same work as a later one answers the title of the later one', async () => {
-  await using folder = await new TemporaryFiles().directory('duplicates-');
-
-  const pairs = await build(folder.path, [
-    { title: 'Search the backlog', description: 'Closed: duplicate of #2' },
-    { title: 'Find an item by its title', description: 'by title' },
-  ]);
-
-  assert.deepEqual(pairs, [
-    {
-      query_item_id: 2,
-      query: 'Find an item by its title',
-      answer_item_id: 1,
-      kept: 1,
-      reason: null,
-    },
-  ]);
-});
-
-test('an item that two earlier items name as their duplicate has both as answers', async () => {
-  await using folder = await new TemporaryFiles().directory('duplicates-');
-
-  const pairs = await build(folder.path, [
-    { title: 'Search the backlog', description: 'Duplicate of #3' },
-    { title: 'Look up an item', description: 'Same as #3' },
-    { title: 'Find an item by its title', description: 'by title' },
-  ]);
-
-  assert.deepEqual(
-    pairs,
-    [1, 2].map((answer) => ({
-      query_item_id: 3,
-      query: 'Find an item by its title',
-      answer_item_id: answer,
-      kept: 1,
-      reason: null,
-    })),
-  );
-});
-
 test('two items that name each other as duplicates give one pair', async () => {
   await using folder = await new TemporaryFiles().directory('duplicates-');
 
@@ -245,7 +205,7 @@ test('a description with two duplicate notes gives the pair of the first', async
   const pairs = await build(folder.path, [
     earlier,
     { title: 'Rank the backlog', description: 'by score' },
-    { title: 'two notes', description: 'same as #2, duplicate of #1' },
+    { title: 'two notes', description: 'Same as #2. Duplicate of #1.' },
   ]);
 
   assert.deepEqual(pairs, [

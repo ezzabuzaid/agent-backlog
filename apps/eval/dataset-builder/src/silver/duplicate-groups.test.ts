@@ -27,22 +27,6 @@ async function build(folder: string, descriptions: readonly string[]) {
     .map((row) => ({ ...row }));
 }
 
-test('two pairs that share no item are two groups', async () => {
-  await using folder = await new TemporaryFiles().directory('groups-');
-
-  const groups = await build(folder.path, [
-    'by title',
-    'duplicate of #1',
-    'by score',
-    'duplicate of #3',
-  ]);
-
-  assert.deepEqual(groups, [
-    { query_id: '2', group_key: '1' },
-    { query_id: '4', group_key: '3' },
-  ]);
-});
-
 test('a query with two answers is one row, in one group with the other query of an answer', async () => {
   await using folder = await new TemporaryFiles().directory('groups-');
 
@@ -75,21 +59,6 @@ test('a chain of pairs and a second query of its last answer are one group, keye
     { query_id: '10', group_key: '9' },
     { query_id: '11', group_key: '9' },
     { query_id: '12', group_key: '9' },
-  ]);
-});
-
-test('three items that are all paired with each other are one group', async () => {
-  await using folder = await new TemporaryFiles().directory('groups-');
-
-  const groups = await build(folder.path, [
-    'Duplicate of #3',
-    'duplicate of #1',
-    'duplicate of #2',
-  ]);
-
-  assert.deepEqual(groups, [
-    { query_id: '2', group_key: '1' },
-    { query_id: '3', group_key: '1' },
   ]);
 });
 

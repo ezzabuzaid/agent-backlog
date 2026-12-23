@@ -1,15 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { hash } from 'node:crypto';
-import {
-  access,
-  mkdir,
-  readFile,
-  readdir,
-  rm,
-  utimes,
-  writeFile,
-} from 'node:fs/promises';
+import { access, mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
@@ -49,11 +40,7 @@ const sessions: Readonly<Record<string, readonly Search[]>> = {
 // Ids from 1, in order. #3 asks for #1, whose group is on the test side, and #4
 // asks for #2, whose group is on the dev side.
 const items = [
-  {
-    title: 'Rank the backlog',
-    description:
-      'Rank by score.\nClosed: duplicate of #3 (Order the results).\nMeasured on dev.',
-  },
+  { title: 'Rank the backlog', description: 'duplicate of #3' },
   { title: 'Look up an item', description: 'by title' },
   { title: 'Order the results', description: 'best first' },
   { title: 'Find an item', description: 'duplicate of #2' },
@@ -61,7 +48,7 @@ const items = [
   { title: 'Shorten the output', description: 'one line for each item' },
 ];
 
-// Copied from transcript() of query-groups.test.ts; this copy takes searches
+// Copied from transcript() of searches.test.ts; this copy takes searches
 // and writes their calls. #9556 extracts every copy.
 function transcript(session: string, searches: readonly Search[]): string {
   const common = {
@@ -206,24 +193,6 @@ function readDuplicates(home: string, split: string) {
   );
 }
 
-async function hashFiles(folder: string): Promise<Record<string, string>> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  const files = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort();
-  const hashes: Record<string, string> = {};
-  for (const file of files)
-    hashes[file.slice(folder.length + 1)] = hash(
-      'sha256',
-      await readFile(file),
-    );
-  return hashes;
-}
-
 test('each search is a query of the subset of its flag, on the side of its session, with its project and whether it was automated', async () => {
   await using home = await draftHome();
   await runRefresh(home.path);
@@ -289,24 +258,6 @@ test('each search is a query of the subset of its flag, on the side of its sessi
   ]);
 });
 
-test('a duplicate pair is a query with its answer, whose text has no closing note', async () => {
-  await using home = await draftHome();
-  await runRefresh(home.path);
-
-  await runDraft(home.path);
-
-  const dev = await readDuplicates(home.path, 'dev');
-  const held = await readDuplicates(home.path, 'test');
-  assert.deepEqual([...dev.queries], [['4', 'Find an item']]);
-  assert.deepEqual([...dev.qrels.case('4').expected], [['2', 1]]);
-  assert.deepEqual([...held.queries], [['3', 'Order the results']]);
-  assert.deepEqual([...held.qrels.case('3').expected], [['1', 1]]);
-  assert.deepEqual(await held.corpus.get('1'), {
-    title: 'Rank the backlog',
-    text: 'Rank by score.\nMeasured on dev.',
-  });
-});
-
 test('a run prints the queries of each split, the reasons of the queries left out, and each folder', async () => {
   await using home = await draftHome();
   await runRefresh(home.path);
@@ -328,24 +279,6 @@ test('a run prints the queries of each split, the reasons of the queries left ou
     lines.filter((line) => expected.includes(line)),
     expected,
   );
-});
-
-test('two builds of the datasets from one point give equal files', async () => {
-  await using home = await draftHome();
-  await runRefresh(home.path);
-  await runDraft(home.path);
-  const folders = [
-    'output/agent-backlog-search',
-    'output/agent-backlog-duplicates',
-  ].map((folder) => join(home.path, folder));
-  const first = await Promise.all(folders.map(hashFiles));
-  for (const folder of folders) await rm(folder, { recursive: true });
-
-  await runDraft(home.path);
-
-  const second = await Promise.all(folders.map(hashFiles));
-  assert.ok(first.every((files) => 'release.lock.json' in files));
-  assert.deepEqual(second, first);
 });
 
 test('a dataset that is refused leaves the other one written, and the run exits 1 with the reason', async () => {

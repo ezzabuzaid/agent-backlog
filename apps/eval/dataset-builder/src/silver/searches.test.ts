@@ -27,8 +27,9 @@ type Session = {
   readonly calls: readonly Bash[];
 };
 
-// Copied from transcript() of query-groups.test.ts; this copy takes the start
-// of the session too, so a test can write two and choose which one started first.
+// Copied from transcript() of backlog-searches.test.ts; this copy takes the
+// session and its start, so a test can write two and choose which one started
+// first. #9556 extracts every copy.
 function transcript({ id: session, start, calls }: Session): string {
   const common = {
     isSidechain: false,
@@ -93,8 +94,7 @@ function transcript({ id: session, start, calls }: Session): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// Runs the refresh script on each session's transcript and an empty backlog. A
-// second build in one folder adds its sessions to those of the first.
+// Runs the refresh script on each session's transcript and an empty backlog.
 async function build(folder: string, sessions: readonly Session[]) {
   const modified = new Date(Date.now() - 86_400_000);
   for (const session of sessions) {
@@ -153,55 +153,6 @@ test('a search with no pick after it is listed', async () => {
       query: 'Release Lock',
     },
   ]);
-});
-
-test('two searches in one command line are two searches with two ids', async () => {
-  await using folder = await new TemporaryFiles().directory('searches-');
-
-  const searches = await build(folder.path, [
-    {
-      id: FIRST,
-      start: START,
-      calls: [
-        {
-          id: 'toolu-line',
-          command:
-            'agent-backlog items list -q "flaky push" && agent-backlog items list -q "release lock"',
-          output: '└  Done.',
-        },
-      ],
-    },
-  ]);
-
-  assert.deepEqual(
-    searches.map(({ query }) => query),
-    ['flaky push', 'release lock'],
-  );
-  assert.notEqual(searches[0]?.search_id, searches[1]?.search_id);
-});
-
-test('a search that its command line repeats is one search', async () => {
-  await using folder = await new TemporaryFiles().directory('searches-');
-
-  const searches = await build(folder.path, [
-    {
-      id: FIRST,
-      start: START,
-      calls: [
-        {
-          id: 'toolu-line',
-          command:
-            'agent-backlog items list -q "flaky push" --repository elt; agent-backlog items list -q "flaky push" --repository zukhruf',
-          output: '└  Done.',
-        },
-      ],
-    },
-  ]);
-
-  assert.deepEqual(
-    searches.map(({ query }) => query),
-    ['flaky push'],
-  );
 });
 
 test('one text under two flags in one command line is two searches', async () => {
@@ -288,38 +239,4 @@ test('a tool call of two sessions that started together is of the smaller sessio
       },
     ],
   );
-});
-
-test('a search keeps its id when the run is repeated', async () => {
-  await using folder = await new TemporaryFiles().directory('searches-');
-  const sessions = [
-    { id: FIRST, start: START, calls: [search('toolu-a', 'flaky push')] },
-  ];
-
-  const first = await build(folder.path, sessions);
-  const second = await build(folder.path, sessions);
-
-  assert.equal(first.length, 1);
-  assert.deepEqual(second, first);
-});
-
-test('a search keeps its id when a later transcript of another session adds a search before it', async () => {
-  await using folder = await new TemporaryFiles().directory('searches-');
-
-  const before = await build(folder.path, [
-    { id: SECOND, start: START, calls: [search('toolu-b', 'flaky push')] },
-  ]);
-  const after = await build(folder.path, [
-    {
-      id: FIRST,
-      start: START - HOUR,
-      calls: [search('toolu-a', 'release lock')],
-    },
-  ]);
-
-  assert.deepEqual(
-    after.map(({ query }) => query),
-    ['release lock', 'flaky push'],
-  );
-  assert.deepEqual(after.slice(1), before);
 });

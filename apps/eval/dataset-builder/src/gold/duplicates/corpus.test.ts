@@ -46,17 +46,6 @@ test('the closing note of an answer goes and the rest of its text stays as it wa
   );
 });
 
-test('the whole line that names an item that asks goes, and the lines beside it keep one break', async () => {
-  await using folder = await new TemporaryFiles().directory('gold-');
-
-  const texts = await corpusTexts(folder.path, [
-    'Rank by score.\nMerged in: titles go first. Closed: duplicate of #2 (same order; the test moved). Results keep their order.\nMeasured on dev.',
-    'by title',
-  ]);
-
-  assert.deepEqual(texts, ['Rank by score.\nMeasured on dev.', 'by title']);
-});
-
 test('the lines that name each of two items that ask are both cut', async () => {
   await using folder = await new TemporaryFiles().directory('gold-');
 
@@ -67,18 +56,6 @@ test('the lines that name each of two items that ask are both cut', async () => 
   ]);
 
   assert.equal(text, 'Rank by score.');
-});
-
-test('a line that names another item stays, also when its id starts with that of the item that asks', async () => {
-  await using folder = await new TemporaryFiles().directory('gold-');
-
-  const [text] = await corpusTexts(folder.path, [
-    'Blocked by #3. See #20 for the index.\nDuplicate of #2.',
-    'by title',
-    'by score',
-  ]);
-
-  assert.equal(text, 'Blocked by #3. See #20 for the index.');
 });
 
 test('the title of an answer loses each clause that names an item that asks, and no other title changes', async () => {

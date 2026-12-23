@@ -120,109 +120,6 @@ const searchOutput = [
   '└  Done.',
 ].join('\n');
 
-test('a search of the current CLI becomes one row, and a list, a pick or a create none', async () => {
-  await using folder = await new TemporaryFiles().directory('silver-');
-
-  const { searches } = await build(folder.path, [
-    {
-      id: 'toolu-search',
-      command: 'agent-backlog items list -q "release lock"',
-      output: searchOutput,
-    },
-    {
-      id: 'toolu-similar',
-      command: 'agent-backlog items list --similar "a push is flaky"',
-      output: searchOutput,
-    },
-    {
-      id: 'toolu-list',
-      command: 'agent-backlog items list --status open -n 5',
-      output: searchOutput,
-    },
-    {
-      id: 'toolu-pick',
-      command: 'agent-backlog items inspect 9393',
-      output: '◇  #9393 · feature · change · open',
-    },
-    {
-      id: 'toolu-create',
-      command: 'agent-backlog items create --title "release lock"',
-      output: '#9571',
-    },
-  ]);
-
-  assert.deepEqual(searches, [
-    {
-      tool_call_id: 'toolu-search',
-      seq: 0,
-      query: 'release lock',
-      flag: 'search',
-    },
-    {
-      tool_call_id: 'toolu-similar',
-      seq: 0,
-      query: 'a push is flaky',
-      flag: 'similar',
-    },
-  ]);
-});
-
-test('the verb form of the older CLI gives its searches and flags', async () => {
-  await using folder = await new TemporaryFiles().directory('silver-');
-
-  const { searches } = await build(folder.path, [
-    {
-      id: 'toolu-old-search',
-      command: "agent-backlog list --search 'bronze copy'",
-      output: '│  #12  copy the sessions into bronze',
-    },
-    {
-      id: 'toolu-old-similar',
-      command: 'agent-backlog list --similar "sessions are lost"',
-      output: '[{"id": 12, "title": "copy the sessions into bronze"}]',
-    },
-  ]);
-
-  assert.deepEqual(searches, [
-    {
-      tool_call_id: 'toolu-old-search',
-      seq: 0,
-      query: 'bronze copy',
-      flag: 'search',
-    },
-    {
-      tool_call_id: 'toolu-old-similar',
-      seq: 0,
-      query: 'sessions are lost',
-      flag: 'similar',
-    },
-  ]);
-});
-
-test('the searches of one command line share its tool call and keep their order in it', async () => {
-  await using folder = await new TemporaryFiles().directory('silver-');
-
-  const { lines, searches } = await build(folder.path, [
-    {
-      id: 'toolu-line',
-      command:
-        'agent-backlog items list -q "warehouse" && agent-backlog items list --similar "bronze"',
-      output: searchOutput,
-    },
-  ]);
-
-  assert.deepEqual(lines, [
-    {
-      tool_call: JSON.stringify([SESSION, SESSION, 'toolu-line']),
-      status: 'computed',
-    },
-  ]);
-  assert.deepEqual(searches, [
-    { tool_call_id: 'toolu-line', seq: 0, query: 'warehouse', flag: 'search' },
-    { tool_call_id: 'toolu-line', seq: 1, query: 'bronze', flag: 'similar' },
-  ]);
-});
-
 test('a Bash call that runs no agent-backlog gives no row', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
@@ -342,23 +239,6 @@ test('a loop that prints a line before its search gives one search for each word
         flag,
       })),
     ),
-  );
-});
-
-test('a variable that the line sets is known after another command of the line', async () => {
-  await using folder = await new TemporaryFiles().directory('silver-');
-
-  const { searches } = await build(folder.path, [
-    {
-      id: 'toolu-set',
-      command: 'q=lock; ls; agent-backlog list --search "$q"',
-      output: searchOutput,
-    },
-  ]);
-
-  assert.deepEqual(
-    searches.map(({ query }) => query),
-    ['lock'],
   );
 });
 

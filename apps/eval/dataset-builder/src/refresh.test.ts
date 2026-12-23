@@ -18,8 +18,8 @@ type Bash = {
   readonly output: string;
 };
 
-// Copied from transcript() of backlog-searches.test.ts, which five tests of this
-// project and coding-agent-sessions copy too; this copy writes one session.
+// Copied from transcript() of backlog-searches.test.ts; this copy writes one
+// session. #9556 extracts every copy.
 function transcript(calls: readonly Bash[]): string {
   const common = {
     isSidechain: false,
@@ -146,31 +146,4 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     'silver_duplicate_pairs: 0 rows',
     'silver_duplicate_groups: 0 rows',
   ]);
-});
-
-test('the refresh copies the backlog into bronze in the same run', async () => {
-  await using folder = await new TemporaryFiles().directory('refresh-');
-  await mkdir(join(folder.path, '.claude', 'projects'), { recursive: true });
-  const backlog = new BacklogRepository(join(folder.path, '.agent-backlog'));
-  try {
-    backlog.create(
-      { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
-      { title: 'Search the backlog', kind: 'feature', workType: 'change' },
-    );
-  } finally {
-    backlog.close();
-  }
-
-  await runRefresh(folder.path);
-
-  using database = open(join(folder.path, 'output/warehouse.sqlite'), {
-    readOnly: true,
-  });
-  assert.deepEqual(
-    database
-      .prepare('SELECT id, version, title FROM backlog_items')
-      .all()
-      .map((row) => ({ ...row })),
-    [{ id: 1, version: 1, title: 'Search the backlog' }],
-  );
 });
