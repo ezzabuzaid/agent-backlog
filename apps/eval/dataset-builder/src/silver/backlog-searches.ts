@@ -10,13 +10,20 @@ import { ComputedDataset } from '@eltjs/elt-sqlite';
 import shellPackage from '@zukhruf/shell/package.json' with { type: 'json' };
 import { z } from 'zod';
 
-import { type Search, backlogSearches } from '../backlog-cli/command-lines.ts';
+import {
+  NounVerbCli,
+  type Search,
+  VerbCli,
+} from '../backlog-cli/backlog-cli.ts';
+import { RecordedLine } from '../backlog-cli/recorded-line.ts';
 import { toolCalls } from '../bronze/coding-agent-sessions.ts';
 import { destination } from '../destination.ts';
 
-// Raise it whenever the grammar, searchId() or this rule changes the searches of
+// Raise it whenever a CLI, a recorded line or this rule changes the searches of
 // an unchanged tool call, so each one is parsed again.
-const ruleVersion = 2;
+const ruleVersion = 3;
+
+const clis = [new VerbCli(), new NounVerbCli()];
 
 const output = {
   search_id: {
@@ -136,27 +143,33 @@ class AgentBacklogSearches extends UniformTableRule<
     inputs: readonly ToolCall[],
   ): Promise<readonly TableRuleResult<Part>[]> {
     const results: TableRuleResult<Part>[] = [];
-    for (const input of inputs) results.push(await parts(input));
+    for (const input of inputs) results.push(await this.#findSearches(input));
     return results;
   }
-}
 
-async function parts({
-  command,
-  ...call
-}: ToolCall): Promise<TableRuleResult<Part>> {
-  const [first, ...rest] = (await backlogSearches(command)).map((search) => ({
-    search_id: searchId(call.tool_call_id, search),
-    ...call,
-    ...search,
-  }));
-  if (first === undefined) return { empty: true };
-  return { parts: [first, ...rest] };
-}
+  async #findSearches({
+    command,
+    ...call
+  }: ToolCall): Promise<TableRuleResult<Part>> {
+    const parts: Part[] = [];
+    for await (const args of new RecordedLine(command).runs('agent-backlog'))
+      for (const cli of clis) {
+        const search = cli.search(args);
+        if (search)
+          parts.push({
+            search_id: this.#identify(call.tool_call_id, search),
+            ...call,
+            ...search,
+          });
+      }
+    const [first, ...rest] = parts;
+    return first === undefined ? { empty: true } : { parts: [first, ...rest] };
+  }
 
-function searchId(toolCallId: string, { flag, query }: Search): string {
-  const key = JSON.stringify([toolCallId, flag, query]);
-  return `search-${hash('sha256', key).slice(0, 16)}`;
+  #identify(toolCallId: string, { flag, query }: Search): string {
+    const key = JSON.stringify([toolCallId, flag, query]);
+    return `search-${hash('sha256', key).slice(0, 16)}`;
+  }
 }
 
 export default new ComputedDataset({

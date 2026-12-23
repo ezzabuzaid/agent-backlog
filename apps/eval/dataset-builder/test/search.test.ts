@@ -69,7 +69,12 @@ const lines: readonly (Omit<Call, 'id'> & {
     search: ['mutex', 'release lock'],
   },
   { command: 'agent-backlog --json list --search lock', search: ['lock'] },
+  {
+    command: 'agent-backlog items list -q version -q shown',
+    search: ['shown'],
+  },
   { command: 'agent-backlog -v items list -q lock' },
+  { command: 'agent-backlog conditions list -q lock' },
   {
     command:
       'for q in mutex "release lock"; do echo "== $q"; agent-backlog items list -q "$q"; done',
