@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { type Socket, connect } from 'node:net';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
+import z from 'zod';
 
 import {
   BacklogItemNotFoundError,
@@ -482,6 +483,10 @@ test('a read whose first connection drops before an answer is sent again and ans
   assert.equal(front.connections(), 2);
 });
 
+const connectErrorMessage = z.object({
+  connectParams: z.object({ port: z.string() }),
+});
+
 test('a write whose connection was refused is sent again when the server listens, and applied once', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-remote-');
   const store = new BacklogRepository(folder.path);
@@ -493,24 +498,33 @@ test('a write whose connection was refused is sent again when the server listens
       return Number(new URL(serving.origin).port);
     })();
     const remote = new RemoteBacklog(`http://127.0.0.1:${port}`);
+    const refused = Promise.withResolvers<void>();
+    const onConnectError = (message: unknown) => {
+      const { connectParams } = connectErrorMessage.parse(message);
+      if (connectParams.port === String(port)) refused.resolve();
+    };
+    subscribe('undici:client:connectError', onConnectError);
+    try {
+      const creating = remote.views.create(
+        text2sql,
+        { title: 'Cache the schema', kind: 'feature', workType: 'business' },
+        [],
+      );
+      // The first send is refused at once; the second goes 300 ms after it.
+      await refused.promise;
+      const search = titleSearch(store);
+      await using _serving = await new HttpServer(
+        serveBacklog(store, search, new StoredViews(store, search)),
+      ).serve(new TcpEndpoint({ host: '127.0.0.1', port }));
+      const created = await creating;
 
-    const creating = remote.views.create(
-      text2sql,
-      { title: 'Cache the schema', kind: 'feature', workType: 'business' },
-      [],
-    );
-    // The first send is refused at once; the second goes 300 ms after it.
-    await setTimeout(100);
-    const search = titleSearch(store);
-    await using _serving = await new HttpServer(
-      serveBacklog(store, search, new StoredViews(store, search)),
-    ).serve(new TcpEndpoint({ host: '127.0.0.1', port }));
-    const created = await creating;
-
-    assert.deepEqual(
-      store.list().map((item) => item.id),
-      [created.item.id],
-    );
+      assert.deepEqual(
+        store.list().map((item) => item.id),
+        [created.item.id],
+      );
+    } finally {
+      unsubscribe('undici:client:connectError', onConnectError);
+    }
   } finally {
     store.close();
   }

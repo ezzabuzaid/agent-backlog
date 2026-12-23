@@ -1042,7 +1042,10 @@ test('a build after a pipeline run that failed half-way is refused, and names th
       return { value: { clean: text } };
     },
   );
-  await assert.rejects(load(destination, twelve, derived));
+  await assert.rejects(
+    load(destination, twelve, derived),
+    /^DerivedDatasetError: Derived dataset silver_clean failed: The model is down\.$/,
+  );
 
   await assert.rejects(
     builder.build(),
