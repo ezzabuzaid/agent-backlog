@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { InvalidReleaseLock } from './invalid-release-lock.ts';
 import { ReleaseLock } from './release-lock.ts';
 
 const content = {
@@ -176,67 +175,13 @@ test('the digest changes when checks changes', () => {
   assert.notEqual(changed.digest, lock.digest);
 });
 
-test('a written lock reads back equal', async () => {
+test('the written file holds all the content and the digest', async () => {
   await using folder = await new TemporaryFiles().directory('release-lock-');
   const path = join(folder.path, 'release.lock.json');
   const lock = new ReleaseLock(content);
 
   await lock.write(path);
-  const read = await ReleaseLock.read(path);
 
-  assert.deepEqual(read.toJSON(), lock.toJSON());
-});
-
-test('a lock whose digest was edited is refused with InvalidReleaseLock', async () => {
-  await using folder = await new TemporaryFiles().directory('release-lock-');
-  const path = join(folder.path, 'release.lock.json');
-  await new ReleaseLock(content).write(path);
   const stored = JSON.parse(await readFile(path, 'utf8'));
-  await writeFile(path, JSON.stringify({ ...stored, digest: '0'.repeat(64) }));
-
-  await assert.rejects(ReleaseLock.read(path), InvalidReleaseLock);
-});
-
-test('a lock whose content was edited is refused with InvalidReleaseLock', async () => {
-  await using folder = await new TemporaryFiles().directory('release-lock-');
-  const path = join(folder.path, 'release.lock.json');
-  await new ReleaseLock(content).write(path);
-  const stored = JSON.parse(await readFile(path, 'utf8'));
-  await writeFile(path, JSON.stringify({ ...stored, release: '2027-01' }));
-
-  await assert.rejects(ReleaseLock.read(path), InvalidReleaseLock);
-});
-
-test('a lock missing a field is refused with InvalidReleaseLock', async () => {
-  await using folder = await new TemporaryFiles().directory('release-lock-');
-  const path = join(folder.path, 'release.lock.json');
-  await new ReleaseLock(content).write(path);
-  const { funnel: _funnel, ...stored } = JSON.parse(
-    await readFile(path, 'utf8'),
-  );
-  await writeFile(path, JSON.stringify(stored));
-
-  await assert.rejects(ReleaseLock.read(path), InvalidReleaseLock);
-});
-
-test('a lock that stores { queries, minimum } in place of the count of a split is refused with InvalidReleaseLock', async () => {
-  await using folder = await new TemporaryFiles().directory('release-lock-');
-  const path = join(folder.path, 'release.lock.json');
-  const lock: ReleaseLock = Reflect.construct(ReleaseLock, [
-    { ...content, splits: { search: { dev: { queries: 10, minimum: 5 } } } },
-  ]);
-  await lock.write(path);
-
-  await assert.rejects(ReleaseLock.read(path), InvalidReleaseLock);
-});
-
-test('a lock file that is not JSON is refused with InvalidReleaseLock', async () => {
-  await using folder = await new TemporaryFiles().directory('release-lock-', {
-    files: { 'release.lock.json': '{"release": ' },
-  });
-
-  await assert.rejects(
-    ReleaseLock.read(join(folder.path, 'release.lock.json')),
-    InvalidReleaseLock,
-  );
+  assert.deepEqual(stored, { ...content, digest: lock.digest });
 });

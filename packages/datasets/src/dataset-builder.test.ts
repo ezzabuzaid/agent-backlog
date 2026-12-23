@@ -32,7 +32,6 @@ import {
   DatasetBuilder,
   GroupRoles,
   InvalidDeclaration,
-  ReleaseLock,
   Split,
   Subset,
 } from './index.ts';
@@ -763,10 +762,10 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
 
   const lock = await builder.build();
 
-  const stored = await ReleaseLock.read(
-    join(options.output, 'release.lock.json'),
+  const stored: ReturnType<typeof lock.toJSON> = JSON.parse(
+    await readFile(join(options.output, 'release.lock.json'), 'utf8'),
   );
-  assert.deepEqual(stored, lock);
+  assert.deepEqual(stored, Object.fromEntries(Object.entries(lock)));
   const answer = destination.reading();
   assert.ok(!('expired' in answer));
   using reading = answer;

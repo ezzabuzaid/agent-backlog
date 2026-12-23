@@ -916,6 +916,12 @@ test('a record with a wrong name, commit, digest or field, or that is not JSON, 
     return await fail(scratch.path, keyword([q1, q2]));
   };
   const renamed = join(scratch.path, 'releases', '2020-01-01.json');
+  const withoutFunnel: ReleaseLock = Reflect.construct(ReleaseLock, [
+    { ...lock, funnel: undefined },
+  ]);
+  const withMinimum: ReleaseLock = Reflect.construct(ReleaseLock, [
+    { ...lock, splits: { keyword: { dev: { queries: 10, minimum: 5 } } } },
+  ]);
 
   const refusals = [
     [renamed, await refuseRecord(renamed, JSON.stringify({ commit, lock }))],
@@ -936,6 +942,24 @@ test('a record with a wrong name, commit, digest or field, or that is not JSON, 
         record,
         JSON.stringify({ commit, lock, note: 'more' }),
       ),
+    ],
+    [
+      record,
+      await refuseRecord(
+        record,
+        JSON.stringify({ commit, lock: { ...lock, digest: '0'.repeat(64) } }),
+      ),
+    ],
+    [
+      record,
+      await refuseRecord(
+        record,
+        JSON.stringify({ commit, lock: withoutFunnel }),
+      ),
+    ],
+    [
+      record,
+      await refuseRecord(record, JSON.stringify({ commit, lock: withMinimum })),
     ],
     [record, await refuseRecord(record, 'not JSON')],
   ] as const;

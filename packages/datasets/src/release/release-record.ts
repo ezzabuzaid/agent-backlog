@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import z from 'zod';
 
 import { InvalidReleaseLock } from './invalid-release-lock.ts';
-import { type ReleaseLock, lockFile, verifyDigest } from './release-lock.ts';
+import { ReleaseLock, lockFile } from './release-lock.ts';
 
 const recordFile = z.strictObject({
   commit: z.string().regex(/^[0-9a-f]{40}$/),
@@ -38,7 +38,12 @@ async function readRecord(
       `${path} is not the record of a release: ${z.prettifyError(result.error)}`,
       { cause: result.error },
     );
-  const lock = verifyDigest(path, result.data.lock);
+  const { digest, ...content } = result.data.lock;
+  const lock = new ReleaseLock(content);
+  if (lock.digest !== digest)
+    throw new InvalidReleaseLock(
+      `${path} stores digest ${digest}, but its content hashes to ${lock.digest}.`,
+    );
   if (lock.release !== release)
     throw new InvalidReleaseLock(
       `${path} holds the release ${lock.release}, and its name says ${release}.`,

@@ -133,7 +133,7 @@ One warns, and the lock counts it: `near-duplicates-on-two-sides`, two queries w
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                                                                                                                                                                                                                                                                                   |
 | `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, views of two warehouse files, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, a feature name that is taken, a split that names a release that does not exist, a declaration that a frozen release rules out, or an `output` that is or holds the working directory, the warehouse, the `releases` folder or the prose file, since a build replaces its output. Fix the declaration. |
-| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                                                                                                                                                                                                                                                                                         |
+| `InvalidReleaseLock` | the record of an upload in the `releases` folder is not one, or the content of its lock does not hash to its digest. Take the file from git.                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Prove a build is deterministic
 
@@ -256,7 +256,6 @@ export class ReleaseLock {
   }[];
   readonly digest: string; // sha256 of all of the above
   write(path: string): Promise<void>;
-  static read(path: string): Promise<ReleaseLock>;
 }
 ```
 

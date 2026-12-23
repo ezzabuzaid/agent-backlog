@@ -1,10 +1,9 @@
 import { hash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 
 import z from 'zod';
 
 import { type Features, featureType } from '../declaration/query-features.ts';
-import { InvalidReleaseLock } from './invalid-release-lock.ts';
 
 type Content = {
   release: string;
@@ -149,35 +148,4 @@ export class ReleaseLock {
   async write(path: string) {
     await writeFile(path, `${JSON.stringify(this, null, 2)}\n`);
   }
-
-  static async read(path: string): Promise<ReleaseLock> {
-    const text = await readFile(path, 'utf8');
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (error) {
-      throw new InvalidReleaseLock(`${path} is not valid JSON.`, {
-        cause: error,
-      });
-    }
-    const result = lockFile.safeParse(parsed);
-    if (!result.success)
-      throw new InvalidReleaseLock(
-        `${path} is not a release lock: ${z.prettifyError(result.error)}`,
-        { cause: result.error },
-      );
-    return verifyDigest(path, result.data);
-  }
-}
-
-export function verifyDigest(
-  path: string,
-  { digest, ...content }: z.infer<typeof lockFile>,
-): ReleaseLock {
-  const lock = new ReleaseLock(content);
-  if (lock.digest !== digest)
-    throw new InvalidReleaseLock(
-      `${path} stores digest ${digest}, but its content hashes to ${lock.digest}.`,
-    );
-  return lock;
 }
