@@ -27,15 +27,14 @@ export default new View({
       ),
       openers(opener, width) AS (
         VALUES
-          ('closed*', 6), ('done*', 4), ('removed*', 7), ('as a*', 4), ('as an*', 5), ('[:,]*', 1),
+          ('closed*', 6), ('done*', 4), ('as a*', 4), ('[:,]*', 1),
           ('[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*', 10), ('(*)*', NULL)
       ),
       sentences(item_id, place, sentence, rest) AS (
         SELECT item_id, 0, NULL,
           replace(replace(replace(replace(description, char(13), ' '), char(9), ' '), '. ', '.' || char(10)), '; ', ';' || char(10)) || char(10)
         FROM "${backlogItems.name}"
-        WHERE description GLOB '*[FSYONfsyon] #[0-9]*'
-          AND EXISTS (SELECT 1 FROM phrases WHERE instr(lower(description), phrase || '#') > 0)
+        WHERE EXISTS (SELECT 1 FROM phrases WHERE instr(lower(description), phrase || '#') > 0)
         UNION ALL
         SELECT item_id, place + 1,
           CASE place WHEN 0 THEN substr(rest, 1, instr(rest, char(10)) - 1) ELSE ltrim(substr(rest, 1, instr(rest, char(10)) - 1)) END,
@@ -65,7 +64,6 @@ export default new View({
         SELECT item_id, place, at, ltrim(substr(left_over, 1 + coalesce(width, instr(left_over, ')'))))
         FROM opened
         JOIN openers ON left_over GLOB opener
-        WHERE width IS NOT NULL OR substr(left_over, 2, instr(left_over, ')') - 2) NOT GLOB '*(*'
       ),
       own AS (
         SELECT item_id, place, at, named_item_id, note_kind

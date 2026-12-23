@@ -46,11 +46,11 @@ test('the closing note of an answer goes and the rest of its text stays as it wa
   );
 });
 
-test('the lines that name each of two items that ask are both cut', async () => {
+test('the lines that name each of two items that ask are both cut, also when the id ends its line', async () => {
   await using folder = await new TemporaryFiles().directory('gold-');
 
   const [text] = await corpusTexts(folder.path, [
-    'Duplicate of #2.\nRank by score.\nThe work moved on in #3.',
+    'Duplicate of #2\nRank by score.\nThe work moved on in #3.',
     'by title',
     'duplicate of #1',
   ]);
@@ -86,19 +86,23 @@ test('the title of an answer loses each clause that names an item that asks, and
   );
 });
 
-test('an item that answers nothing keeps its whole text, with its own note', async () => {
+test('an item that answers nothing, or only in a pair that does not count, keeps its whole text', async () => {
   await using folder = await new TemporaryFiles().directory('gold-');
 
   const texts = await corpusTexts(folder.path, [
     'by title',
     'Rank by score. Duplicate of #1.',
     'See #2.',
+    'folded into #5',
+    'Takes over #4.',
   ]);
 
   assert.deepEqual(texts, [
     'by title',
     'Rank by score. Duplicate of #1.',
     'See #2.',
+    'folded into #5',
+    'Takes over #4.',
   ]);
 });
 

@@ -74,6 +74,7 @@ test('a note that opens its sentence, or ends one that starts with Closed, count
     'CLOSED AS A DUPLICATE of #1',
     '2026-11-27: closed, folded into #1 (Ezz)',
     'DONE 2026-11-29: folded into #1 step 4',
+    '2026-12-10 DONE as a duplicate of #1: the same file',
     'Closed in the triage of 2026-11-19 as a duplicate of #1.',
     'The search reads titles only. Duplicate of #1.',
     'The search reads titles only; same as #1',

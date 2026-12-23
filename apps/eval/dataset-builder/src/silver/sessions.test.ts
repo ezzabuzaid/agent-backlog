@@ -15,6 +15,7 @@ const SECOND = '7f1c2a90-0000-4000-8000-0000000000e2';
 const THIRD = '7f1c2a90-0000-4000-8000-0000000000e3';
 const FOURTH = '7f1c2a90-0000-4000-8000-0000000000e4';
 const FIFTH = '7f1c2a90-0000-4000-8000-0000000000e5';
+const SIXTH = '7f1c2a90-0000-4000-8000-0000000000e6';
 
 type Session = {
   readonly id: string;
@@ -84,6 +85,7 @@ test('the project of a session is the name of its folder, of the repository for 
     { id: THIRD, cwd: '/work/mutex', entrypoint: 'cli' },
     { id: FOURTH, cwd: '/', entrypoint: 'cli' },
     { id: FIFTH, cwd: '/Users/someone', entrypoint: 'cli' },
+    { id: SIXTH, cwd: '/home/someone', entrypoint: 'cli' },
   ]);
 
   assert.deepEqual(
@@ -94,6 +96,7 @@ test('the project of a session is the name of its folder, of the repository for 
       { session_id: THIRD, project: 'zukhruf' },
       { session_id: FOURTH, project: null },
       { session_id: FIFTH, project: null },
+      { session_id: SIXTH, project: null },
     ],
   );
 });

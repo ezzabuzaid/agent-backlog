@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
@@ -146,4 +146,16 @@ test('each silver dataset is counted with the rows the refresh made', async () =
     'silver_duplicate_pairs: 0 rows',
     'silver_duplicate_groups: 0 rows',
   ]);
+});
+
+test('an output folder that others can open is closed before any copy, so a refresh that fails leaves it closed', async () => {
+  await using folder = await new TemporaryFiles().directory('refresh-');
+  const output = join(folder.path, 'output');
+  await mkdir(join(folder.path, '.claude', 'projects'), { recursive: true });
+  await mkdir(output);
+  await chmod(output, 0o755);
+
+  await assert.rejects(runRefresh(folder.path), /backlog\.sqlite/);
+
+  assert.equal((await stat(output)).mode & 0o777, 0o700);
 });

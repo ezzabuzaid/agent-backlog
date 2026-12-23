@@ -20,21 +20,9 @@ export interface Search {
 /** The one command of a CLI that searches: its list of items. */
 interface Grammar {
   readonly searches: readonly (readonly [string, Flag])[];
-  /** The words after the list command; none when `args` run another command. */
-  listOptions(args: readonly Word[]): readonly Word[] | undefined;
+  /** The words after the list command; none when `words` run another command. */
+  listOptions(words: readonly Word[]): readonly Word[] | undefined;
 }
-
-/**
- * The verb CLI took these before its command: its node:util parseArgs booleans
- * (help ends the run instead), then its commander globals (b013249).
- */
-const VERB_GLOBALS = new Set([
-  '--json',
-  '--all-repos',
-  '--yes',
-  '-y',
-  '--non-interactive',
-]);
 
 /** The older CLI, which older transcripts hold: the verb is the command. */
 const VERB: Grammar = {
@@ -42,17 +30,10 @@ const VERB: Grammar = {
     ['--search', 'search'],
     ['--similar', 'similar'],
   ],
-  listOptions(args) {
-    const [verb, ...rest] = afterGlobals(args, VERB_GLOBALS);
+  listOptions([verb, ...rest]) {
     return verb?.kind === 'known' && verb.value === 'list' ? rest : undefined;
   },
 };
-
-/**
- * The boolean options of rootCommand in apps/cli, which commander takes before
- * the noun and between noun and verb; -v and --help end the run instead.
- */
-const NOUN_GLOBALS = new Set(['--json', '--non-interactive', '--no-color']);
 
 /** The noun with no verb, or with an option next, runs `items list`. */
 const NOUN_VERB: Grammar = {
@@ -61,12 +42,10 @@ const NOUN_VERB: Grammar = {
     ['-q', 'search'],
     ['--similar', 'similar'],
   ],
-  listOptions(args) {
-    const [, ...afterNoun] = afterGlobals(args, NOUN_GLOBALS);
-    const fromVerb = afterGlobals(afterNoun, NOUN_GLOBALS);
-    const [verb, ...rest] = fromVerb;
+  listOptions([, ...afterNoun]) {
+    const [verb, ...rest] = afterNoun;
     if (verb?.kind !== 'known') return undefined;
-    if (verb.value.startsWith('-')) return fromVerb;
+    if (verb.value.startsWith('-')) return afterNoun;
     return verb.value === 'list' ? rest : undefined;
   },
 };
@@ -114,24 +93,29 @@ function shellLine(line: string): ShellLine | undefined {
 
 /** None for a search whose query holds an expansion that the line does not set. */
 function backlogSearch({ args }: ProgramCommand): Search | undefined {
-  const [first] = afterGlobals(args, NOUN_GLOBALS);
+  const words = afterGlobals(args);
+  const [first] = words;
   const grammar =
     first?.kind === 'known' && first.value === 'items' ? NOUN_VERB : VERB;
-  const options = grammar.listOptions(args);
+  const options = grammar.listOptions(words);
   if (!options) return undefined;
   for (const [option, flag] of grammar.searches) {
-    const query = flagValue(options, option)?.trim();
-    if (query) return { query, flag };
+    const query = flagValue(options, option);
+    // The CLI runs a blank query as a plain list.
+    if (query?.trim()) return { query, flag };
   }
   return undefined;
 }
 
-function afterGlobals(
-  words: readonly Word[],
-  globals: ReadonlySet<string>,
-): readonly Word[] {
+/**
+ * The boolean options of rootCommand in apps/cli, which commander takes before
+ * the command; -v and --help end the run instead.
+ */
+const GLOBALS = new Set(['--json', '--non-interactive', '--no-color']);
+
+function afterGlobals(words: readonly Word[]): readonly Word[] {
   const start = words.findIndex(
-    (word) => word.kind !== 'known' || !globals.has(word.value),
+    (word) => word.kind !== 'known' || !GLOBALS.has(word.value),
   );
   return start === -1 ? [] : words.slice(start);
 }

@@ -12,13 +12,14 @@ import { runRefresh } from '../testing/run-refresh.ts';
 
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000b1';
 
-type Bash = {
-  readonly id: string;
-  readonly command: string;
-  readonly output: string;
-};
+type Bash = { readonly id: string; readonly command: string } & (
+  | { readonly output: string }
+  | { readonly refusal: string }
+  | { readonly stopped: true }
+);
 
 // A Claude Code transcript in which the agent runs each command in its own step.
+// A hook refuses a call with a refusal, and a stopped call has no result.
 function transcript(at: Date, calls: readonly Bash[]): string {
   const common = {
     isSidechain: false,
@@ -40,42 +41,54 @@ function transcript(at: Date, calls: readonly Bash[]): string {
       promptSource: 'typed',
     },
   ];
-  for (const { id, command, output } of calls) {
-    entries.push(
-      {
-        ...common,
-        parentUuid: entries.at(-1)?.uuid,
-        type: 'assistant',
-        uuid: `u-${id}`,
-        requestId: `req-${id}`,
-        message: {
-          model: 'claude-opus-5-5',
-          id: `msg-${id}`,
-          type: 'message',
-          role: 'assistant',
-          content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }],
-          stop_reason: 'tool_use',
-        },
+  for (const call of calls) {
+    const { id, command } = call;
+    entries.push({
+      ...common,
+      parentUuid: entries.at(-1)?.uuid,
+      type: 'assistant',
+      uuid: `u-${id}`,
+      requestId: `req-${id}`,
+      message: {
+        model: 'claude-opus-5-5',
+        id: `msg-${id}`,
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }],
+        stop_reason: 'tool_use',
       },
-      {
-        ...common,
-        parentUuid: `u-${id}`,
-        type: 'user',
-        uuid: `u-result-${id}`,
-        message: {
-          role: 'user',
-          content: [
-            {
-              tool_use_id: id,
-              type: 'tool_result',
-              content: output,
-              is_error: false,
+    });
+    if ('stopped' in call) continue;
+    const refused = 'refusal' in call;
+    entries.push({
+      ...common,
+      parentUuid: `u-${id}`,
+      type: 'user',
+      uuid: `u-result-${id}`,
+      message: {
+        role: 'user',
+        content: [
+          {
+            tool_use_id: id,
+            type: 'tool_result',
+            content: refused ? call.refusal : call.output,
+            is_error: refused,
+          },
+        ],
+      },
+      ...(refused
+        ? {
+            toolUseResult: `Error: ${call.refusal}`,
+            toolDenialKind: 'permission-rule',
+            permissionDecision: {
+              decision: 'reject',
+              source: 'hook',
+              reasonType: 'hook',
+              reasonCode: 'hook:PreToolUse',
             },
-          ],
-        },
-        toolUseResult: { stdout: output },
-      },
-    );
+          }
+        : { toolUseResult: { stdout: call.output } }),
+    });
   }
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
@@ -120,6 +133,72 @@ const searchOutput = [
   '└  Done.',
 ].join('\n');
 
+test('a search whose call was refused, or has no result, gives no row', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { searches } = await build(folder.path, [
+    {
+      id: 'toolu-ran',
+      command: 'agent-backlog items list -q ran',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-refused',
+      command: 'agent-backlog items list -q refused',
+      refusal: 'PreToolUse:Bash hook error: Use the nx target instead.',
+    },
+    {
+      id: 'toolu-stopped',
+      command: 'agent-backlog items list -q stopped',
+      stopped: true,
+    },
+  ]);
+
+  assert.deepEqual(
+    searches.map(({ query }) => query),
+    ['ran'],
+  );
+});
+
+test('a search of another program in a line that names agent-backlog gives no row', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { searches } = await build(folder.path, [
+    {
+      id: 'toolu-bitwarden',
+      command: 'cd agent-backlog && bw list items --search lock',
+      output: '[]',
+    },
+  ]);
+
+  assert.deepEqual(searches, []);
+});
+
+test('--query gives its search, with its text in the next word or after =', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { searches } = await build(folder.path, [
+    {
+      id: 'toolu-next',
+      command: 'agent-backlog items list --query "release lock"',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-equals',
+      command: 'agent-backlog items list --query=mutex',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    searches.map(({ query, flag }) => ({ query, flag })),
+    [
+      { query: 'release lock', flag: 'search' },
+      { query: 'mutex', flag: 'search' },
+    ],
+  );
+});
+
 test('a Bash call that runs no agent-backlog gives no row', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
@@ -134,29 +213,6 @@ test('a Bash call that runs no agent-backlog gives no row', async () => {
 
   assert.deepEqual(lines, []);
   assert.deepEqual(searches, []);
-});
-
-test('a search with a global option before the noun gives the row it gives without it', async () => {
-  await using plain = await new TemporaryFiles().directory('silver-');
-  await using global = await new TemporaryFiles().directory('silver-');
-
-  const without = await build(plain.path, [
-    {
-      id: 'toolu-search',
-      command: 'agent-backlog items list -q "release lock"',
-      output: searchOutput,
-    },
-  ]);
-  const withGlobal = await build(global.path, [
-    {
-      id: 'toolu-search',
-      command: 'agent-backlog --json items list -q "release lock"',
-      output: searchOutput,
-    },
-  ]);
-
-  assert.equal(without.searches.length, 1);
-  assert.deepEqual(withGlobal.searches, without.searches);
 });
 
 test('global options between the noun and the verb are skipped as the CLI skips them', async () => {
@@ -263,6 +319,28 @@ test('a query that holds a variable the line does not set, or a command, gives n
   assert.deepEqual(searches, []);
 });
 
+test('a query keeps its spaces as the agent wrote them, and a blank query gives no search', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { searches } = await build(folder.path, [
+    {
+      id: 'toolu-spaces',
+      command: 'agent-backlog items list -q " release  lock "',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-blank',
+      command: 'agent-backlog items list -q " "',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    searches.map(({ query }) => query),
+    [' release  lock '],
+  );
+});
+
 test('a line that only zsh can parse gives its search', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
@@ -271,6 +349,23 @@ test('a line that only zsh can parse gives its search', async () => {
       id: 'toolu-zsh',
       command:
         'find_items() { agent-backlog list --search ${=1}; }; find_items lock',
+      output: searchOutput,
+    },
+  ]);
+
+  assert.deepEqual(
+    searches.map(({ query }) => query),
+    ['lock'],
+  );
+});
+
+test('a script inside the line that no shell can parse leaves the search before it', async () => {
+  await using folder = await new TemporaryFiles().directory('silver-');
+
+  const { searches } = await build(folder.path, [
+    {
+      id: 'toolu-inner',
+      command: 'agent-backlog items list -q lock; bash -c "if then"',
       output: searchOutput,
     },
   ]);

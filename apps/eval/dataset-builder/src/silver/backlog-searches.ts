@@ -16,7 +16,7 @@ import { destination } from '../destination.ts';
 
 // Raise it whenever the grammar, searchId() or this rule changes the searches of
 // an unchanged tool call, so each one is parsed again.
-const ruleVersion = 1;
+const ruleVersion = 2;
 
 const output = {
   search_id: {
