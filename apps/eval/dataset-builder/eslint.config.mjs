@@ -22,8 +22,8 @@ const declarers = {
 const tables = declarers['@eltjs/elt-sqlite'].join('|');
 const defaultExport = 'ExportDefaultDeclaration > NewExpression';
 
-// The file of a layer is its dataset (Ezz, 2026-12-22): a helper lives outside
-// the layers.
+// A file directly in a layer is its dataset (Ezz, 2026-12-22). What a dataset
+// needs besides is in a folder of its layer, until #9880 finds its home.
 const isNo = (classes) =>
   `Program:not(:has(${defaultExport}[callee.name=/^(${classes})$/]))`;
 const hasNoPrefix = (prefix) =>
@@ -153,6 +153,33 @@ export default defineConfig(
           selector: hasNoPrefix('gold_'),
           message:
             'Dataset layout: the name of a gold table starts with gold_.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/{bronze,silver}/*/**/*.ts', 'src/gold/*/*/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `NewExpression[callee.name=/^(Connection|DatasetBuilder|${tables})$/]`,
+          message:
+            'Dataset layout: a dataset is a file directly in src/bronze, src/silver or src/gold/<dataset>.',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/*/**/*.ts'],
+    ignores: ['src/{bronze,silver,gold}/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Program',
+          message:
+            'Dataset layout: src has three folders, bronze, silver and gold (Ezz, 2026-12-24).',
         },
       ],
     },

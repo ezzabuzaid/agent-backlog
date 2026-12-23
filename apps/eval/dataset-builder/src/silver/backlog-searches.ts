@@ -10,14 +10,14 @@ import { ComputedDataset } from '@eltjs/elt-sqlite';
 import shellPackage from '@zukhruf/shell/package.json' with { type: 'json' };
 import { z } from 'zod';
 
+import { toolCalls } from '../bronze/coding-agent-sessions.ts';
+import { destination } from '../destination.ts';
 import {
   NounVerbCli,
   type Search,
   VerbCli,
-} from '../backlog-cli/backlog-cli.ts';
-import { RecordedLine } from '../backlog-cli/recorded-line.ts';
-import { toolCalls } from '../bronze/coding-agent-sessions.ts';
-import { destination } from '../destination.ts';
+} from './backlog-cli/backlog-cli.ts';
+import { RecordedLine } from './backlog-cli/recorded-line.ts';
 
 // Raise it whenever a CLI, a recorded line or this rule changes the searches of
 // an unchanged tool call, so each one is parsed again.

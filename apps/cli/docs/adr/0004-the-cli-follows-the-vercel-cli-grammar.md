@@ -10,7 +10,8 @@ only reader of both grammars, so the copy entry C12 left `docs/copied-code.md`.
 Amended on 2026-12-22: that reader is now
 `apps/eval/dataset-builder/src/backlog-cli/command-lines.ts`.
 
-Amended on 2026-12-24: that file is now `backlog-cli.ts` beside it, with one
+Amended on 2026-12-24: that file is now
+`apps/eval/dataset-builder/src/silver/backlog-cli/backlog-cli.ts`, with one
 class for each grammar: `VerbCli` and `NounVerbCli`.
 
 ## Context
