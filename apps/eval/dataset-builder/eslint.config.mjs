@@ -10,6 +10,7 @@ const declarers = {
     'Connection',
     'Copy',
     'DerivedDataset',
+    'RowRule',
     'Rule',
     'TableRule',
     'UniformRule',
