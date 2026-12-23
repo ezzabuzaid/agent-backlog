@@ -22,6 +22,6 @@ export default new View({
         coalesce(answer.text, item.description) AS text
       FROM "${backlogItems.name}" AS item
       LEFT JOIN "${answerTexts.name}" AS answer
-        ON answer.item_id = item.item_id AND answer.status = 'computed'
+        ON answer.item_id = item.item_id
     `,
 });

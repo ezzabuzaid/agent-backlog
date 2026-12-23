@@ -31,6 +31,6 @@ export default new View({
       FROM "${searches.name}" AS search
       LEFT JOIN "${sessions.name}" AS session
         ON session.session_id = search.session_id
-      WHERE search.status = 'computed' AND search.flag = 'search'
+      WHERE search.flag = 'search'
     `,
 });

@@ -15,6 +15,5 @@ export default new View({
   sql: `
       SELECT search_id AS query_id, session_id AS group_key
       FROM "${searches.name}"
-      WHERE status = 'computed'
     `,
 });

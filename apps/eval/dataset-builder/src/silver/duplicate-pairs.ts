@@ -33,7 +33,7 @@ export default new View({
             AND named_item_id > item_id
             AND named_item_id IN (SELECT item_id FROM items) AS named_item_asks
         FROM "${duplicateNotes.name}"
-        WHERE status = 'computed' AND named_item_id IS NOT NULL
+        WHERE named_item_id IS NOT NULL
       ),
       pairs AS (
         SELECT item_id AS query_item_id, named_item_id AS answer_item_id

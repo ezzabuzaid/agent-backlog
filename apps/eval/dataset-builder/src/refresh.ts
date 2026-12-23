@@ -29,25 +29,20 @@ const measures = {
   'searches by flag': `
     SELECT 'all' AS key, count(*) AS n
     FROM silver_searches
-    WHERE status = 'computed'
     UNION ALL
     SELECT flag AS key, count(*) AS n
     FROM silver_searches
-    WHERE status = 'computed'
     GROUP BY flag`,
   'distinct normalized texts by flag': `
     SELECT 'all' AS key, count(DISTINCT normalized_text) AS n
     FROM silver_searches
-    WHERE status = 'computed'
     UNION ALL
     SELECT flag AS key, count(DISTINCT normalized_text) AS n
     FROM silver_searches
-    WHERE status = 'computed'
     GROUP BY flag`,
   'sessions with a search': `
     SELECT 'all' AS key, count(DISTINCT session_id) AS n
-    FROM silver_searches
-    WHERE status = 'computed'`,
+    FROM silver_searches`,
 };
 
 // Every layer's rows come from private transcripts. mkdir sets the mode only on
