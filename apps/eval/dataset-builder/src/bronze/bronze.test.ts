@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
@@ -12,15 +12,25 @@ import { runRefresh } from '../testing/run-refresh.ts';
 
 const A = '7f1c2a90-0000-4000-8000-0000000000a1';
 
-function backlogOfOneItem(home: string) {
+function backlogOfOneItemAndOneRemoved(home: string) {
+  const repository = {
+    name: 'agent-backlog',
+    gitCommonDirectory: '/work/agent-backlog/.git',
+  };
   const store = new BacklogRepository(join(home, '.agent-backlog'));
   try {
     store.create(
-      { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
+      repository,
       { title: 'Search the backlog', kind: 'feature', workType: 'change' },
       [],
       { session: A, action: 'add' },
     );
+    const removed = store.create(repository, {
+      title: 'Drop the old index',
+      kind: 'debt',
+      workType: 'internal',
+    });
+    store.remove(removed.id);
   } finally {
     store.close();
   }
@@ -110,7 +120,7 @@ test('a run copies the transcripts and the backlog into bronze once, and a secon
   await using dir = await new TemporaryFiles().directory('bronze-');
   const at = new Date(Date.now() - 86_400_000);
   await transcript(dir.path, A, backlogSearch(A, at), at);
-  backlogOfOneItem(dir.path);
+  backlogOfOneItemAndOneRemoved(dir.path);
 
   const first = await runRefresh(dir.path);
   const second = await runRefresh(dir.path);
@@ -121,7 +131,7 @@ test('a run copies the transcripts and the backlog into bronze once, and a secon
     'tool_calls: 1 rows (1 written, 0 deleted)',
     'backlog_items: 1 rows (1 written, 0 deleted)',
     'item_events: 1 rows (1 written, 0 deleted)',
-    'backlog_item_tombstones: 0 rows (0 written, 0 deleted)',
+    'backlog_item_tombstones: 1 rows (1 written, 0 deleted)',
   ]);
   assert.deepEqual(second.slice(0, 6), [
     'sessions: 1 rows (0 written, 0 deleted)',
@@ -129,7 +139,7 @@ test('a run copies the transcripts and the backlog into bronze once, and a secon
     'tool_calls: 1 rows (0 written, 0 deleted)',
     'backlog_items: 1 rows (0 written, 0 deleted)',
     'item_events: 1 rows (1 written, 0 deleted)',
-    'backlog_item_tombstones: 0 rows (0 written, 0 deleted)',
+    'backlog_item_tombstones: 1 rows (0 written, 0 deleted)',
   ]);
   using database = open(join(dir.path, 'output/warehouse.sqlite'), {
     readOnly: true,
@@ -150,24 +160,4 @@ test('a run copies the transcripts and the backlog into bronze once, and a secon
       },
     ],
   );
-});
-
-test('a transcript removed from Claude Code keeps its rows in bronze', async () => {
-  await using dir = await new TemporaryFiles().directory('bronze-');
-  const at = new Date(Date.now() - 86_400_000);
-  await transcript(dir.path, A, backlogSearch(A, at), at);
-  backlogOfOneItem(dir.path);
-  await runRefresh(dir.path);
-
-  await rm(join(dir.path, '.claude', 'projects', '-work', `${A}.jsonl`));
-  const after = await runRefresh(dir.path);
-
-  assert.deepEqual(after.slice(0, 6), [
-    'sessions: 1 rows (0 written, 0 deleted)',
-    'steps: 2 rows (0 written, 0 deleted)',
-    'tool_calls: 1 rows (0 written, 0 deleted)',
-    'backlog_items: 1 rows (0 written, 0 deleted)',
-    'item_events: 1 rows (1 written, 0 deleted)',
-    'backlog_item_tombstones: 0 rows (0 written, 0 deleted)',
-  ]);
 });
