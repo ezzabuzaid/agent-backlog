@@ -20,8 +20,8 @@ type Bash = {
   readonly output: string;
 };
 
-// Copied from transcript() of lookups.test.ts; this copy takes the session,
-// so a test can write two.
+// Copied from transcript() of backlog-calls.test.ts; this copy takes the
+// session, so a test can write two, and gives each call its own time.
 function transcript(session: string, calls: readonly Bash[]): string {
   const common = {
     isSidechain: false,

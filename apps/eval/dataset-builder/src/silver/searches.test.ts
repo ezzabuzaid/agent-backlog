@@ -27,8 +27,8 @@ type Session = {
   readonly calls: readonly Bash[];
 };
 
-// Copied from transcript() of lookups.test.ts; this copy takes the session and
-// its start, so a test can write two and choose which one started first.
+// Copied from transcript() of query-groups.test.ts; this copy takes the start
+// of the session too, so a test can write two and choose which one started first.
 function transcript({ id: session, start, calls }: Session): string {
   const common = {
     isSidechain: false,

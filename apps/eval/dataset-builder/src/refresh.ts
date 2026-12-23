@@ -11,21 +11,6 @@ import pipeline from './pipeline.ts';
 const count = z.object({ n: z.number() });
 
 const measures = {
-  'lookups by flag': `
-    SELECT 'all' AS key, count(*) AS n
-    FROM silver_lookups
-    UNION ALL
-    SELECT flag AS key, count(*) AS n
-    FROM silver_lookups
-    GROUP BY flag`,
-  'lookups by reason': `
-    SELECT coalesce(reason, 'kept') AS key, count(*) AS n
-    FROM silver_lookups
-    GROUP BY reason
-    ORDER BY key`,
-  'share of lookups kept': `
-    SELECT 'kept' AS key, round(avg(kept), 4) AS n
-    FROM silver_lookups`,
   'searches by flag': `
     SELECT 'all' AS key, count(*) AS n
     FROM silver_searches

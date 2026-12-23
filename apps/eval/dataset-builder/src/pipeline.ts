@@ -10,12 +10,9 @@ import duplicatesDataset from './gold/duplicates/duplicates.ts';
 import searchDataset from './gold/search/search.ts';
 import backlogCalls from './silver/backlog-calls.ts';
 import backlogItems from './silver/backlog-items.ts';
-import createdItems from './silver/created-items.ts';
 import duplicateGroups from './silver/duplicate-groups.ts';
 import duplicateNotes from './silver/duplicate-notes.ts';
 import duplicatePairs from './silver/duplicate-pairs.ts';
-import lookupFacts from './silver/lookup-facts.ts';
-import lookups from './silver/lookups.ts';
 import queryGroups from './silver/query-groups.ts';
 import searchCalls from './silver/search-calls.ts';
 import searches from './silver/searches.ts';
@@ -30,15 +27,12 @@ export default new Pipeline({
   derived: [
     backlogCalls,
     backlogItems,
-    createdItems,
-    lookups,
     searchCalls,
     searches,
     queryGroups,
     duplicateNotes,
     duplicatePairs,
     duplicateGroups,
-    lookupFacts,
     sessions,
     searchDataset,
     duplicatesAnswers,

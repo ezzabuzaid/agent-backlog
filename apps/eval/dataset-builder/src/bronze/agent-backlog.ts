@@ -6,7 +6,6 @@ import { getBacklogDatabasePath } from '@agent-backlog/backlog-store';
 import { destination } from '../destination.ts';
 
 export const backlogItems = destination.table('backlog_items');
-export const itemEvents = destination.table('item_events');
 
 export default new Connection({
   name: 'agent-backlog',
@@ -22,7 +21,7 @@ export default new Connection({
       destinationSyncMode: 'append_dedup',
     }),
     // The table has no key, so it can only be read in full.
-    new Copy({ name: 'item_events' }, itemEvents, {
+    new Copy({ name: 'item_events' }, destination.table('item_events'), {
       id: 'item_events',
       syncMode: 'full_refresh',
       destinationSyncMode: 'overwrite',
