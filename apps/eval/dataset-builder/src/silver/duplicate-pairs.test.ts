@@ -121,6 +121,7 @@ test('a note that is denied, or speaks of another item or of a part of one, give
     'Related risk, the same as #1: the lock is never released',
     'The lock is never released (same as #1)',
     'see #1 for the search',
+    "same as #5's rule, same as #1",
   ];
 
   const pairs = await build(folder.path, [
@@ -252,6 +253,26 @@ test('a description with two duplicate notes gives the pair of the first', async
       query_item_id: 3,
       query: 'two notes',
       answer_item_id: 2,
+      kept: 1,
+      reason: null,
+    },
+  ]);
+});
+
+test('a note after a bracketed possessive one in its sentence counts', async () => {
+  await using folder = await new TemporaryFiles().directory('duplicates-');
+
+  const pairs = await build(folder.path, [
+    earlier,
+    { title: 'Rank the backlog', description: 'by score' },
+    { title: 'two notes', description: "(same as #2's rule) same as #1" },
+  ]);
+
+  assert.deepEqual(pairs, [
+    {
+      query_item_id: 3,
+      query: 'two notes',
+      answer_item_id: 1,
       kept: 1,
       reason: null,
     },

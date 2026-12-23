@@ -97,13 +97,13 @@ async function build(folder: string, calls: readonly Bash[]) {
   return {
     lines: database
       .prepare(
-        'SELECT tool_call, status FROM silver_backlog_calls ORDER BY tool_call',
+        'SELECT tool_call, status FROM silver_backlog_searches ORDER BY tool_call',
       )
       .all()
       .map((row) => ({ ...row })),
-    calls: database
+    searches: database
       .prepare(
-        'SELECT tool_call_id, seq, kind, query, flag, item_id, shown_ids FROM silver_backlog_calls_parts ORDER BY step_id, seq',
+        'SELECT tool_call_id, seq, query, flag FROM silver_backlog_searches_parts ORDER BY step_id, seq',
       )
       .all()
       .map((row) => ({ ...row })),
@@ -120,13 +120,18 @@ const searchOutput = [
   '└  Done.',
 ].join('\n');
 
-test('a search, a list and a pick of the current CLI each become one row', async () => {
+test('a search of the current CLI becomes one row, and a list, a pick or a create none', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-search',
       command: 'agent-backlog items list -q "release lock"',
+      output: searchOutput,
+    },
+    {
+      id: 'toolu-similar',
+      command: 'agent-backlog items list --similar "a push is flaky"',
       output: searchOutput,
     },
     {
@@ -139,43 +144,33 @@ test('a search, a list and a pick of the current CLI each become one row', async
       command: 'agent-backlog items inspect 9393',
       output: '◇  #9393 · feature · change · open',
     },
+    {
+      id: 'toolu-create',
+      command: 'agent-backlog items create --title "release lock"',
+      output: '#9571',
+    },
   ]);
 
-  assert.deepEqual(calls, [
+  assert.deepEqual(searches, [
     {
       tool_call_id: 'toolu-search',
       seq: 0,
-      kind: 'search',
       query: 'release lock',
       flag: 'search',
-      item_id: null,
-      shown_ids: '[9393,8990]',
     },
     {
-      tool_call_id: 'toolu-list',
+      tool_call_id: 'toolu-similar',
       seq: 0,
-      kind: 'list',
-      query: null,
-      flag: null,
-      item_id: null,
-      shown_ids: null,
-    },
-    {
-      tool_call_id: 'toolu-pick',
-      seq: 0,
-      kind: 'pick',
-      query: null,
-      flag: null,
-      item_id: 9393,
-      shown_ids: null,
+      query: 'a push is flaky',
+      flag: 'similar',
     },
   ]);
 });
 
-test('the verb form of the older CLI gives its searches, flags and picks', async () => {
+test('the verb form of the older CLI gives its searches and flags', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-old-search',
       command: "agent-backlog list --search 'bronze copy'",
@@ -186,52 +181,32 @@ test('the verb form of the older CLI gives its searches, flags and picks', async
       command: 'agent-backlog list --similar "sessions are lost"',
       output: '[{"id": 12, "title": "copy the sessions into bronze"}]',
     },
-    {
-      id: 'toolu-old-pick',
-      command: 'agent-backlog show 12',
-      output: '#12 copy the sessions into bronze',
-    },
   ]);
 
-  assert.deepEqual(calls, [
+  assert.deepEqual(searches, [
     {
       tool_call_id: 'toolu-old-search',
       seq: 0,
-      kind: 'search',
       query: 'bronze copy',
       flag: 'search',
-      item_id: null,
-      shown_ids: '[12]',
     },
     {
       tool_call_id: 'toolu-old-similar',
       seq: 0,
-      kind: 'search',
       query: 'sessions are lost',
       flag: 'similar',
-      item_id: null,
-      shown_ids: '[12]',
-    },
-    {
-      tool_call_id: 'toolu-old-pick',
-      seq: 0,
-      kind: 'pick',
-      query: null,
-      flag: null,
-      item_id: 12,
-      shown_ids: null,
     },
   ]);
 });
 
-test('the calls of one command line share its tool call and keep their order in it', async () => {
+test('the searches of one command line share its tool call and keep their order in it', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { lines, calls } = await build(folder.path, [
+  const { lines, searches } = await build(folder.path, [
     {
       id: 'toolu-line',
       command:
-        'agent-backlog items list -q "warehouse" && agent-backlog items inspect 8990',
+        'agent-backlog items list -q "warehouse" && agent-backlog items list --similar "bronze"',
       output: searchOutput,
     },
   ]);
@@ -242,42 +217,16 @@ test('the calls of one command line share its tool call and keep their order in 
       status: 'computed',
     },
   ]);
-  assert.deepEqual(
-    calls.map(({ tool_call_id, seq, kind, item_id }) => ({
-      tool_call_id,
-      seq,
-      kind,
-      item_id,
-    })),
-    [
-      { tool_call_id: 'toolu-line', seq: 0, kind: 'search', item_id: null },
-      { tool_call_id: 'toolu-line', seq: 1, kind: 'pick', item_id: 8990 },
-    ],
-  );
-});
-
-test('shown_ids holds the results the output printed, not an id a title names', async () => {
-  await using folder = await new TemporaryFiles().directory('silver-');
-
-  const { calls } = await build(folder.path, [
-    {
-      id: 'toolu-json',
-      command: 'agent-backlog items list --query bronze --json | jq -c .items',
-      output:
-        '[{"id":9352,"title":"split bronze from #8990 and 2026-12-18","repositoryId":52},{"id":83,"title":"bronze"}]',
-    },
+  assert.deepEqual(searches, [
+    { tool_call_id: 'toolu-line', seq: 0, query: 'warehouse', flag: 'search' },
+    { tool_call_id: 'toolu-line', seq: 1, query: 'bronze', flag: 'similar' },
   ]);
-
-  assert.deepEqual(
-    calls.map(({ shown_ids }) => shown_ids),
-    ['[9352,83]'],
-  );
 });
 
 test('a Bash call that runs no agent-backlog gives no row', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { lines, calls } = await build(folder.path, [
+  const { lines, searches } = await build(folder.path, [
     { id: 'toolu-git', command: 'git status --short', output: '' },
     {
       id: 'toolu-grep',
@@ -287,10 +236,10 @@ test('a Bash call that runs no agent-backlog gives no row', async () => {
   ]);
 
   assert.deepEqual(lines, []);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(searches, []);
 });
 
-test('a search and a pick with a global option before the noun give the rows they give without it', async () => {
+test('a search with a global option before the noun gives the row it gives without it', async () => {
   await using plain = await new TemporaryFiles().directory('silver-');
   await using global = await new TemporaryFiles().directory('silver-');
 
@@ -300,11 +249,6 @@ test('a search and a pick with a global option before the noun give the rows the
       command: 'agent-backlog items list -q "release lock"',
       output: searchOutput,
     },
-    {
-      id: 'toolu-pick',
-      command: 'agent-backlog items inspect 9393',
-      output: '◇  #9393 · feature · change · open',
-    },
   ]);
   const withGlobal = await build(global.path, [
     {
@@ -312,111 +256,65 @@ test('a search and a pick with a global option before the noun give the rows the
       command: 'agent-backlog --json items list -q "release lock"',
       output: searchOutput,
     },
-    {
-      id: 'toolu-pick',
-      command: 'agent-backlog --json items inspect 9393',
-      output: '◇  #9393 · feature · change · open',
-    },
   ]);
 
-  assert.equal(without.calls.length, 2);
-  assert.deepEqual(withGlobal.calls, without.calls);
+  assert.equal(without.searches.length, 1);
+  assert.deepEqual(withGlobal.searches, without.searches);
 });
 
 test('global options between the noun and the verb are skipped as the CLI skips them', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-between',
       command:
-        'agent-backlog --non-interactive items --no-color inspect 9393 && agent-backlog --no-color items --json -q "release lock"',
+        'agent-backlog --non-interactive items --no-color list -q mutex && agent-backlog --no-color items --json -q "release lock"',
       output: searchOutput,
     },
   ]);
 
   assert.deepEqual(
-    calls.map(({ kind, item_id, query }) => ({ kind, item_id, query })),
-    [
-      { kind: 'pick', item_id: 9393, query: null },
-      { kind: 'search', item_id: null, query: 'release lock' },
-    ],
+    searches.map(({ query }) => query),
+    ['mutex', 'release lock'],
   );
 });
 
 test('the verb form of the older CLI skips --json before its verb', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-old-json',
-      command: 'agent-backlog --json show 12',
-      output: '{"id": 12}',
+      command: 'agent-backlog --json list --search lock',
+      output: '[{"id": 12}]',
     },
   ]);
 
   assert.deepEqual(
-    calls.map(({ kind, item_id }) => ({ kind, item_id })),
-    [{ kind: 'pick', item_id: 12 }],
+    searches.map(({ query }) => query),
+    ['lock'],
   );
 });
 
-test('--version before the noun ends the run, so it gives no call', async () => {
+test('--version before the noun ends the run, so it gives no search', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-version',
-      command: 'agent-backlog -v items inspect 9393',
+      command: 'agent-backlog -v items list -q lock',
       output: '0.0.0',
     },
   ]);
 
-  assert.deepEqual(calls, []);
-});
-
-test('a create of each CLI becomes a row with the ids its output printed', async () => {
-  await using folder = await new TemporaryFiles().directory('silver-');
-
-  const { calls } = await build(folder.path, [
-    {
-      id: 'toolu-create',
-      command: 'agent-backlog items create --title "release lock"',
-      output: '#9571',
-    },
-    {
-      id: 'toolu-old-create',
-      command: 'agent-backlog add "bronze copy" --kind feature --json',
-      output: '{"id": 12}',
-    },
-  ]);
-
-  assert.deepEqual(calls, [
-    {
-      tool_call_id: 'toolu-create',
-      seq: 0,
-      kind: 'create',
-      query: null,
-      flag: null,
-      item_id: null,
-      shown_ids: '[9571]',
-    },
-    {
-      tool_call_id: 'toolu-old-create',
-      seq: 0,
-      kind: 'create',
-      query: null,
-      flag: null,
-      item_id: null,
-      shown_ids: '[12]',
-    },
-  ]);
+  assert.deepEqual(searches, []);
 });
 
 test('a loop that prints a line before its search gives one search for each word, in both CLIs', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-loop',
       command:
@@ -432,13 +330,7 @@ test('a loop that prints a line before its search gives one search for each word
   ]);
 
   assert.deepEqual(
-    calls.map(({ tool_call_id, seq, kind, query, flag }) => ({
-      tool_call_id,
-      seq,
-      kind,
-      query,
-      flag,
-    })),
+    searches,
     [
       { id: 'toolu-loop', flag: 'search' },
       { id: 'toolu-old-loop', flag: 'similar' },
@@ -446,7 +338,6 @@ test('a loop that prints a line before its search gives one search for each word
       ['mutex', 'release lock'].map((query, seq) => ({
         tool_call_id: id,
         seq,
-        kind: 'search',
         query,
         flag,
       })),
@@ -457,7 +348,7 @@ test('a loop that prints a line before its search gives one search for each word
 test('a variable that the line sets is known after another command of the line', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-set',
       command: 'q=lock; ls; agent-backlog list --search "$q"',
@@ -466,12 +357,12 @@ test('a variable that the line sets is known after another command of the line',
   ]);
 
   assert.deepEqual(
-    calls.map(({ kind, query }) => ({ kind, query })),
-    [{ kind: 'search', query: 'lock' }],
+    searches.map(({ query }) => query),
+    ['lock'],
   );
 });
 
-test('a query that holds a variable the line does not set, or a command, is a list with no query', async () => {
+test('a query that holds a variable the line does not set, or a command, gives no search', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
   const values = [
     '"$TOPIC"',
@@ -480,7 +371,7 @@ test('a query that holds a variable the line does not set, or a command, is a li
     '"$(cat query.txt)"',
   ];
 
-  const { calls } = await build(
+  const { searches } = await build(
     folder.path,
     values.map((value, at) => ({
       id: `toolu-${at}`,
@@ -489,24 +380,13 @@ test('a query that holds a variable the line does not set, or a command, is a li
     })),
   );
 
-  assert.deepEqual(
-    calls.map(({ tool_call_id, kind, query }) => ({
-      tool_call_id,
-      kind,
-      query,
-    })),
-    values.map((_, at) => ({
-      tool_call_id: `toolu-${at}`,
-      kind: 'list',
-      query: null,
-    })),
-  );
+  assert.deepEqual(searches, []);
 });
 
 test('a line that only zsh can parse gives its search', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-zsh',
       command:
@@ -516,15 +396,15 @@ test('a line that only zsh can parse gives its search', async () => {
   ]);
 
   assert.deepEqual(
-    calls.map(({ kind, query }) => ({ kind, query })),
-    [{ kind: 'search', query: 'lock' }],
+    searches.map(({ query }) => query),
+    ['lock'],
   );
 });
 
-test('a line that no shell can parse gives no call', async () => {
+test('a line that no shell can parse gives no search', async () => {
   await using folder = await new TemporaryFiles().directory('silver-');
 
-  const { calls } = await build(folder.path, [
+  const { searches } = await build(folder.path, [
     {
       id: 'toolu-broken',
       command: 'agent-backlog list --search lock; if then',
@@ -532,5 +412,5 @@ test('a line that no shell can parse gives no call', async () => {
     },
   ]);
 
-  assert.deepEqual(calls, []);
+  assert.deepEqual(searches, []);
 });

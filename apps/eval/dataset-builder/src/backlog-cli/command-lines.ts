@@ -12,22 +12,16 @@ const shell = await ShellParser.load();
 /** `search` matches keywords, `similar` matches meaning. */
 type Flag = 'search' | 'similar';
 
-export type BacklogCall =
-  | {
-      readonly kind: 'search';
-      readonly search: { readonly query: string; readonly flag: Flag };
-    }
-  | { readonly kind: 'list' }
-  | { readonly kind: 'pick'; readonly id: number }
-  | { readonly kind: 'create' };
+export interface Search {
+  readonly query: string;
+  readonly flag: Flag;
+}
 
+/** The one command of a CLI that searches: its list of items. */
 interface Grammar {
-  readonly searches: ReadonlyMap<string, readonly (readonly [string, Flag])[]>;
-  readonly picks: ReadonlySet<string>;
-  readonly create: string;
-  command(
-    args: readonly Word[],
-  ): { readonly name: string; readonly rest: readonly Word[] } | undefined;
+  readonly searches: readonly (readonly [string, Flag])[];
+  /** The words after the list command; none when `args` run another command. */
+  listOptions(args: readonly Word[]): readonly Word[] | undefined;
 }
 
 /**
@@ -44,34 +38,15 @@ const VERB_GLOBALS = new Set([
 
 /** The older CLI, which older transcripts hold: the verb is the command. */
 const VERB: Grammar = {
-  searches: new Map([
-    [
-      'list',
-      [
-        ['--search', 'search'],
-        ['--similar', 'similar'],
-      ],
-    ],
-  ]),
-  picks: new Set([
-    'show',
-    'update',
-    'done',
-    'reopen',
-    'remove',
-    'wait',
-    'ask',
-    'decide',
-  ]),
-  create: 'add',
-  command(args) {
-    const [first, ...rest] = afterGlobals(args, VERB_GLOBALS);
-    if (first?.kind !== 'known') return undefined;
-    return { name: first.value, rest };
+  searches: [
+    ['--search', 'search'],
+    ['--similar', 'similar'],
+  ],
+  listOptions(args) {
+    const [verb, ...rest] = afterGlobals(args, VERB_GLOBALS);
+    return verb?.kind === 'known' && verb.value === 'list' ? rest : undefined;
   },
 };
-
-const NOUNS = new Set(['items', 'conditions', 'repos']);
 
 /**
  * The boolean options of rootCommand in apps/cli, which commander takes before
@@ -79,47 +54,27 @@ const NOUNS = new Set(['items', 'conditions', 'repos']);
  */
 const NOUN_GLOBALS = new Set(['--json', '--non-interactive', '--no-color']);
 
-/** A noun with no verb, or with an option next, runs `<noun> list`. */
+/** The noun with no verb, or with an option next, runs `items list`. */
 const NOUN_VERB: Grammar = {
-  searches: new Map([
-    [
-      'items list',
-      [
-        ['--query', 'search'],
-        ['-q', 'search'],
-        ['--similar', 'similar'],
-      ],
-    ],
-  ]),
-  // `conditions resolve` takes a condition id, not an item id, so it is no pick.
-  picks: new Set([
-    'items inspect',
-    'items update',
-    'items complete',
-    'items reopen',
-    'items delete',
-    'conditions add',
-  ]),
-  create: 'items create',
-  command(args) {
-    const [noun, ...afterNoun] = afterGlobals(args, NOUN_GLOBALS);
-    if (noun?.kind !== 'known') return undefined;
+  searches: [
+    ['--query', 'search'],
+    ['-q', 'search'],
+    ['--similar', 'similar'],
+  ],
+  listOptions(args) {
+    const [, ...afterNoun] = afterGlobals(args, NOUN_GLOBALS);
     const fromVerb = afterGlobals(afterNoun, NOUN_GLOBALS);
-    const [verb] = fromVerb;
-    if (
-      verb === undefined ||
-      (verb.kind === 'known' && verb.value.startsWith('-'))
-    )
-      return { name: `${noun.value} list`, rest: fromVerb };
-    if (verb.kind !== 'known') return undefined;
-    return { name: `${noun.value} ${verb.value}`, rest: fromVerb.slice(1) };
+    const [verb, ...rest] = fromVerb;
+    if (verb?.kind !== 'known') return undefined;
+    if (verb.value.startsWith('-')) return fromVerb;
+    return verb.value === 'list' ? rest : undefined;
   },
 };
 
-/** The agent-backlog calls of a Bash command line, in the order it runs them. */
-export async function backlogCalls(line: string): Promise<BacklogCall[]> {
+/** The agent-backlog searches of a Bash command line, in the order it runs them. */
+export async function backlogSearches(line: string): Promise<Search[]> {
   return (await backlogCommands(line)).flatMap(
-    (command) => backlogCall(command) ?? [],
+    (command) => backlogSearch(command) ?? [],
   );
 }
 
@@ -157,27 +112,16 @@ function shellLine(line: string): ShellLine | undefined {
   return undefined;
 }
 
-function backlogCall({ args }: ProgramCommand): BacklogCall | undefined {
+/** None for a search whose query holds an expansion that the line does not set. */
+function backlogSearch({ args }: ProgramCommand): Search | undefined {
   const [first] = afterGlobals(args, NOUN_GLOBALS);
   const grammar =
-    first?.kind === 'known' && NOUNS.has(first.value) ? NOUN_VERB : VERB;
-  const called = grammar.command(args);
-  if (!called) return undefined;
-  const { name, rest } = called;
-  const searches = grammar.searches.get(name);
-  if (searches) {
-    for (const [option, flag] of searches) {
-      const query = flagValue(rest, option)?.trim();
-      if (query) return { kind: 'search', search: { query, flag } };
-    }
-    // A search whose query holds a variable is a list call of unknown text.
-    return { kind: 'list' };
-  }
-  if (name === grammar.create) return { kind: 'create' };
-  const [target] = rest;
-  if (grammar.picks.has(name) && target?.kind === 'known') {
-    const id = target.value.replace(/^#/, '');
-    if (/^\d+$/.test(id)) return { kind: 'pick', id: Number(id) };
+    first?.kind === 'known' && first.value === 'items' ? NOUN_VERB : VERB;
+  const options = grammar.listOptions(args);
+  if (!options) return undefined;
+  for (const [option, flag] of grammar.searches) {
+    const query = flagValue(options, option)?.trim();
+    if (query) return { query, flag };
   }
   return undefined;
 }

@@ -10,26 +10,6 @@ import pipeline from './pipeline.ts';
 
 const count = z.object({ n: z.number() });
 
-const measures = {
-  'searches by flag': `
-    SELECT 'all' AS key, count(*) AS n
-    FROM silver_searches
-    UNION ALL
-    SELECT flag AS key, count(*) AS n
-    FROM silver_searches
-    GROUP BY flag`,
-  'distinct normalized texts by flag': `
-    SELECT 'all' AS key, count(DISTINCT normalized_text) AS n
-    FROM silver_searches
-    UNION ALL
-    SELECT flag AS key, count(DISTINCT normalized_text) AS n
-    FROM silver_searches
-    GROUP BY flag`,
-  'sessions with a search': `
-    SELECT 'all' AS key, count(DISTINCT session_id) AS n
-    FROM silver_searches`,
-};
-
 // Every layer's rows come from private transcripts. mkdir sets the mode only on
 // a folder it creates, so an existing folder is closed too.
 const folder = dirname(destination.path);
@@ -75,7 +55,4 @@ for (const derived of pipeline.derived) {
     `${name}: ${rows(name)} rows${parts} (${status.computed} computed, ${status.empty} empty, ${status.failed} failed)`,
   );
 }
-for (const [measure, sql] of Object.entries(measures))
-  for (const { key, n } of database.prepare(sql).all())
-    console.log(`${measure}: ${String(key)} ${String(n)}`);
 console.log(destination.path);

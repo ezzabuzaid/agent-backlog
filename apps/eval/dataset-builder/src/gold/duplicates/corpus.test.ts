@@ -42,7 +42,7 @@ test('the closing note of an answer goes and the rest of its text stays as it wa
 
   assert.equal(
     text,
-    'Rank by  score;\n\n- title first.\n- then text\n\nMeasured on dev.\n',
+    'Rank by  score;\n\n- title first.\n- then text\n\n\nMeasured on dev.\n',
   );
 });
 

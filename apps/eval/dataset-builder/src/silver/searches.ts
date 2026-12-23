@@ -1,95 +1,60 @@
-import { hash } from 'node:crypto';
+import { View } from '@eltjs/elt-sqlite';
 
-import { RowRule } from '@eltjs/elt';
-import { ComputedDataset } from '@eltjs/elt-sqlite';
-
+import { sessions } from '../bronze/coding-agent-sessions.ts';
 import { destination } from '../destination.ts';
-import searchCalls from './search-calls.ts';
+import { backlogSearchesParts } from './backlog-searches.ts';
 
-export default new ComputedDataset({
+export default new View({
   into: destination,
   name: 'silver_searches',
   description:
-    'Each search of silver_search_calls with an id that lasts and the normalized text of its query.',
-  from: [searchCalls],
-  compute: new RowRule({
-    // Raise it whenever normalize() or searchId() changes, so each search is
-    // made again.
-    madeBy: 'searches 1',
-    key: {
-      name: 'search',
-      description: 'The search, as the JSON array [tool_call_id, flag, query].',
-      columns: ['tool_call_id', 'flag', 'query'],
-    },
-    reads: {
-      session_id: 'text',
-      trajectory_id: 'text',
-      tool_call_id: 'text',
-      at: 'text',
-      flag: 'text',
-      query: 'text',
-    },
-    output: {
-      search_id: {
-        type: 'text',
-        description:
-          'The id of the search: search- and the first 16 hex characters of the SHA-256 of the JSON array [tool_call_id, flag, query].',
-      },
-      session_id: {
-        type: 'text',
-        description: 'The session of the search.',
-      },
-      trajectory_id: {
-        type: 'text',
-        description:
-          'The trajectory of the search: the session’s own id for its main transcript, agent-<id> for a subagent.',
-      },
-      tool_call_id: {
-        type: 'text',
-        description: 'The Bash tool call that ran the search.',
-      },
-      at: {
-        type: 'text',
-        description: 'When the agent wrote the step of the search, in UTC.',
-      },
-      flag: {
-        type: 'text',
-        description:
-          'How the search matches: search (keywords) or similar (meaning).',
-      },
-      query: {
-        type: 'text',
-        description: 'The query of the search, as the agent wrote it.',
-      },
-      normalized_text: {
-        type: 'text',
-        description:
-          'The query in Unicode NFC and lower case, trimmed, with each run of whitespace inside it one space, so searches of one text can be found.',
-      },
-    },
-    compute: (search) => ({
-      value: {
-        search_id: searchId(search),
-        ...search,
-        normalized_text: normalize(search.query),
-      },
-    }),
-  }),
+    'Each search an agent ran: one query under one flag in one tool call, whether the agent opened an item after it or not. A search that its command line repeats is one row, and so is a search whose tool call several sessions hold, since a forked session copies the tool calls of the first.',
+  columns: {
+    search_id:
+      'The id of the search, as silver_backlog_searches_parts makes it.',
+    session_id:
+      'The session of the search: of the sessions that hold its tool call, the one that started first, then the one with the smallest id.',
+    trajectory_id:
+      'The trajectory of the search in that session: the session’s own id for its main transcript, agent-<id> for a subagent.',
+    tool_call_id: 'The Bash tool call that ran the search.',
+    at: 'When the agent wrote the step of the search, in UTC.',
+    flag: 'How the search matches: search (keywords) or similar (meaning).',
+    query: 'The query of the search, as the agent wrote it.',
+  },
+  // LEFT JOIN, since a session removed while bronze read it has tool calls
+  // and no row in sessions.
+  sql: `
+      WITH ranked AS (
+        SELECT
+          search.search_id,
+          search.session_id,
+          search.trajectory_id,
+          search.tool_call_id,
+          search.timestamp AS at,
+          search.flag,
+          search.query,
+          ROW_NUMBER() OVER (
+            PARTITION BY search.search_id
+            ORDER BY
+              session.started_at NULLS LAST,
+              search.session_id,
+              search.trajectory_id,
+              search.step_id,
+              search.seq
+          ) AS place
+        FROM "${backlogSearchesParts.name}" AS search
+        LEFT JOIN "${sessions.name}" AS session
+          ON session.session_id = search.session_id
+      )
+      SELECT
+        search_id,
+        session_id,
+        trajectory_id,
+        tool_call_id,
+        at,
+        flag,
+        query
+      FROM ranked
+      WHERE place = 1
+    `,
 });
-
-function searchId(search: {
-  tool_call_id: string;
-  flag: string;
-  query: string;
-}) {
-  const key = JSON.stringify([search.tool_call_id, search.flag, search.query]);
-  return `search-${hash('sha256', key).slice(0, 16)}`;
-}
-
-// toLowerCase, not toLocaleLowerCase('und'): the specification fixes it to
-// Unicode's default case mapping, while the root locale's comes from the ICU
-// that Node.js was built with, and one query must give one text on every host.
-// NFC runs last, so the text is NFC whatever lower case returns.
-function normalize(query: string): string {
-  return query.trim().replace(/\s+/gu, ' ').toLowerCase().normalize('NFC');
-}

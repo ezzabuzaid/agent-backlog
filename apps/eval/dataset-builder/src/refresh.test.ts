@@ -18,7 +18,7 @@ type Bash = {
   readonly output: string;
 };
 
-// Copied from transcript() of backlog-calls.test.ts, which five tests of this
+// Copied from transcript() of backlog-searches.test.ts, which five tests of this
 // project and coding-agent-sessions copy too; this copy writes one session.
 function transcript(calls: readonly Bash[]): string {
   const common = {
@@ -137,13 +137,12 @@ test('each silver dataset is counted with the rows the refresh made', async () =
 
   const lines = await runRefresh(folder.path);
 
-  assert.deepEqual(lines.slice(6, 14), [
-    'silver_backlog_calls: 3 rows, 2 parts (2 computed, 1 empty, 0 failed)',
+  assert.deepEqual(lines.slice(6, 13), [
+    'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
     'silver_backlog_items: 1 rows',
-    'silver_search_calls: 1 rows',
-    'silver_searches: 1 rows (1 computed, 0 empty, 0 failed)',
+    'silver_searches: 1 rows',
     'silver_query_groups: 1 rows',
-    'silver_duplicate_notes: 1 rows (1 computed, 0 empty, 0 failed)',
+    'silver_duplicate_notes: 0 rows',
     'silver_duplicate_pairs: 0 rows',
     'silver_duplicate_groups: 0 rows',
   ]);

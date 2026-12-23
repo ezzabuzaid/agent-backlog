@@ -1,75 +1,83 @@
-import { RowRule } from '@eltjs/elt';
-import { ComputedDataset } from '@eltjs/elt-sqlite';
+import { View } from '@eltjs/elt-sqlite';
 
-import { backlogItems } from '../bronze/agent-backlog.ts';
 import { destination } from '../destination.ts';
+import backlogItems from './backlog-items.ts';
 
-const SENTENCE_BREAK = /(?<=[.;])\s+|\n\s*/;
-
-// A possessive ("#3753's rule") names a part of an item, so it is no note.
-const note = String.raw`\b(?:(?<same_work>dup(?:licate)? of|(?:the )?same as)|(?<taken_over>superseded by|(?:merged|folded) into|subsumed (?:by|into|in)|replaced by|covered (?:by|in))) #(?<named>\d+)(?!\d|['’]s)`;
-const beforeNote = String.raw`(?:closed|done|removed|\d{4}-\d{2}-\d{2}|\([^()]*\)|as an?|[:,])\s*`;
-
-// Elsewhere in a sentence the words speak of another item or deny the note ("#7107 closed as a duplicate of #7714", "Not folded into #8665").
-const CLOSED_SENTENCE = new RegExp(
-  String.raw`^closed\b(?:(?!\bnot\b)[^.#])*?${note}`,
-  'i',
-);
-const OPENING_NOTE = new RegExp(`^(?:${beforeNote})*${note}`, 'i');
-
-function firstNote(description: string): {
-  named_item_id?: number;
-  note_kind?: string;
-} {
-  for (const sentence of description.split(SENTENCE_BREAK)) {
-    const found = (
-      CLOSED_SENTENCE.exec(sentence) ?? OPENING_NOTE.exec(sentence)
-    )?.groups;
-    if (found)
-      return {
-        named_item_id: Number(found['named']),
-        note_kind: found['same_work'] ? 'same_work' : 'taken_over',
-      };
-  }
-  return {};
-}
-
-export default new ComputedDataset({
+export default new View({
   into: destination,
   name: 'silver_duplicate_notes',
   description:
-    'Each backlog item of bronze with the item its description names as the same work or as the one that took it over, if any.',
-  from: [backlogItems],
-  compute: new RowRule({
-    // Raise it whenever the way a note is read changes, so each description is read again.
-    madeBy: 'duplicate notes 2',
-    key: {
-      name: 'item',
-      description: 'The id of the backlog item, as text.',
-      columns: ['id'],
-    },
-    reads: { id: 'integer', description: 'text' },
-    output: {
-      item_id: {
-        type: 'integer',
-        description: 'The backlog item, as bronze backlog_items names it.',
-      },
-      named_item_id: {
-        type: 'integer',
-        description:
-          'The item the first duplicate note of the description names; NULL when it has none. A note counts when it speaks of its own item: it opens its sentence, after no more than closing words, a date or a bracketed remark, or its sentence starts with Closed and names no other item before it.',
-      },
-      note_kind: {
-        type: 'text',
-        description:
-          'What that note says of the two items: same_work (duplicate of, dup of or same as #N) or taken_over (superseded by, merged or folded into, subsumed by, replaced by or covered by #N); NULL when it has none.',
-      },
-    },
-    compute: ({ id, description }) => ({
-      value: {
-        item_id: id,
-        ...firstNote(description),
-      },
-    }),
-  }),
+    'Each backlog item whose description names an item as the same work or as the one that took it over, one row for an item, with its first such note. A note counts when it speaks of its own item: it opens its sentence, after no more than closing words, a date or a bracketed remark, or its sentence starts with Closed and names no other item before it.',
+  columns: {
+    item_id: 'The backlog item with the note.',
+    named_item_id: 'The item the note names.',
+    note_kind:
+      'What the note says of the two items: same_work (duplicate of, dup of or same as #N) or taken_over (superseded by, merged or folded into, subsumed by, replaced by or covered by #N).',
+  },
+  // A possessive ("#3753's rule") names a part of an item, and "Not folded into
+  // #8665" denies the note, so neither counts.
+  sql: `
+      WITH RECURSIVE phrases(phrase, note_kind) AS (
+        VALUES
+          ('dup of ', 'same_work'), ('duplicate of ', 'same_work'), ('same as ', 'same_work'), ('the same as ', 'same_work'),
+          ('superseded by ', 'taken_over'), ('replaced by ', 'taken_over'),
+          ('merged into ', 'taken_over'), ('folded into ', 'taken_over'),
+          ('subsumed by ', 'taken_over'), ('subsumed into ', 'taken_over'), ('subsumed in ', 'taken_over'),
+          ('covered by ', 'taken_over'), ('covered in ', 'taken_over')
+      ),
+      openers(opener, width) AS (
+        VALUES
+          ('closed*', 6), ('done*', 4), ('removed*', 7), ('as a*', 4), ('as an*', 5), ('[:,]*', 1),
+          ('[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*', 10), ('(*)*', NULL)
+      ),
+      sentences(item_id, place, sentence, rest) AS (
+        SELECT item_id, 0, NULL,
+          replace(replace(replace(replace(description, char(13), ' '), char(9), ' '), '. ', '.' || char(10)), '; ', ';' || char(10)) || char(10)
+        FROM "${backlogItems.name}"
+        WHERE description GLOB '*[FSYONfsyon] #[0-9]*'
+          AND EXISTS (SELECT 1 FROM phrases WHERE instr(lower(description), phrase || '#') > 0)
+        UNION ALL
+        SELECT item_id, place + 1,
+          CASE place WHEN 0 THEN substr(rest, 1, instr(rest, char(10)) - 1) ELSE ltrim(substr(rest, 1, instr(rest, char(10)) - 1)) END,
+          substr(rest, instr(rest, char(10)) + 1)
+        FROM sentences
+        WHERE rest <> ''
+      ),
+      mentions(item_id, place, at, before, after) AS (
+        SELECT item_id, place, 0, '', sentence FROM sentences WHERE instr(sentence, '#') > 0
+        UNION ALL
+        SELECT item_id, place, at + instr(after, '#'),
+          before || lower(substr(after, 1, instr(after, '#'))),
+          substr(after, instr(after, '#') + 1)
+        FROM mentions
+        WHERE instr(after, '#') > 0
+      ),
+      notes AS (
+        SELECT item_id, place, at, note_kind, CAST(after AS INTEGER) AS named_item_id,
+          substr(before, 1, length(before) - length(phrase) - 1) AS opening
+        FROM mentions
+        JOIN phrases ON before GLOB '*' || phrase || '#'
+        WHERE after GLOB '[0-9]*' AND ltrim(after, '0123456789') NOT GLOB '[''’]s*'
+      ),
+      opened(item_id, place, at, left_over) AS (
+        SELECT item_id, place, at, opening FROM notes WHERE opening NOT GLOB '*[a-z0-9_]'
+        UNION
+        SELECT item_id, place, at, ltrim(substr(left_over, 1 + coalesce(width, instr(left_over, ')'))))
+        FROM opened
+        JOIN openers ON left_over GLOB opener
+        WHERE width IS NOT NULL OR substr(left_over, 2, instr(left_over, ')') - 2) NOT GLOB '*(*'
+      ),
+      own AS (
+        SELECT item_id, place, at, named_item_id, note_kind
+        FROM notes
+        WHERE opening NOT GLOB '*[a-z0-9_]'
+          AND (
+            (opening GLOB 'closed[^a-z0-9_]*' AND opening NOT GLOB '*[.#]*' AND opening NOT GLOB '*[^a-z0-9_]not[^a-z0-9_]*')
+            OR (item_id, place, at, '') IN (SELECT item_id, place, at, left_over FROM opened)
+          )
+      )
+      SELECT item_id, named_item_id, note_kind
+      FROM (SELECT *, row_number() OVER (PARTITION BY item_id ORDER BY place, at) AS nth FROM own)
+      WHERE nth = 1
+    `,
 });

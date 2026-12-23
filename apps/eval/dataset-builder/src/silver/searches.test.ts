@@ -118,7 +118,7 @@ async function build(folder: string, sessions: readonly Session[]) {
   });
   return database
     .prepare(
-      `SELECT search_id, session_id, trajectory_id, tool_call_id, at, flag, query, normalized_text
+      `SELECT search_id, session_id, trajectory_id, tool_call_id, at, flag, query
       FROM silver_searches
       ORDER BY at, tool_call_id, flag, query`,
     )
@@ -151,7 +151,6 @@ test('a search with no pick after it is listed', async () => {
       at: '2026-12-18T09:00:01.000Z',
       flag: 'search',
       query: 'Release Lock',
-      normalized_text: 'release lock',
     },
   ]);
 });
@@ -323,44 +322,4 @@ test('a search keeps its id when a later transcript of another session adds a se
     ['release lock', 'flaky push'],
   );
   assert.deepEqual(after.slice(1), before);
-});
-
-test('queries that differ only in case and whitespace normalize to the same text', async () => {
-  await using folder = await new TemporaryFiles().directory('searches-');
-
-  const searches = await build(folder.path, [
-    {
-      id: FIRST,
-      start: START,
-      calls: [
-        search('toolu-a', ' Flaky  Push '),
-        search('toolu-b', 'flaky push'),
-      ],
-    },
-  ]);
-
-  assert.deepEqual(
-    searches.map(({ normalized_text }) => normalized_text),
-    ['flaky push', 'flaky push'],
-  );
-});
-
-test('a decomposed accent normalizes to the text of its composed form', async () => {
-  await using folder = await new TemporaryFiles().directory('searches-');
-
-  const searches = await build(folder.path, [
-    {
-      id: FIRST,
-      start: START,
-      calls: [
-        search('toolu-a', 'Re\u0301sume\u0301 import'),
-        search('toolu-b', 'r\u00e9sum\u00e9 import'),
-      ],
-    },
-  ]);
-
-  assert.deepEqual(
-    searches.map(({ normalized_text }) => normalized_text),
-    ['r\u00e9sum\u00e9 import', 'r\u00e9sum\u00e9 import'],
-  );
 });
