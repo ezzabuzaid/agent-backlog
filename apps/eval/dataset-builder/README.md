@@ -15,7 +15,7 @@ The search eval (`apps/eval/search`) shares no code with this project. It reads 
 - `src/gold/<dataset>/`: one folder for each published dataset, one file for each of its tables. `search/` has the corpus, the keyword searches and the `--similar` searches; it ships no answers. `duplicates/` has the corpus, the queries and the answers (`qrels.ts`), and `answer-texts.ts`, which cuts from an answer each line of its text and each clause of its title that names the ticket that asks for it: that note was written after the question and gives the answer away (Ezz, #9549). `search.ts` and `duplicates.ts` each default-export the `DatasetBuilder` of `@agent-backlog/datasets` that makes a dataset of them, and `card.md` is the text of its card.
 - `releases/<dataset>/`: one record for each upload of a dataset, in git. Empty until the first upload (#8797).
 - `eslint.config.mjs`: holds the layout. A file of `src/bronze/` default-exports its `Connection`, and a file of `src/silver/` or `src/gold/<dataset>/` its table with the prefix of its layer, or in gold a `DatasetBuilder`; a helper lives outside these folders. No file imports a later layer.
-- `src/testing/run-refresh.ts`: runs `refresh.ts` in a home folder of a test, so a test reads what the real script wrote.
+- `src/**/*.test.ts`: each test runs the real scripts in a home folder of its own and reads what a user sees. `src/gold/<dataset>/<dataset>.test.ts` files one backlog, or writes one set of sessions, and reads the published folder; `refresh.test.ts` and `draft.test.ts` read the printed lines and the exit code.
 
 ## Commands
 

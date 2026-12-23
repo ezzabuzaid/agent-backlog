@@ -1,25 +1,20 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { chmod, mkdir, stat, utimes, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
-import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { runRefresh } from './testing/run-refresh.ts';
-
 const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 
-type Bash = {
-  readonly id: string;
-  readonly command: string;
-  readonly output: string;
-};
+type Bash = { readonly id: string; readonly command: string };
 
-// Copied from transcript() of backlog-searches.test.ts; this copy writes one
-// session. #9556 extracts every copy.
+// Copied from transcript() of gold/search/search.test.ts; this copy writes one
+// session, whose calls all return. #9556 extracts every copy.
 function transcript(calls: readonly Bash[]): string {
   const common = {
     isSidechain: false,
@@ -41,7 +36,7 @@ function transcript(calls: readonly Bash[]): string {
       promptSource: 'typed',
     },
   ];
-  for (const { id, command, output } of calls)
+  for (const { id, command } of calls)
     entries.push(
       {
         ...common,
@@ -69,93 +64,120 @@ function transcript(calls: readonly Bash[]): string {
             {
               tool_use_id: id,
               type: 'tool_result',
-              content: output,
+              content: '└  Done.',
               is_error: false,
             },
           ],
         },
-        toolUseResult: { stdout: output },
+        toolUseResult: { stdout: '└  Done.' },
       },
     );
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-test('each silver dataset is counted with the rows the refresh made', async () => {
-  await using folder = await new TemporaryFiles().directory('refresh-');
-  const file = join(
-    folder.path,
-    '.claude',
-    'projects',
-    '-work',
-    `${SESSION}.jsonl`,
+// The lines that the script prints, without its last one, the path of the file.
+async function runRefresh(home: string): Promise<string[]> {
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      '--conditions=@agent-backlog/source',
+      join(import.meta.dirname, 'refresh.ts'),
+    ],
+    { cwd: home, env: { HOME: home } },
   );
-  await mkdir(dirname(file), { recursive: true });
+  return stdout.trimEnd().split('\n').slice(0, -1);
+}
+
+test('a run prints what each copy wrote and the rows of each table, and a second run with nothing new writes only the events, which it copies in full', async () => {
+  await using home = await new TemporaryFiles().directory('refresh-');
+  const transcripts = join(home.path, '.claude/projects/-work');
+  await mkdir(transcripts, { recursive: true });
+  const file = join(transcripts, `${SESSION}.jsonl`);
   await writeFile(
     file,
     transcript([
-      {
-        id: 'toolu-read',
-        command: 'cat agent-backlog/README.md',
-        output: '# agent-backlog',
-      },
+      { id: 'toolu-other', command: 'git status --short' },
+      { id: 'toolu-read', command: 'cat agent-backlog/README.md' },
       {
         id: 'toolu-search',
         command: 'agent-backlog items list -q "release lock"',
-        output: [
-          '┌  agent-backlog',
-          '│',
-          '│  #9393  datasets: DatasetBuilder waits on #8990',
-          '│      agent-backlog · feature · change · open · 2 hours ago',
-          '└  Done.',
-        ].join('\n'),
       },
-      {
-        id: 'toolu-pick',
-        command: 'agent-backlog items inspect 9393',
-        output: '◇  #9393 · feature · change · open',
-      },
+      { id: 'toolu-pick', command: 'agent-backlog items inspect 1' },
     ]),
   );
   const modified = new Date(Date.now() - 86_400_000);
   await utimes(file, modified, modified);
-
-  const backlog = new BacklogRepository(join(folder.path, '.agent-backlog'));
+  const repository = {
+    name: 'agent-backlog',
+    gitCommonDirectory: '/work/agent-backlog/.git',
+  };
+  const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   try {
-    const item = backlog.create(
-      { name: 'agent-backlog', gitCommonDirectory: '/work/agent-backlog/.git' },
-      { title: 'DatasetBuilder', kind: 'feature', workType: 'change' },
+    store.create(
+      repository,
+      { title: 'Search the backlog', kind: 'feature', workType: 'change' },
+      [],
+      { session: SESSION, action: 'add' },
     );
-    using items = open(backlog.databasePath);
-    items
-      .prepare(
-        'UPDATE backlog_items SET id = ?, created_at_ms = ? WHERE id = ?',
-      )
-      .run(9393, Date.parse('2026-12-19T08:00:00.000Z'), item.id);
+    const removed = store.create(repository, {
+      title: 'Drop the old index',
+      kind: 'debt',
+      workType: 'internal',
+    });
+    store.remove(removed.id);
   } finally {
-    backlog.close();
+    store.close();
   }
 
-  const lines = await runRefresh(folder.path);
+  const first = await runRefresh(home.path);
+  const second = await runRefresh(home.path);
 
-  assert.deepEqual(lines.slice(6, 13), [
-    'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
+  const tables = [
     'silver_backlog_items: 1 rows',
     'silver_searches: 1 rows',
     'silver_query_groups: 1 rows',
     'silver_duplicate_notes: 0 rows',
     'silver_duplicate_pairs: 0 rows',
     'silver_duplicate_groups: 0 rows',
+    'silver_sessions: 1 rows',
+    'gold_search_corpus: 1 rows',
+    'gold_search_keyword_queries: 1 rows',
+    'gold_search_similar_queries: 0 rows',
+    'gold_duplicates_answer_texts: 0 rows',
+    'gold_duplicates_corpus: 1 rows',
+    'gold_duplicates_queries: 0 rows',
+    'gold_duplicates_qrels: 0 rows',
+  ];
+  assert.deepEqual(first, [
+    'sessions: 1 rows (1 written, 0 deleted)',
+    'steps: 5 rows (5 written, 0 deleted)',
+    'tool_calls: 4 rows (4 written, 0 deleted)',
+    'backlog_items: 1 rows (1 written, 0 deleted)',
+    'item_events: 1 rows (1 written, 0 deleted)',
+    'backlog_item_tombstones: 1 rows (1 written, 0 deleted)',
+    'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
+    ...tables,
+  ]);
+  assert.deepEqual(second, [
+    'sessions: 1 rows (0 written, 0 deleted)',
+    'steps: 5 rows (0 written, 0 deleted)',
+    'tool_calls: 4 rows (0 written, 0 deleted)',
+    'backlog_items: 1 rows (0 written, 0 deleted)',
+    'item_events: 1 rows (1 written, 0 deleted)',
+    'backlog_item_tombstones: 1 rows (0 written, 0 deleted)',
+    'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
+    ...tables,
   ]);
 });
 
 test('an output folder that others can open is closed before any copy, so a refresh that fails leaves it closed', async () => {
-  await using folder = await new TemporaryFiles().directory('refresh-');
-  const output = join(folder.path, 'output');
-  await mkdir(join(folder.path, '.claude', 'projects'), { recursive: true });
+  await using home = await new TemporaryFiles().directory('refresh-');
+  const output = join(home.path, 'output');
+  await mkdir(join(home.path, '.claude', 'projects'), { recursive: true });
   await mkdir(output);
   await chmod(output, 0o755);
 
-  await assert.rejects(runRefresh(folder.path), /backlog\.sqlite/);
+  await assert.rejects(runRefresh(home.path), /backlog\.sqlite/);
 
   assert.equal((await stat(output)).mode & 0o777, 0o700);
 });
