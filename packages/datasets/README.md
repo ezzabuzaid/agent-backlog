@@ -103,7 +103,7 @@ output/agent-backlog-duplicates/
   release.lock.json               counts, the sha256 of each file, what was left out and why, the checks
 ```
 
-`build` refuses a warehouse where a table of the pipeline is not `current`, or has failed or pending inputs, since rows would be missing with no sign of it. Run the pipeline to the end first.
+`build` refuses a warehouse that elt's `readDerivedStatus` does not call complete: no derived table or view is on record, one is not `current`, or one has failed or pending inputs. Rows would be missing with no sign of it, so run the pipeline to the end first. It also refuses a computed table with no rule on record, since the lock could not say how the table was made: drop the table and run the pipeline again.
 
 The next build replaces the draft. When a build fails or a check refuses it, the folder stays as it was.
 

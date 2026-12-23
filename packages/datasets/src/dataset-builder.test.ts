@@ -1106,6 +1106,45 @@ test('a failed dataset whose relation is gone does not stop the build', async ()
   assert.equal(lock.tables['corpus.parquet']?.rows, 1);
 });
 
+test('a build from a warehouse with loaded tables whose derived datasets never ran is refused, and says so', async () => {
+  await using scratch = await scratchFolder();
+  const { destination, builder } = cleanedDatasetIn(scratch.path, (text) => ({
+    value: { clean: text },
+  }));
+  await load(destination, twelve, []);
+
+  await assert.rejects(
+    builder.build(),
+    /not complete: it records no derived dataset: run the pipeline to the end first/,
+  );
+
+  assert.ok(!(await readdir(scratch.path)).includes('output'));
+});
+
+test('a build from a complete computed dataset with no rule on record is refused, and names the dataset', async () => {
+  await using scratch = await scratchFolder();
+  const { destination, builder, derived } = cleanedDatasetIn(
+    scratch.path,
+    (text) => ({ value: { clean: text } }),
+  );
+  await load(destination, twelve, derived);
+  {
+    using database = open(destination.path);
+    // elt records the rule in the run that makes the rows, so no run in this
+    // test can leave it out. A warehouse made before elt had the column can.
+    database.exec(
+      "UPDATE _elt_derived_status SET rule = NULL WHERE dataset = 'silver_clean'",
+    );
+  }
+
+  await assert.rejects(
+    builder.build(),
+    /silver_clean has no rule on record.*drop its table and run the pipeline again/s,
+  );
+
+  assert.ok(!(await readdir(scratch.path)).includes('output'));
+});
+
 test('a warehouse that no load has filled stops the build', async () => {
   await using scratch = await scratchFolder();
   const { corpus, queriesView, options } = declareIn(

@@ -20,6 +20,7 @@ import type { ReleaseLock } from './release-lock.ts';
 import { readRecords } from './release-record.ts';
 import { replaceFolder } from './replace-folder.ts';
 import type { Subset } from './subset.ts';
+import { readRules } from './warehouse-rules.ts';
 
 const repoId = /^[\w.-]+\/[\w.-]+$/;
 
@@ -137,6 +138,9 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
       );
     using reading = answer;
     const release = assembleRelease(reading, {
+      // After the reading is open, so a pipeline that starts in between is seen
+      // as refreshing and refused.
+      rules: readRules(this.#warehouse.path),
       roles: this.#roles,
       subsets,
       frozenNames: records.map(({ lock }) => lock.release),

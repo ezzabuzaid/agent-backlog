@@ -20,7 +20,6 @@ import { type Assignment, assignSides } from './side-assignment.ts';
 import { type ReleaseNames, releaseFilter } from './split-releases.ts';
 import type { Split } from './split.ts';
 import type { Subset } from './subset.ts';
-import { readRules } from './warehouse-rules.ts';
 
 type DraftQuery = {
   readonly id: string;
@@ -167,16 +166,17 @@ function draftSubset(
 export function assembleRelease(
   { sql, position, at }: SQLiteReading,
   {
+    rules,
     roles,
     subsets,
     frozenNames,
   }: {
+    readonly rules: Readonly<Record<string, string>>;
     readonly roles: GroupRoles;
     readonly subsets: ReadonlyMap<Subset, FrozenSubset>;
     readonly frozenNames: readonly string[];
   },
 ): DraftRelease {
-  const rules = readRules(sql);
   const date = at.toZonedDateTimeISO('UTC').toPlainDate().toString();
   const names = { draft: nameRelease(date, frozenNames), frozen: frozenNames };
   const groups = readGroups(sql, roles.groups);
@@ -191,7 +191,7 @@ export function assembleRelease(
   return {
     name: names.draft,
     asOf: position,
-    rules: { ...Object.fromEntries(rules), roles: roles.rule },
+    rules: { ...rules, roles: roles.rule },
     funnel: Object.fromEntries(
       [...Map.groupBy(drafts, ({ queries }) => queries.table)].map(
         ([table, ofView]) => [table, countLeftOut(ofView)],
