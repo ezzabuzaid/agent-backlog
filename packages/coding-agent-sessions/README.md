@@ -8,20 +8,7 @@ The words in these documents have one meaning each. See the glossary in [CONTEXT
 
 ## Use it
 
-The package is private. A project of this workspace adds it to its `dependencies`, as `apps/eval/dataset-builder` does:
-
-```json
-{
-  "dependencies": {
-    "@agent-backlog/coding-agent-sessions": "^0.1.0",
-    "@deepagents/trajectory": "7.124.1",
-    "@eltjs/elt": "0.24.41",
-    "@eltjs/elt-sqlite": "0.24.41",
-    "@zukhruf/async": "0.8.687",
-    "@zukhruf/sqlite-open": "0.8.687"
-  }
-}
-```
+The package is private. A project of this workspace adds `@agent-backlog/coding-agent-sessions` to its `dependencies`. The program below also needs `@deepagents/trajectory`, `@eltjs/elt`, `@eltjs/elt-sqlite`, `@zukhruf/async` and `@zukhruf/sqlite-open`. Take their versions from `apps/eval/dataset-builder/package.json`.
 
 This program copies the sessions of a Claude Code store into `sessions.sqlite`. The store is the folder that the first argument names, or `~/.claude` when there is no argument:
 
