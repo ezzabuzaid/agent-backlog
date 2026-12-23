@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 
 import { createClock } from '@sinonjs/fake-timers';
 import { untilAborted } from '@zukhruf/async';
@@ -68,11 +67,6 @@ function gatedModel() {
     calls: () => calls,
     open: () => gate.resolve(),
   };
-}
-
-// Settles with the value, or with 'still waiting' after a real second.
-function withinASecond<T>(promise: Promise<T>) {
-  return Promise.race([promise, sleep(1_000, 'still waiting' as const)]);
 }
 
 function conceptOf(text: string): readonly number[] {
@@ -824,9 +818,16 @@ test('a keyword search never lists an index that misses a write: it waits up to 
     });
 
     const found = search.keywords('docker', {});
-    await clock.tickAsync(KEYWORD_BUDGET_MS);
-    assert.equal(await withinASecond(found), 'still waiting');
-    await clock.tickAsync(LOCK_LIMIT_MS);
+    let settled = false;
+    const settle = () => {
+      settled = true;
+    };
+    void found.then(settle, settle);
+    // The end of a budget or of the limit settles the search by promise work
+    // alone, and tickAsync lets that work finish after each timer.
+    await clock.tickAsync(LOCK_LIMIT_MS - 1);
+    assert.equal(settled, false);
+    await clock.tickAsync(1);
 
     await assert.rejects(untilAborted(found, t.signal), {
       name: 'SearchIndexBusyError',
@@ -865,8 +866,15 @@ test('similar fails after the lock limit while another session holds the index',
     });
 
     const found = search.similar('user is signed out unexpectedly', {}, 10);
+    let settled = false;
+    const settle = () => {
+      settled = true;
+    };
+    void found.then(settle, settle);
+    // The end of the limit settles the search by promise work alone, and
+    // tickAsync lets that work finish after each timer.
     await clock.tickAsync(LOCK_LIMIT_MS - 1);
-    assert.equal(await withinASecond(found), 'still waiting');
+    assert.equal(settled, false);
     await clock.tickAsync(1);
 
     await assert.rejects(untilAborted(found, t.signal), {
