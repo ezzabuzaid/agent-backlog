@@ -100,6 +100,10 @@ function datasetIn(path: string) {
   });
   using database = open(destination.path);
   warehouse.apply(database, { rows: 'keep' });
+  return declareIn(path, destination);
+}
+
+function declareIn(path: string, destination: SQLiteDestination) {
   const groups = new View({
     into: destination,
     name: 'silver_groups',
@@ -155,7 +159,6 @@ function datasetIn(path: string) {
     roles,
     options: {
       name: 'gold',
-      warehouse: destination,
       roles,
       repo: 'owner/gold',
       releases: join(path, 'releases'),
@@ -743,10 +746,10 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
   });
   const computed = new ComputedDataset({
     into: destination,
-    name: 'silver_roles',
+    name: 'silver_clean',
     description: 'A computed dataset of the warehouse.',
     from: [groups],
-    compute: roles,
+    compute: new CleanTexts((text) => ({ value: { clean: text } })),
   });
   await load(
     destination,
@@ -767,11 +770,10 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
   const answer = destination.reading();
   assert.ok(!('expired' in answer));
   using reading = answer;
-  const fingerprint = await roles.fingerprint();
   assert.equal(stored.asOf, reading.position);
   assert.deepEqual(stored.rules, {
-    silver_roles: fingerprint,
-    roles: fingerprint,
+    silver_clean: 'clean',
+    roles: roles.rule,
   });
   assert.deepEqual(stored.checks, [
     { name: 'query-on-two-sides', severity: 'error', failing: 0 },
@@ -1106,10 +1108,12 @@ test('a failed dataset whose relation is gone does not stop the build', async ()
 
 test('a warehouse that no load has filled stops the build', async () => {
   await using scratch = await scratchFolder();
-  const { corpus, queriesView, options } = datasetIn(scratch.path);
+  const { corpus, queriesView, options } = declareIn(
+    scratch.path,
+    new SQLiteDestination({ path: join(scratch.path, 'none') }),
+  );
   const builder = new DatasetBuilder({
     ...options,
-    warehouse: new SQLiteDestination({ path: join(scratch.path, 'none') }),
     subsets: [
       new Subset({
         name: 'keyword',
@@ -1121,6 +1125,60 @@ test('a warehouse that no load has filled stops the build', async () => {
   });
 
   await assert.rejects(builder.build(), /No load has committed/);
+});
+
+test('gold views of two warehouses are refused with InvalidDeclaration, which names two views and their files', async () => {
+  await using scratch = await scratchFolder();
+  const { destination, corpus, options } = datasetIn(scratch.path);
+  const other = new SQLiteDestination({
+    path: join(scratch.path, 'other.sqlite'),
+  });
+  const subset = new Subset({
+    name: 'keyword',
+    corpus,
+    queries: declareIn(scratch.path, other).queriesView('gold_keyword', 'k'),
+    splits: bothRoles,
+  });
+
+  assert.throws(
+    () => new DatasetBuilder({ ...options, subsets: [subset] }),
+    (error) => {
+      assert.ok(error instanceof InvalidDeclaration);
+      for (const words of [
+        'gold_corpus',
+        destination.path,
+        'gold_keyword',
+        other.path,
+      ])
+        assert.ok(error.message.includes(words), `no ${words} in the message`);
+      return true;
+    },
+  );
+});
+
+test('groups that are a View of another warehouse are refused with InvalidDeclaration', async () => {
+  await using scratch = await scratchFolder();
+  const { corpus, queriesView, options } = datasetIn(scratch.path);
+  const other = new SQLiteDestination({
+    path: join(scratch.path, 'other.sqlite'),
+  });
+  const { groups } = declareIn(scratch.path, other);
+  const subset = new Subset({
+    name: 'keyword',
+    corpus,
+    queries: queriesView('gold_keyword', 'k'),
+    splits: bothRoles,
+  });
+
+  assert.throws(
+    () =>
+      new DatasetBuilder({
+        ...options,
+        roles: new GroupRoles({ salt: 'other', devShare: 0.5, groups }),
+        subsets: [subset],
+      }),
+    { name: InvalidDeclaration.name, message: /silver_groups/ },
+  );
 });
 
 test('the members are each distinct View once, in the order of the subsets', async () => {
@@ -1226,7 +1284,7 @@ async function assertOutputRefused(
   words: RegExp,
 ) {
   await using scratch = await scratchFolder();
-  const { corpus, queriesView, options } = datasetIn(scratch.path);
+  const { destination, corpus, queriesView, options } = datasetIn(scratch.path);
   const subset = new Subset({
     name: 'keyword',
     corpus,
@@ -1244,7 +1302,7 @@ async function assertOutputRefused(
         releases,
         card: { prose },
         output: outputIn({
-          warehouse: options.warehouse.path,
+          warehouse: destination.path,
           releases,
           prose,
         }),

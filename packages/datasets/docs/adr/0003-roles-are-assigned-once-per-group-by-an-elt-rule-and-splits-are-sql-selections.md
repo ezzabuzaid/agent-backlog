@@ -8,6 +8,8 @@ Superseded in part on 2026-12-22 (#9609) for the splits. Each subset holds its o
 
 Superseded in part on 2026-12-22 (#9393) for the declared releases. `build` makes the release and names it by its date, with no cut-off ([ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md)).
 
+Superseded in part on 2026-12-23 for the elt rule. The roles are no elt rule any more: `GroupRoles` is a plain class that `build` asks for the role of each group, since no pipeline ran it as a rule after [ADR 0009](./0009-build-makes-the-release-and-the-upload-freezes-it.md) moved the sides into `build`. The hash is the same.
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

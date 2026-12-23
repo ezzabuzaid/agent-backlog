@@ -170,7 +170,6 @@ async function builderOver(
   const builderTo = (output: string) =>
     new DatasetBuilder({
       name: 'gold',
-      warehouse: into,
       roles: new GroupRoles({ salt, devShare: 0.5, groups }),
       subsets: declared,
       repo: 'owner/gold',
@@ -445,12 +444,12 @@ test('a new query takes the side of the frozen query of its group, although its 
     sql: 'SELECT 1 AS query_id',
   });
   const otherSalt = 'salt-0';
-  const hashed = await new GroupRoles({
+  const hashed = new GroupRoles({
     salt: otherSalt,
     devShare: 0.5,
     groups,
-  }).compute([devGroup]);
-  assert.deepEqual(hashed, [{ value: { role: 'test' } }]);
+  }).assignRole(devGroup);
+  assert.equal(hashed, 'test');
 
   await build(scratch.path, {
     ...keyword([query('q3', devGroup)]),

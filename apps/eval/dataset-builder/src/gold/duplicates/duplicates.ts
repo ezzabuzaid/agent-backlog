@@ -5,7 +5,6 @@ import {
   Subset,
 } from '@agent-backlog/datasets';
 
-import { destination } from '../../destination.ts';
 import duplicateGroups from '../../silver/duplicate-groups.ts';
 import corpus from './corpus.ts';
 import qrels from './qrels.ts';
@@ -13,7 +12,6 @@ import queries from './queries.ts';
 
 export default new DatasetBuilder({
   name: 'agent-backlog-duplicates',
-  warehouse: destination,
   roles: new GroupRoles({
     salt: 'agent-backlog-duplicates',
     devShare: 0.5,

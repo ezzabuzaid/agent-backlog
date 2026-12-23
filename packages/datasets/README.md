@@ -18,7 +18,6 @@ import {
   Subset,
 } from '@agent-backlog/datasets';
 
-import { destination } from '../../destination.ts';
 import duplicateGroups from '../../silver/duplicate-groups.ts';
 import corpus from './corpus.ts';
 import qrels from './qrels.ts';
@@ -26,7 +25,6 @@ import queries from './queries.ts';
 
 export default new DatasetBuilder({
   name: 'agent-backlog-duplicates',
-  warehouse: destination,
   roles: new GroupRoles({
     salt: 'agent-backlog-duplicates',
     devShare: 0.5,
@@ -131,11 +129,11 @@ One warns, and the lock counts it: `near-duplicates-on-two-sides`, two queries w
 
 ## Errors
 
-| Error                | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                                                                                                                                                                                                                                                     |
-| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, a feature name that is taken, a split that names a release that does not exist, a declaration that a frozen release rules out, or an `output` that is or holds the working directory, the warehouse, the `releases` folder or the prose file, since a build replaces its output. Fix the declaration. |
-| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                                                                                                                                                                                                                                                           |
+| Error                | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReleaseRefused`     | a check found rows that must not be in a release. `failures` names each check and its rows. Fix the data or the rule that made it.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `InvalidDeclaration` | a declaration makes no sense: no subset, two subsets of one name, views of two warehouse files, a repo that is not `owner/name`, a dev share outside 0 to 1, a split or subset name that Hugging Face refuses, a feature name that is taken, a split that names a release that does not exist, a declaration that a frozen release rules out, or an `output` that is or holds the working directory, the warehouse, the `releases` folder or the prose file, since a build replaces its output. Fix the declaration. |
+| `InvalidReleaseLock` | a lock, or the record of an upload in the `releases` folder, is not one, or its content does not hash to its digest. Take the file from git, or build again.                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Prove a build is deterministic
 
@@ -184,9 +182,8 @@ Searched on 2026-12-18 (`registry.npmjs.org/-/v1/search`): `keywords:stdlib data
 export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
   constructor(options: {
     name: string;
-    warehouse: SQLiteDestination; // the project's pipeline has filled it
     roles: GroupRoles;
-    subsets: readonly Subset[]; // one or more
+    subsets: readonly Subset[]; // one or more, with views of one warehouse
     repo: string; // owner/name on Hugging Face
     releases: string; // the folder with one record for each upload
     card: { prose: string }; // path of card.md
@@ -203,13 +200,16 @@ export class ReleaseRefused extends Error {
   }[];
 }
 
-export class GroupRoles extends UniformRule {
+export class GroupRoles {
   constructor(options: {
     salt: string;
     devShare: number;
     groups: View | SQLiteTable;
   });
-  // role = sha256(salt + ':' + group_key)[0] < devShare * 256 ? 'dev' : 'test'
+  readonly groups: View | SQLiteTable;
+  readonly rule: string; // what made the roles: the lock stores it as rules.roles
+  // sha256(salt + ':' + group)[0] < devShare * 256 ? 'dev' : 'test'
+  assignRole(group: string): Role;
 }
 export type Role = 'dev' | 'test';
 
@@ -235,7 +235,7 @@ export class Subset {
 export class ReleaseLock {
   readonly release: string;
   readonly asOf: string; // the point of the warehouse that was read
-  readonly rules: Readonly<Record<string, string>>; // table → rule fingerprint
+  readonly rules: Readonly<Record<string, string>>; // table → rule fingerprint, and roles → GroupRoles.rule
   readonly card: string; // the sha256 of README.md
   readonly tables: Readonly<Record<string, { rows: number; sha256: string }>>; // by file
   readonly subsets: Readonly<
@@ -277,11 +277,11 @@ A split takes the queries of its role from `all` releases, from the frozen ones 
 
 - [ADR 0001](./docs/adr/0001-the-package-is-named-datasets-and-its-classes-follow-hugging-face-tfds-dagster-and-dbt.md): the package is named datasets, and its classes follow Hugging Face, TFDS, Dagster and dbt.
 - [ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md): a dataset builder composes an elt pipeline and owns no SQL engine (superseded in part by ADR 0008: a builder takes no pipeline).
-- [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006 to ADR 0009).
+- [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006 to ADR 0009, and on 2026-12-23: the roles are no elt rule).
 - [ADR 0004](./docs/adr/0004-a-build-reads-bronze-as-of-the-release-point-and-writes-a-release-lock.md): a build reads bronze as of the release point and writes a release lock (superseded in part by ADR 0007 to ADR 0009).
 - [ADR 0005](./docs/adr/0005-rules-tag-rows-and-a-blocking-check-stops-the-build-before-it-writes.md): rules tag rows, and a blocking check stops the build before it writes (superseded in part on 2026-12-22: the checks run in `build`, and the list of blocking checks changed).
 - [ADR 0006](./docs/adr/0006-a-query-joins-the-first-release-whose-build-saw-it.md): a query joins the first release whose build saw it.
 - [ADR 0007](./docs/adr/0007-a-closed-release-is-its-published-copy-and-the-next-build-reads-its-roles-from-there.md): a closed release is its published copy, and the next build reads its roles from there.
 - [ADR 0008](./docs/adr/0008-a-builder-describes-one-dataset-and-each-subset-holds-its-own-splits.md): a builder describes one dataset, and each subset holds its own splits.
-- [ADR 0009](./docs/adr/0009-build-makes-the-release-and-the-upload-freezes-it.md): build makes the release, and the upload freezes it.
+- [ADR 0009](./docs/adr/0009-build-makes-the-release-and-the-upload-freezes-it.md): build makes the release, and the upload freezes it (superseded in part on 2026-12-23: the builder has no `warehouse` option).
 - [ADR 0010](./docs/adr/0010-a-subset-declares-the-extra-fields-of-its-queries-as-features.md): a subset declares the extra fields of its queries as features.

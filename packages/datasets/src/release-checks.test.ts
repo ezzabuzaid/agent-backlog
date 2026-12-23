@@ -133,7 +133,6 @@ async function builderOver(
   });
   const builder = new DatasetBuilder({
     name: 'checked',
-    warehouse: into,
     roles: new GroupRoles({
       salt: 'checks-test',
       devShare: 0.5,

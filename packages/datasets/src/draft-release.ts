@@ -164,7 +164,7 @@ function draftSubset(
   };
 }
 
-export async function assembleRelease(
+export function assembleRelease(
   { sql, position, at }: SQLiteReading,
   {
     roles,
@@ -175,12 +175,12 @@ export async function assembleRelease(
     readonly subsets: ReadonlyMap<Subset, FrozenSubset>;
     readonly frozenNames: readonly string[];
   },
-): Promise<DraftRelease> {
+): DraftRelease {
   const rules = readRules(sql);
   const date = at.toZonedDateTimeISO('UTC').toPlainDate().toString();
   const names = { draft: nameRelease(date, frozenNames), frozen: frozenNames };
   const groups = readGroups(sql, roles.groups);
-  const assignments = await assignSides(roles, groups, subsets.values());
+  const assignments = assignSides(roles, groups, subsets.values());
   const corpora = readCorpora(sql, subsets);
   const drafts = [...subsets].map(([subset, frozen]) => {
     const corpus = corpora.get(subset.corpus);
@@ -191,10 +191,7 @@ export async function assembleRelease(
   return {
     name: names.draft,
     asOf: position,
-    rules: {
-      ...Object.fromEntries(rules),
-      roles: await roles.fingerprint(),
-    },
+    rules: { ...Object.fromEntries(rules), roles: roles.rule },
     funnel: Object.fromEntries(
       [...Map.groupBy(drafts, ({ queries }) => queries.table)].map(
         ([table, ofView]) => [table, countLeftOut(ofView)],

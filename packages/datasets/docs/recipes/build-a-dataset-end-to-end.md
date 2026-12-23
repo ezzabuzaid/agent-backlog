@@ -207,7 +207,6 @@ import {
   Subset,
 } from '@agent-backlog/datasets';
 
-import { destination } from '../../destination.ts';
 import questionGroups from '../../silver/question-groups.ts';
 import corpus from './corpus.ts';
 import qrels from './qrels.ts';
@@ -215,7 +214,6 @@ import queries from './queries.ts';
 
 export default new DatasetBuilder({
   name: 'help-desk-faq',
-  warehouse: destination,
   roles: new GroupRoles({
     salt: 'help-desk-faq',
     devShare: 0.5,

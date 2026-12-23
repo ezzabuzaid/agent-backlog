@@ -32,28 +32,21 @@ function collectFrozenRoles(
   return rolesOf;
 }
 
-async function hashRole(roles: GroupRoles, group: string): Promise<Role> {
-  const [result] = await roles.compute([group]);
-  if (result === undefined || !('value' in result))
-    throw new Error(`GroupRoles gives the group ${group} no role.`);
-  return result.value.role;
-}
-
 /**
  * The group and the role of each query. A sound query has one; one with no
  * group has none, and one that two groups or two releases put on two sides has
  * several, for the checks to find.
  */
-export async function assignSides(
+export function assignSides(
   roles: GroupRoles,
   rows: readonly GroupRow[],
   subsets: Iterable<FrozenSubset>,
-): Promise<ReadonlyMap<string, readonly Assignment[]>> {
+): ReadonlyMap<string, readonly Assignment[]> {
   const frozen = readFrozenSides(subsets);
   const frozenRoles = collectFrozenRoles(frozen, rows);
   const assignments = new Map<string, Assignment[]>();
   for (const [group, members] of Map.groupBy(rows, (row) => row.group_key)) {
-    const sides = frozenRoles.get(group) ?? [await hashRole(roles, group)];
+    const sides = frozenRoles.get(group) ?? [roles.assignRole(group)];
     for (const { query_id } of members) {
       const ofQuery = assignments.getOrInsertComputed(query_id, () => []);
       for (const role of sides) ofQuery.push({ group, role });

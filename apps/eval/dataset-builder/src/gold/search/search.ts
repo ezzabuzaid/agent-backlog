@@ -5,7 +5,6 @@ import {
   Subset,
 } from '@agent-backlog/datasets';
 
-import { destination } from '../../destination.ts';
 import queryGroups from '../../silver/query-groups.ts';
 import corpus from './corpus.ts';
 import keywordQueries from './keyword-queries.ts';
@@ -13,7 +12,6 @@ import similarQueries from './similar-queries.ts';
 
 export default new DatasetBuilder({
   name: 'agent-backlog-search',
-  warehouse: destination,
   roles: new GroupRoles({
     salt: 'agent-backlog-search',
     devShare: 0.5,

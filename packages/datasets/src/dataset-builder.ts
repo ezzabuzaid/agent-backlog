@@ -2,7 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { isAbsolute, relative, sep } from 'node:path';
 
 import { CompositeDataset } from '@eltjs/elt';
-import type { SQLiteDestination, SQLiteTable, View } from '@eltjs/elt-sqlite';
+import {
+  type SQLiteDestination,
+  type SQLiteTable,
+  View,
+} from '@eltjs/elt-sqlite';
 
 import { assembleRelease } from './draft-release.ts';
 import { checkFrozenDeclarations } from './frozen-declaration.ts';
@@ -37,7 +41,6 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
 
   constructor({
     name,
-    warehouse,
     roles,
     subsets,
     repo,
@@ -46,7 +49,6 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     output,
   }: {
     name: string;
-    warehouse: SQLiteDestination;
     roles: GroupRoles;
     subsets: readonly Subset[];
     repo: string;
@@ -66,6 +68,14 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
       throw new InvalidDeclaration(
         `Dataset ${name} needs at least one subset.`,
       );
+    const { groups } = roles;
+    const stray = [...rest, ...(groups instanceof View ? [groups] : [])].find(
+      ({ into }) => into.path !== first.into.path,
+    );
+    if (stray !== undefined)
+      throw new InvalidDeclaration(
+        `Dataset ${name} has views of two warehouses: ${first.name} is in ${first.into.path}, and ${stray.name} is in ${stray.into.path}.`,
+      );
     const subsetNames = subsets.map((subset) => subset.name);
     if (new Set(subsetNames).size !== subsetNames.length)
       throw new InvalidDeclaration(
@@ -80,7 +90,7 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     // A build replaces the whole folder.
     for (const [what, path] of [
       ['the working directory', process.cwd()],
-      ['its warehouse', warehouse.path],
+      ['its warehouse', first.into.path],
       ['its releases folder', releases],
       ['its prose file', card.prose],
     ] as const)
@@ -90,7 +100,7 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
         );
     this.name = name;
     this.members = Object.freeze([first, ...rest] as const);
-    this.#warehouse = warehouse;
+    this.#warehouse = first.into;
     this.#roles = roles;
     this.#subsets = Object.freeze([...subsets]);
     this.#repo = repo;
@@ -126,7 +136,7 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
         `Dataset ${this.name} cannot read its warehouse: ${answer.expired}`,
       );
     using reading = answer;
-    const release = await assembleRelease(reading, {
+    const release = assembleRelease(reading, {
       roles: this.#roles,
       subsets,
       frozenNames: records.map(({ lock }) => lock.release),
