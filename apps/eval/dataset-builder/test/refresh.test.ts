@@ -13,7 +13,7 @@ const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 
 type Bash = { readonly id: string; readonly command: string };
 
-// Copied from transcript() of gold/search/search.test.ts; this copy writes one
+// Copied from transcript() of search.test.ts; this copy writes one
 // session, whose calls all return. #9556 extracts every copy.
 function transcript(calls: readonly Bash[]): string {
   const common = {
@@ -81,7 +81,7 @@ async function runRefresh(home: string): Promise<string[]> {
     process.execPath,
     [
       '--conditions=@agent-backlog/source',
-      join(import.meta.dirname, 'refresh.ts'),
+      join(import.meta.dirname, '../src/refresh.ts'),
     ],
     { cwd: home, env: { HOME: home } },
   );

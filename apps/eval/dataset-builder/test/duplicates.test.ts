@@ -61,7 +61,11 @@ const notesThatDoNot = [
 ];
 
 // A title that names its answer would leave the query out.
-const titleOf = (note: string) => note.replaceAll('#', 'item ');
+const itemsWithNotes = (notes: readonly string[]) =>
+  notes.map((note) => ({
+    title: note.replaceAll('#', 'item '),
+    description: note,
+  }));
 
 // The backlog gives each item the id of its key: they count from 1.
 const items = {
@@ -108,10 +112,7 @@ test('the published duplicates', async (t) => {
   try {
     for (const item of [
       ...Object.values(items),
-      ...[...notesThatCount, ...notesThatDoNot].map((description) => ({
-        title: titleOf(description),
-        description,
-      })),
+      ...itemsWithNotes([...notesThatCount, ...notesThatDoNot]),
     ])
       filed.push(
         store.create(
@@ -132,7 +133,7 @@ test('the published duplicates', async (t) => {
       process.execPath,
       [
         '--conditions=@agent-backlog/source',
-        join(import.meta.dirname, '../..', script),
+        join(import.meta.dirname, '../src', script),
       ],
       { cwd: home.path, env: { HOME: home.path } },
     );
@@ -195,8 +196,8 @@ test('the published duplicates', async (t) => {
             split: 'test',
           },
           ...Object.fromEntries(
-            notesThatCount.map((note) => [
-              titleOf(note),
+            itemsWithNotes(notesThatCount).map(({ title }) => [
+              title,
               { answers: { 1: 1 }, group: '1', split: 'test' },
             ]),
           ),

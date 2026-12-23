@@ -47,10 +47,8 @@ export default defineConfig(
         { type: 'silver', pattern: 'src/silver' },
         { type: 'gold', pattern: 'src/gold/*', capture: ['dataset'] },
       ],
-      'boundaries/files': [
-        { pattern: 'src/**/*.ts', category: 'source' },
-        { pattern: 'src/**/*.test.ts', category: 'test' },
-      ],
+      // The plugin skips a file that is in no folder above and has no category.
+      'boundaries/files': [{ pattern: 'src/**/*.ts', category: 'source' }],
     },
     rules: {
       'boundaries/dependencies': [
@@ -91,10 +89,7 @@ export default defineConfig(
                 'Dataset layout: gold/{{ from.element.captured.dataset }} imports no other gold dataset.',
             },
             {
-              from: {
-                element: { isUnknown: true },
-                file: { categories: { noneOf: ['test'] } },
-              },
+              from: { element: { isUnknown: true } },
               disallow: [
                 {
                   to: { module: { source: '@eltjs/elt' } },
@@ -115,7 +110,6 @@ export default defineConfig(
   },
   {
     files: ['src/bronze/*.ts'],
-    ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -129,7 +123,6 @@ export default defineConfig(
   },
   {
     files: ['src/silver/*.ts'],
-    ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -148,7 +141,6 @@ export default defineConfig(
   },
   {
     files: ['src/gold/*/*.ts'],
-    ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -162,6 +154,39 @@ export default defineConfig(
           message:
             'Dataset layout: the name of a gold table starts with gold_.',
         },
+      ],
+    },
+  },
+  // A test is a black box (Ezz, 2026-12-24): it runs src/refresh.ts and
+  // src/draft.ts and reads what a user sees.
+  {
+    files: ['test/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: String.raw`^\.`,
+              message:
+                'A test is a black box: it runs the scripts of src and imports no file of the project.',
+            },
+            {
+              group: ['node:sqlite', '@zukhruf/sqlite-open', '@eltjs/*'],
+              message:
+                'A test is a black box: it reads the published folder, the printed lines and the exit code, never the warehouse.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'Program', message: 'A test lives in test/, not in src.' },
       ],
     },
   },

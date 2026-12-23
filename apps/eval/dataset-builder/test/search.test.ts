@@ -98,25 +98,44 @@ const lines: readonly (Omit<Call, 'id'> & {
   { command: 'grep -rn "agent-backlog list --search lock" docs' },
 ];
 
-const idOf = (last: string) => `7f1c2a90-0000-4000-8000-0000000000${last}`;
-const LINES = idOf('01');
-const EARLIER_COPY = idOf('09');
-const SMALLER_COPY = idOf('0a');
+const LINES = '7f1c2a90-0000-4000-8000-000000000001';
+const EARLIER_COPY = '7f1c2a90-0000-4000-8000-000000000009';
+const SMALLER_COPY = '7f1c2a90-0000-4000-8000-00000000000a';
 
 // The side is the one that the hash of the session's id gives it.
 const folders = [
   {
-    id: idOf('02'),
+    id: '7f1c2a90-0000-4000-8000-000000000002',
     cwd: '/work/meddit/.claude/worktrees/fix-login',
     project: 'meddit',
     split: 'dev',
   },
-  { id: idOf('03'), cwd: '/work/mutex', project: 'zukhruf', split: 'dev' },
-  { id: idOf('04'), cwd: '/', project: undefined, split: 'test' },
-  { id: idOf('05'), cwd: '/Users/someone', project: undefined, split: 'test' },
-  { id: idOf('06'), cwd: '/home/someone', project: undefined, split: 'test' },
   {
-    id: idOf('07'),
+    id: '7f1c2a90-0000-4000-8000-000000000003',
+    cwd: '/work/mutex',
+    project: 'zukhruf',
+    split: 'dev',
+  },
+  {
+    id: '7f1c2a90-0000-4000-8000-000000000004',
+    cwd: '/',
+    project: undefined,
+    split: 'test',
+  },
+  {
+    id: '7f1c2a90-0000-4000-8000-000000000005',
+    cwd: '/Users/someone',
+    project: undefined,
+    split: 'test',
+  },
+  {
+    id: '7f1c2a90-0000-4000-8000-000000000006',
+    cwd: '/home/someone',
+    project: undefined,
+    split: 'test',
+  },
+  {
+    id: '7f1c2a90-0000-4000-8000-000000000007',
     cwd: '/work',
     entrypoint: 'sdk-cli',
     project: 'work',
@@ -143,10 +162,15 @@ const sessions: readonly Session[] = [
     ...folder,
     calls: [{ id: `toolu-${folder.id}`, command: TWO_FLAGS }],
   })),
-  { id: idOf('08'), cwd: '/work', start: START + HOUR, calls: [copied] },
+  {
+    id: '7f1c2a90-0000-4000-8000-000000000008',
+    cwd: '/work',
+    start: START + HOUR,
+    calls: [copied],
+  },
   { id: EARLIER_COPY, cwd: '/work', calls: [copied] },
   { id: SMALLER_COPY, cwd: '/work', calls: [forked] },
-  { id: idOf('0b'), cwd: '/work', calls: [forked] },
+  { id: '7f1c2a90-0000-4000-8000-00000000000b', cwd: '/work', calls: [forked] },
 ];
 
 const stepAt = (start: number, call: number) =>
@@ -277,7 +301,7 @@ test('the published searches', async (t) => {
       process.execPath,
       [
         '--conditions=@agent-backlog/source',
-        join(import.meta.dirname, '../..', script),
+        join(import.meta.dirname, '../src', script),
       ],
       { cwd: home.path, env: { HOME: home.path } },
     );

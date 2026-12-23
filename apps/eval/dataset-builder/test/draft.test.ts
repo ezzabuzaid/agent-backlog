@@ -43,7 +43,10 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
   const run = (script: string) =>
     promisify(execFile)(
       process.execPath,
-      ['--conditions=@agent-backlog/source', join(import.meta.dirname, script)],
+      [
+        '--conditions=@agent-backlog/source',
+        join(import.meta.dirname, '../src', script),
+      ],
       { cwd: home.path, env: { HOME: home.path } },
     );
   await run('refresh.ts');

@@ -8,7 +8,6 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"],
   "references": [
     {
       "path": "../../../packages/datasets/tsconfig.lib.json"
