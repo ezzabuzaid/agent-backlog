@@ -10,6 +10,8 @@ Superseded in part on 2026-12-22 (#9393) for who declares the checks. They are b
 
 Superseded in part on 2026-12-22 (#9662): beside the checks, `build` refuses a warehouse where a table of the pipeline is not current or has failed or pending inputs. A rule that failed on an input leaves no row, so no check on the rows can see it.
 
+Superseded in part on 2026-12-23 for the lookup that silver tags `answer_missing`: silver has no lookups any more, since the search dataset ships no qrels. `silver_duplicate_pairs` still tags its rows with `kept` and `reason`.
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

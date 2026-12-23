@@ -16,6 +16,8 @@ Amended on 2026-12-22: a split has no minimum size, each subset holds its own sp
 Amended on 2026-12-22: silver lists every search an agent ran, not only the lookups, and a search's group is its session alone; the same words in several sessions are not linked, and the evaluation decides which searches count (#9616, #9653). The one-time builders named below, their sources, card code and publish targets are deleted, before gold and not after it; git history holds them.
 Amended on 2026-12-22: there is no `extract` command. One pipeline, the default export of `src/pipeline.ts`, copies bronze and refreshes silver and gold in one run. The `draft` target runs it and then builds each dataset; it is not named `build`, since the pre-push hook runs that target of every project (88fbb9a, c9cb669, #9393). `build` names a release by its date, with no declared cut-off (Ezz, docs/dataset-framework.md).
 
+Amended on 2026-12-23: silver has no lookups, lookup facts or created items any more, since no dataset reads them: the search dataset ships no qrels (12e179f, ruling of 2026-12-23 in docs/dataset-framework.md). Bronze keeps the rows they were made from.
+
 ## Context
 
 The search eval scores systems on the private dataset `ezzabuzaid/agent-backlog-search`, pinned at a commit. Scores are compared across weeks and graded by a paid judge, so a published query set must not change under them.
