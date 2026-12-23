@@ -1,6 +1,6 @@
-import type { FrozenSubset } from './frozen-subset.ts';
-import type { GroupRow } from './gold-rows.ts';
-import type { GroupRoles, Role } from './group-roles.ts';
+import type { GroupRoles, Role } from '../declaration/group-roles.ts';
+import type { FrozenSubset } from '../release/frozen-subset.ts';
+import type { GroupRow } from '../warehouse/gold-rows.ts';
 
 export type Assignment = { readonly group: string; readonly role: Role };
 

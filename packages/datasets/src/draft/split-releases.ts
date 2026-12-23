@@ -1,5 +1,5 @@
-import { InvalidDeclaration } from './invalid-declaration.ts';
-import type { Split } from './split.ts';
+import { InvalidDeclaration } from '../declaration/invalid-declaration.ts';
+import type { Split } from '../declaration/split.ts';
 
 export type ReleaseNames = {
   readonly draft: string;

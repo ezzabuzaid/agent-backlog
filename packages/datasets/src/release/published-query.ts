@@ -6,7 +6,7 @@ import {
   type Features,
   featureFields,
   publishedFeatures,
-} from './query-features.ts';
+} from '../declaration/query-features.ts';
 
 const publishedQuery = z.object({
   text: z.string(),

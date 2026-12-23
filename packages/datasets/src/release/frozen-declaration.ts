@@ -1,6 +1,6 @@
-import { InvalidDeclaration } from './invalid-declaration.ts';
+import { InvalidDeclaration } from '../declaration/invalid-declaration.ts';
+import type { Subset } from '../declaration/subset.ts';
 import type { ReleaseLock } from './release-lock.ts';
-import type { Subset } from './subset.ts';
 
 type FrozenDeclaration = ReleaseLock['subsets'][string];
 

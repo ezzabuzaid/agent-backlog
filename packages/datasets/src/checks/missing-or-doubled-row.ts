@@ -1,4 +1,4 @@
-import type { DraftRelease, DraftSubset } from './draft-release.ts';
+import type { DraftRelease, DraftSubset } from '../draft/draft-release.ts';
 
 function findRepeats(
   table: string,

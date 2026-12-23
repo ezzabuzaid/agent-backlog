@@ -22,7 +22,7 @@ import {
   ReleaseRefused,
   Split,
   Subset,
-} from './index.ts';
+} from '../index.ts';
 
 type QueryRow = { id: string; text: string; reason: string | null };
 type AnswerRow = readonly [query: string, document: string];

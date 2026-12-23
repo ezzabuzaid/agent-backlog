@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { SQLiteDestination } from '@eltjs/elt-sqlite';
 
-import { GroupRoles, InvalidDeclaration } from './index.ts';
+import { GroupRoles, InvalidDeclaration } from '../index.ts';
 
 function groupRoles(options: { salt: string; devShare: number }) {
   const groups = new SQLiteDestination({ path: ':memory:' }).table(

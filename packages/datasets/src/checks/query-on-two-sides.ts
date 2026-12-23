@@ -1,5 +1,5 @@
-import type { DraftRelease } from './draft-release.ts';
-import type { Role } from './group-roles.ts';
+import type { Role } from '../declaration/group-roles.ts';
+import type { DraftRelease } from '../draft/draft-release.ts';
 
 export function findQueriesOnTwoSides({ subsets }: DraftRelease): string[] {
   const sides = new Map<string, { table: string; roles: Set<Role> }>();

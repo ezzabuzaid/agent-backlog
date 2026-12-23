@@ -3,8 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 
 import z from 'zod';
 
+import { type Features, featureType } from '../declaration/query-features.ts';
 import { InvalidReleaseLock } from './invalid-release-lock.ts';
-import { type Features, featureType } from './query-features.ts';
 
 type Content = {
   release: string;

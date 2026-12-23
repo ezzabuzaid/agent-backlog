@@ -3,9 +3,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { View } from '@eltjs/elt-sqlite';
 import { MemoryCorpus } from '@zukhruf/evals/ranking';
 
-import type { FrozenSubset } from './frozen-subset.ts';
-import { type DocumentRow, readDocuments } from './gold-rows.ts';
-import type { Subset } from './subset.ts';
+import type { Subset } from '../declaration/subset.ts';
+import type { FrozenSubset } from '../release/frozen-subset.ts';
+import { type DocumentRow, readDocuments } from '../warehouse/gold-rows.ts';
 
 export type DraftCorpus = {
   readonly table: string;

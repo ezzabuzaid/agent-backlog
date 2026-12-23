@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { InvalidDeclaration, Split } from './index.ts';
+import { InvalidDeclaration, Split } from '../index.ts';
 
 test('a split keeps its name, role and releases', () => {
   const split = new Split({

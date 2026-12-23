@@ -8,19 +8,19 @@ import {
   View,
 } from '@eltjs/elt-sqlite';
 
-import { assembleRelease } from './draft-release.ts';
-import { checkFrozenDeclarations } from './frozen-declaration.ts';
-import { readFrozenSubset } from './frozen-subset.ts';
-import type { GroupRoles } from './group-roles.ts';
-import { InvalidDeclaration } from './invalid-declaration.ts';
-import { downloadCopy } from './published-copy.ts';
-import { checkCopies, checkRelease } from './release-checks.ts';
-import { writeRelease } from './release-folder.ts';
-import type { ReleaseLock } from './release-lock.ts';
-import { readRecords } from './release-record.ts';
-import { replaceFolder } from './replace-folder.ts';
-import type { Subset } from './subset.ts';
-import { readRules } from './warehouse-rules.ts';
+import { checkCopies, checkRelease } from './checks/release-checks.ts';
+import type { GroupRoles } from './declaration/group-roles.ts';
+import { InvalidDeclaration } from './declaration/invalid-declaration.ts';
+import type { Subset } from './declaration/subset.ts';
+import { assembleRelease } from './draft/draft-release.ts';
+import { writeRelease } from './draft/release-folder.ts';
+import { replaceFolder } from './draft/replace-folder.ts';
+import { checkFrozenDeclarations } from './release/frozen-declaration.ts';
+import { readFrozenSubset } from './release/frozen-subset.ts';
+import { downloadCopy } from './release/published-copy.ts';
+import type { ReleaseLock } from './release/release-lock.ts';
+import { readRecords } from './release/release-record.ts';
+import { readRules } from './warehouse/warehouse-rules.ts';
 
 const repoId = /^[\w.-]+\/[\w.-]+$/;
 

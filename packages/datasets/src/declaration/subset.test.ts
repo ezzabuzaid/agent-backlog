@@ -5,7 +5,7 @@ import test from 'node:test';
 import { SQLiteDestination, View } from '@eltjs/elt-sqlite';
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { InvalidDeclaration, Split, Subset } from './index.ts';
+import { InvalidDeclaration, Split, Subset } from '../index.ts';
 
 function viewsIn(path: string) {
   const into = new SQLiteDestination({ path });

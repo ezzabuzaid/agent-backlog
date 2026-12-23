@@ -1,9 +1,12 @@
-import type { DraftRelease } from './draft-release.ts';
+import type { DraftRelease } from '../draft/draft-release.ts';
+import {
+  type PublishedCopy,
+  findChangedCopies,
+} from '../release/published-copy.ts';
+import type { ReleaseLock } from '../release/release-lock.ts';
 import { findMissingOrDoubledRows } from './missing-or-doubled-row.ts';
 import { findNearDuplicates } from './near-duplicates-on-two-sides.ts';
-import { type PublishedCopy, findChangedCopies } from './published-copy.ts';
 import { findQueriesOnTwoSides } from './query-on-two-sides.ts';
-import type { ReleaseLock } from './release-lock.ts';
 import { ReleaseRefused } from './release-refused.ts';
 
 const publishedCopyChanged = 'published-copy-changed';

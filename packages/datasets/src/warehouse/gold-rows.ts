@@ -3,8 +3,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { SQLiteTable, View } from '@eltjs/elt-sqlite';
 import z from 'zod';
 
-import { type Features, storedFeatures } from './query-features.ts';
-import type { Subset } from './subset.ts';
+import {
+  type Features,
+  storedFeatures,
+} from '../declaration/query-features.ts';
+import type { Subset } from '../declaration/subset.ts';
 
 const documentRow = z.object({
   _id: z.string(),

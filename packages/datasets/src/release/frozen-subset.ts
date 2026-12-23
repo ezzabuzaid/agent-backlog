@@ -2,13 +2,13 @@ import { DatasetCard } from '@zukhruf/evals/hugging-face';
 import { HfDatasetLayout, type Qrels } from '@zukhruf/evals/ranking';
 import type { DirFileSystem } from '@zukhruf/fs';
 
-import type { AnswerRow, DocumentRow } from './gold-rows.ts';
+import type { Subset } from '../declaration/subset.ts';
+import type { AnswerRow, DocumentRow } from '../warehouse/gold-rows.ts';
 import { type PublishedCopy, card } from './published-copy.ts';
 import {
   type PublishedQuery,
   PublishedQueryFormat,
 } from './published-query.ts';
-import type { Subset } from './subset.ts';
 
 /** What the frozen releases hold of one subset. */
 export type FrozenSubset = {

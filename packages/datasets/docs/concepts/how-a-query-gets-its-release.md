@@ -34,5 +34,5 @@ A late query sits in a release that is dated after its search. In the example, a
 ## Evidence
 
 - `docs/dataset-framework.md`, the rulings of 2026-12-21 and 2026-12-22: a query's release is the first release whose build saw it, and `build` creates the release by itself. Bronze arrival time is not the record, because 19,894 of 19,943 sessions show the reset of 2026-12-19; #9457 is closed.
-- `src/draft-release.ts` takes the queries of the frozen releases first, and a row of the View only when none holds its id. `src/frozen-releases.test.ts` checks it with a frozen release and new rows.
+- `src/draft/draft-release.ts` takes the queries of the frozen releases first, and a row of the View only when none holds its id. `src/frozen-releases.test.ts` checks it with a frozen release and new rows.
 - Commits `2466d42` and `762a7b4`: the docs and both ADRs take this rule (Ezz, 2026-12-21).

@@ -1,4 +1,4 @@
-import type { AnswerRow } from './gold-rows.ts';
+import type { AnswerRow } from '../warehouse/gold-rows.ts';
 
 /** The grade of each document that answers a query of the split, by query. */
 export function gradeAnswers(

@@ -2,8 +2,12 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import type { SQLiteReading } from '@eltjs/elt-sqlite';
 
-import { type DraftCorpus, readCorpora } from './draft-corpus.ts';
-import type { FrozenSubset } from './frozen-subset.ts';
+import type { GroupRoles } from '../declaration/group-roles.ts';
+import type { FeatureValues, Features } from '../declaration/query-features.ts';
+import type { Split } from '../declaration/split.ts';
+import type { Subset } from '../declaration/subset.ts';
+import type { FrozenSubset } from '../release/frozen-subset.ts';
+import type { PublishedQuery } from '../release/published-query.ts';
 import {
   type AnswerRow,
   type GroupRow,
@@ -11,15 +15,11 @@ import {
   readAnswers,
   readGroups,
   readQueries,
-} from './gold-rows.ts';
-import type { GroupRoles } from './group-roles.ts';
-import type { PublishedQuery } from './published-query.ts';
-import type { FeatureValues, Features } from './query-features.ts';
+} from '../warehouse/gold-rows.ts';
+import { type DraftCorpus, readCorpora } from './draft-corpus.ts';
 import { nameRelease } from './release-name.ts';
 import { type Assignment, assignSides } from './side-assignment.ts';
 import { type ReleaseNames, releaseFilter } from './split-releases.ts';
-import type { Split } from './split.ts';
-import type { Subset } from './subset.ts';
 
 type DraftQuery = {
   readonly id: string;

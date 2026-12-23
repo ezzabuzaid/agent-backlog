@@ -12,12 +12,12 @@ import {
 } from '@zukhruf/evals/ranking';
 import { DirFileSystem } from '@zukhruf/fs';
 
+import { card } from '../release/published-copy.ts';
+import { PublishedQueryFormat } from '../release/published-query.ts';
+import { ReleaseLock } from '../release/release-lock.ts';
 import { gradeAnswers } from './draft-answers.ts';
 import { loadCorpus } from './draft-corpus.ts';
 import type { DraftRelease, DraftSubset } from './draft-release.ts';
-import { card } from './published-copy.ts';
-import { PublishedQueryFormat } from './published-query.ts';
-import { ReleaseLock } from './release-lock.ts';
 
 function queriesPath(subset: string, split: string) {
   return `queries/${subset}/${split}.parquet`;
