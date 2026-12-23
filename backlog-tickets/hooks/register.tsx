@@ -8,7 +8,7 @@ import type {
   Shown,
   Ticket,
   View,
-} from '../types/index.js';
+} from '../types/index.d.ts';
 
 const PANE = 'backlog-ticket';
 // A reserved TLD (RFC 2606): a ctrl or cmd click, which bypasses the mod, opens nothing real.
