@@ -23,7 +23,7 @@ const tables = declarers['@eltjs/elt-sqlite'].join('|');
 const defaultExport = 'ExportDefaultDeclaration > NewExpression';
 
 // A file directly in a layer is its dataset (Ezz, 2026-12-22). What a dataset
-// needs besides is in a folder of its layer, until #9880 finds its home.
+// needs besides is in a folder of its layer, named for what it reads (#9880).
 const isNo = (classes) =>
   `Program:not(:has(${defaultExport}[callee.name=/^(${classes})$/]))`;
 const hasNoPrefix = (prefix) =>
