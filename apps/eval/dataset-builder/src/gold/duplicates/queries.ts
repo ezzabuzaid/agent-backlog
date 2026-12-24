@@ -22,8 +22,7 @@ export default new View({
       SELECT
         CAST(item.item_id AS TEXT) AS _id,
         item.title AS text,
-        strftime('%Y-%m-%dT%H:%M:%fZ', item.created_at_ms / 1000.0, 'unixepoch')
-          AS at,
+        item.filed_at AS at,
         max(pair.kept) AS kept,
         CASE WHEN max(pair.kept) = 0 THEN min(pair.reason) END AS reason
       FROM "${duplicatePairs.name}" AS pair

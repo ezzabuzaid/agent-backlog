@@ -1,7 +1,8 @@
+import duplicateJudge from './gold/duplicate-judge/duplicate-judge.ts';
 import duplicates from './gold/duplicates/duplicates.ts';
 import search from './gold/search/search.ts';
 
-for (const dataset of [search, duplicates]) {
+for (const dataset of [search, duplicates, duplicateJudge]) {
   const { name, output } = dataset;
   try {
     const { splits, checks, funnel } = await dataset.build();

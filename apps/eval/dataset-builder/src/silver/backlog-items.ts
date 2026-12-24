@@ -12,10 +12,15 @@ export default new View({
     item_id: 'The backlog item, as bronze backlog_items names it.',
     title: 'The title of the item.',
     description: 'The description of the item, as bronze holds it.',
-    created_at_ms: 'When the item was filed, in milliseconds since the epoch.',
+    filed_at: 'When the item was filed, in UTC.',
   },
   sql: `
-      SELECT id AS item_id, title, description, created_at_ms
+      SELECT
+        id AS item_id,
+        title,
+        description,
+        strftime('%Y-%m-%dT%H:%M:%fZ', created_at_ms / 1000.0, 'unixepoch')
+          AS filed_at
       FROM "${backlogItems.name}"
     `,
 });

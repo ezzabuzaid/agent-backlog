@@ -150,6 +150,16 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'gold_duplicates_qrels: 0 rows',
     'gold_duplicates_merged_later_queries: 0 rows',
     'gold_duplicates_merged_later_qrels: 0 rows',
+    'gold_duplicate_judge_tickets: 1 rows (1 computed, 0 empty, 0 failed)',
+    'gold_duplicate_judge_steps: 0 rows',
+    'gold_duplicate_judge_built_pairs: 0 rows',
+    'gold_duplicate_judge_recorded_pairs: 0 rows',
+    'gold_duplicate_judge_groups: 0 rows',
+    'gold_duplicate_judge_corpus: 0 rows',
+    'gold_duplicate_judge_built_queries: 0 rows',
+    'gold_duplicate_judge_built_qrels: 0 rows',
+    'gold_duplicate_judge_recorded_queries: 0 rows',
+    'gold_duplicate_judge_recorded_qrels: 0 rows',
   ];
   assert.deepEqual(first, [
     'sessions: 1 rows (1 written, 0 deleted)',

@@ -136,7 +136,7 @@ The same parts: the columns and the SQL, which renames the columns of a pairs ta
 
 It is no third copy of C24: there a query is a backlog item with its title, and the view joins, groups and dates the pairs of `silver_duplicate_pairs`; here a query is one pair, and its table holds every column already.
 
-The copies exist because `Subset` takes a view of its own for each subset and no filter. Interim rule: mirror every fix in both copies and name both files in the commit. The trigger is the next subset, `worked-twice`, a third consumer.
+The copies exist because `Subset` takes a view of its own for each subset and no filter. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10457 holds the trigger, a third consumer: the next subset, `worked-twice`. capricious #10456 is the gap in `Subset`.
 
 ## C27: the printed lines of a release lock
 

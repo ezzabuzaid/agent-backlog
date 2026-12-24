@@ -1,0 +1,498 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
+
+import { BacklogRepository } from '@agent-backlog/backlog-store';
+
+const SESSION = '7f1c2a90-0000-4000-8000-0000000000d5';
+
+// Copied from transcript() of refresh.test.ts; this copy gives the calls their
+// ids. #9556 extracts every copy.
+function transcript(timestamp: string, commands: readonly string[]): string {
+  const common = {
+    isSidechain: false,
+    userType: 'external',
+    entrypoint: 'cli',
+    cwd: '/work',
+    sessionId: SESSION,
+    version: '2.1.332',
+    timestamp,
+  };
+  const entries: Record<string, unknown>[] = [
+    {
+      ...common,
+      parentUuid: null,
+      type: 'user',
+      uuid: 'u-typed',
+      message: { role: 'user', content: 'file the tickets' },
+      origin: { kind: 'human' },
+      promptSource: 'typed',
+    },
+  ];
+  for (const [index, command] of commands.entries()) {
+    const id = `toolu-${index}`;
+    entries.push(
+      {
+        ...common,
+        parentUuid: entries.at(-1)?.uuid,
+        type: 'assistant',
+        uuid: `u-${id}`,
+        requestId: `req-${id}`,
+        message: {
+          model: 'claude-opus-5-5',
+          id: `msg-${id}`,
+          type: 'message',
+          role: 'assistant',
+          content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }],
+          stop_reason: 'tool_use',
+        },
+      },
+      {
+        ...common,
+        parentUuid: `u-${id}`,
+        type: 'user',
+        uuid: `u-result-${id}`,
+        message: {
+          role: 'user',
+          content: [
+            {
+              tool_use_id: id,
+              type: 'tool_result',
+              content: '└  Done.',
+              is_error: false,
+            },
+          ],
+        },
+        toolUseResult: { stdout: '└  Done.', stderr: '', interrupted: false },
+      },
+    );
+  }
+  return `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`;
+}
+
+const first = (folder: string) =>
+  `read the ${folder} folder before the first write of a run`;
+const second = (folder: string) =>
+  `print one line for every table that the ${folder} copy changed`;
+const work = (folder: string) =>
+  `Fix: (1) ${first(folder)}; (2) ${second(folder)}; (3) close the file.`;
+
+// Each ticket by its id, with the text that it was filed with.
+const tickets = {
+  1: { title: 'Keep the nightly import alive', description: work('invoice') },
+  2: { title: 'Stop the token from leaking', description: work('badge') },
+  3: { title: 'Move the docs to one site', description: work('manual') },
+  4: {
+    title: 'Make the login page load',
+    description: `${work('avatar')}\nThen the old folder goes.`,
+  },
+  5: { title: 'Drop the second index', description: work('ledger') },
+  6: {
+    title: 'Show the version in the footer',
+    description: work('banner').replace('Fix:', 'Seen in:'),
+  },
+  7: {
+    title: 'Read the release folder before each write',
+    description: work('release'),
+  },
+  8: {
+    title: 'Cache the thumbnail images',
+    description: work('photo').replace(
+      second('photo'),
+      first('photo').replace('first', 'last'),
+    ),
+  },
+  9: {
+    title: 'Rotate the signing keys',
+    description: `Steps:\n1. ${first('cookie')}\n2. ${second('cookie')}\n3. close the file.`,
+  },
+  10: { title: 'Retry a failed upload', description: work('parcel') },
+  11: { title: 'Upload again when it fails', description: work('envelope') },
+  12: { title: 'Sort the results', description: 'By score.' },
+  13: { title: 'Lock the release', description: 'By hand.' },
+  14: { title: 'Freeze the release', description: 'Duplicate of #13' },
+  15: { title: 'Order the results', description: 'Duplicate of #12' },
+  16: {
+    title: 'Try an upload twice',
+    description: 'Wait a second.\nThen send it again.',
+  },
+  17: { title: 'Close the release', description: 'Folded into #13' },
+  18: {
+    title: 'Name each queue',
+    description: `The queue has no name. To do:\n1) ${first('sensor')}\n2) ${second('sensor')}\n3) close the file.`,
+  },
+  19: { title: 'Pin the base image', description: work('poster') },
+  20: {
+    title: 'Hide the empty column',
+    description: work('voucher').replace(second('voucher'), second('badge')),
+  },
+  21: {
+    title: 'Split the settings page',
+    description: work('coupon').replace('Fix:', 'Out of scope:'),
+  },
+  22: {
+    title: 'Restore the nightly job',
+    description: work('invoice').toUpperCase(),
+  },
+  23: {
+    title: 'Group the alerts',
+    description: `Fix: (1) ${first('catalog')}; (2) close it; (3) ${second('catalog')}.`,
+  },
+  24: {
+    title: 'Label the axes',
+    description: work('printer').replace('Fix:', 'Fix'),
+  },
+  25: {
+    title: 'Replace the parser',
+    description: work('sticker').replace('Fix:', 'This was the old plan:'),
+  },
+  26: {
+    title: 'Trim the menu',
+    description: work('receipt').replace('Fix:', 'The menu must not do:'),
+  },
+  // Four that a reader found doubtful, by their ids in card.md.
+  3907: { title: 'Sweep the attic', description: work('lamp') },
+  4509: { title: 'Sweep the cellar', description: work('wine') },
+  8256: { title: 'Sweep the garage', description: work('tyre') },
+  8292: { title: 'Sweep the kitchen', description: work('plate') },
+  // The last ticket that the draw covers, and the first after it.
+  10415: { title: 'Widen the sidebar', description: work('compass') },
+  10416: { title: 'Widen the margin', description: work('lantern') },
+};
+
+// Tickets 27 to 96 are 28 on dev and 42 on test, so each side has more than 20.
+const titleTicket = (index: number) => ({
+  title: `Print the rows of table ${index} after each copy`,
+  description: `The rows of table ${index} are not printed after a copy. The run ends, and the one line that stays is the path of the file, so nobody sees which table grew and which one shrank. Print them below the path, one line for each table that the copy wrote to.`,
+});
+// The last one is a copy of the first.
+const titleTickets = [
+  ...Array.from({ length: 70 }, (_, index) => titleTicket(index)),
+  { ...titleTicket(0), title: titleTicket(0).title.toUpperCase() },
+];
+
+const wholeTicket = (id: keyof typeof tickets, repository: string) =>
+  `Repository: ${repository}\n\n${tickets[id].title}\n\n${tickets[id].description}`;
+
+test('the published pairs for the check of a judge', async (t) => {
+  await using home = await new TemporaryFiles().directory('duplicate-judge-', {
+    files: {
+      'releases/agent-backlog-search/.gitkeep': '',
+      'releases/agent-backlog-duplicates/.gitkeep': '',
+      'releases/agent-backlog-duplicate-judge/.gitkeep': '',
+      'src/gold/search/card.md': '# The searches\n',
+      'src/gold/duplicates/card.md': '# The duplicates\n',
+      'src/gold/duplicate-judge/card.md': '# The pairs\n',
+    },
+  });
+  const transcripts = join(home.path, '.claude/projects/-work');
+  await mkdir(transcripts, { recursive: true });
+  const file = join(transcripts, `${SESSION}.jsonl`);
+  await writeFile(
+    file,
+    transcript(
+      new Date().toISOString(),
+      [tickets[2], tickets[3], tickets[4], tickets[11], tickets[16]].map(
+        ({ title, description }) =>
+          `agent-backlog items create --title "${title}" --description "${description}"`,
+      ),
+    ),
+  );
+  const modified = new Date(Date.now() - 86_400_000);
+  await utimes(file, modified, modified);
+  const store = new BacklogRepository(join(home.path, '.agent-backlog'));
+  const filedAt = new Map<string, string>();
+  const agentBacklog = {
+    name: 'agent-backlog',
+    gitCommonDirectory: '/work/agent-backlog/.git',
+  };
+  const zukhruf = {
+    name: 'zukhruf',
+    gitCommonDirectory: '/work/zukhruf/.git',
+  };
+  const asked = { kind: 'feature', workType: 'change' } as const;
+  try {
+    // The store counts the ids up, also over a removed ticket, so a ticket gets
+    // its id after a filler for each id that is free below it.
+    store.write(() => {
+      let filed = 0;
+      for (const [id, ticket] of Object.entries(tickets)) {
+        while (filed < Number(id) - 1) {
+          filed = store.create(agentBacklog, { title: 'Filler', ...asked }).id;
+          store.remove(filed);
+        }
+        filed = store.create(agentBacklog, { ...ticket, ...asked }).id;
+        // Between the other tickets and their changes: the store dates both in
+        // milliseconds, and a change with the date of the filing reads as none.
+        if (filed === 26)
+          for (const title of titleTickets)
+            filed = store.create(zukhruf, { ...title, ...asked }).id;
+      }
+    });
+    store.update(2, { description: `${work('badge')}\nDone: no leak.` });
+    store.update(3, { repositoryId: store.get(27).repositoryId });
+    store.update(4, { description: `${work('avatar')}\nDone in the release.` });
+    store.update(5, { description: `${work('ledger')}\nDone in the release.` });
+    store.update(11, { description: `${work('envelope')}\nDuplicate of #10` });
+    store.update(12, { description: 'By score, then by age.' });
+    store.update(16, { description: 'Wait a second.\nDuplicate of #10' });
+    for (const { id, createdAtMs } of store.list())
+      filedAt.set(String(id), new Date(createdAtMs).toISOString());
+  } finally {
+    store.close();
+  }
+  const run = (script: string) =>
+    new Command(
+      process.execPath,
+      [
+        '--conditions=@agent-backlog/source',
+        join(import.meta.dirname, '../src', script),
+      ],
+      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
+    ).run();
+  const refresh = await run('refresh.ts');
+  assert.equal(refresh.exitCode, 0, refresh.output);
+  const draft = await run('draft.ts');
+  assert.equal(draft.exitCode, 0, draft.output);
+
+  const read = (dataset: string, subset: string, split: string) =>
+    new HfDatasetLayout({
+      subset,
+      split,
+      queries: {
+        fields: [],
+        parse: ({ text, at, group }) => ({ text, at, group }),
+        stringify: (query) => query,
+      },
+    }).read(new DirFileSystem(join(home.path, 'output', dataset)));
+  const sides = await Promise.all(
+    ['built', 'recorded'].flatMap((subset) =>
+      ['dev', 'test'].map(async (split) => {
+        const { corpus, queries, qrels } = await read(
+          'agent-backlog-duplicate-judge',
+          subset,
+          split,
+        );
+        const documents = new Map(await Array.fromAsync(corpus));
+        return [...queries].map(([id, query]) => ({
+          ...query,
+          id,
+          subset,
+          split,
+          answers: [...qrels.case(id).expected].map(([document, grade]) => ({
+            text: documents.get(document)?.text,
+            grade,
+          })),
+        }));
+      }),
+    ),
+  );
+  const pairs = sides.flat();
+  const built = pairs.filter(({ subset }) => subset === 'built');
+  const recorded = pairs.filter(({ subset }) => subset === 'recorded');
+
+  await t.test(
+    'a ticket with two steps gives three pairs: a step asks for the whole ticket with grade 1, and the whole ticket and a step each ask for another step with grade 0',
+    () => {
+      const heading = 'Repository: agent-backlog\n\n';
+      assert.deepEqual(
+        built
+          .filter(({ group }) => group === '1')
+          .map(({ id, text, answers }) => ({ id, text, answers })),
+        [
+          {
+            id: '1-step-in-whole',
+            text: `${heading}${first('invoice')}`,
+            answers: [{ text: wholeTicket(1, 'agent-backlog'), grade: 1 }],
+          },
+          {
+            id: '1-two-steps',
+            text: `${heading}${first('invoice')}`,
+            answers: [{ text: `${heading}${second('invoice')}`, grade: 0 }],
+          },
+          {
+            id: '1-whole-in-step',
+            text: wholeTicket(1, 'agent-backlog'),
+            answers: [{ text: `${heading}${second('invoice')}`, grade: 0 }],
+          },
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'only a ticket whose whole filed text is proven, that is in no known pair and that lists two unlike steps of work, gives pairs with a step, and it is read as it was filed, in the repository of today',
+    () => {
+      assert.deepEqual(
+        Object.fromEntries(
+          built
+            .filter(({ id }) => id.endsWith('-whole-in-step'))
+            .map(({ group, text }) => [group, text]),
+        ),
+        {
+          1: wholeTicket(1, 'agent-backlog'),
+          2: wholeTicket(2, 'agent-backlog'),
+          3: wholeTicket(3, 'zukhruf'),
+          9: wholeTicket(9, 'agent-backlog'),
+          18: wholeTicket(18, 'agent-backlog'),
+          10415: wholeTicket(10415, 'agent-backlog'),
+        },
+      );
+    },
+  );
+
+  await t.test(
+    'a ticket gives pairs on one side as often as on the other, and none when it was filed after the draw was read, or when a step of it is that of an older ticket on either side',
+    () => {
+      assert.deepEqual(
+        built
+          .filter(({ id }) => id.endsWith('-two-steps'))
+          .map(({ id, split }) => `${split} ${id}`)
+          .toSorted(),
+        [
+          'dev 2-two-steps',
+          'dev 3-two-steps',
+          'dev 9-two-steps',
+          'test 1-two-steps',
+          'test 10415-two-steps',
+          'test 18-two-steps',
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'on each side the 20 titles that a hash of the id puts first ask for the text of their own ticket with grade 1',
+    () => {
+      const drawn = (split: string, tables: readonly number[]) =>
+        tables.map((table) => ({
+          split,
+          text: `Repository: zukhruf\n\n${titleTicket(table).title}`,
+          answers: [
+            {
+              text: `Repository: zukhruf\n\n${titleTicket(table).description}`,
+              grade: 1,
+            },
+          ],
+        }));
+      assert.deepEqual(
+        built
+          .filter(({ id }) => id.endsWith('-title-own-text'))
+          .toSorted((one, other) => Number(one.group) - Number(other.group))
+          .toSorted((one, other) => one.split.localeCompare(other.split))
+          .map(({ split, text, answers }) => ({ split, text, answers })),
+        [
+          ...drawn(
+            'dev',
+            [
+              0, 1, 6, 7, 8, 11, 23, 24, 25, 32, 38, 44, 53, 54, 55, 58, 64, 65,
+              66, 67,
+            ],
+          ),
+          ...drawn(
+            'test',
+            [
+              2, 4, 13, 17, 26, 31, 33, 37, 39, 40, 45, 47, 49, 51, 56, 60, 61,
+              62, 63, 69,
+            ],
+          ),
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'the lock counts each pair that is left out by its reason',
+    async () => {
+      const lock: unknown = JSON.parse(
+        await readFile(
+          join(
+            home.path,
+            'output/agent-backlog-duplicate-judge/release.lock.json',
+          ),
+          'utf8',
+        ),
+      );
+      assert.partialDeepStrictEqual(lock, {
+        funnel: {
+          // Three pairs for each of the four doubtful tickets, for 20 and 22,
+          // which copy a step, and for 19, since dev has one ticket more. Then
+          // the copied title, and the 30 titles after the 20 of each side.
+          gold_duplicate_judge_built_queries: {
+            label_doubtful: 12,
+            near_copy: 7,
+            not_drawn: 33,
+          },
+          gold_duplicate_judge_recorded_queries: { text_not_proven: 2 },
+        },
+      });
+    },
+  );
+
+  await t.test(
+    'a recorded pair is a pair of the same work whose two tickets have a proven text, with grade 1, and each is read as it was filed, without the note that came later',
+    () => {
+      assert.deepEqual(
+        recorded.map(({ id, text, answers }) => ({ id, text, answers })),
+        [
+          {
+            id: '14-13',
+            text: wholeTicket(14, 'agent-backlog'),
+            answers: [{ text: wholeTicket(13, 'agent-backlog'), grade: 1 }],
+          },
+          {
+            id: '11-10',
+            text: wholeTicket(11, 'agent-backlog'),
+            answers: [{ text: wholeTicket(10, 'agent-backlog'), grade: 1 }],
+          },
+        ],
+      );
+    },
+  );
+
+  await t.test(
+    'a recorded pair is on the side of its ticket in the duplicates',
+    async () => {
+      const splitOf = new Map(
+        (
+          await Promise.all(
+            ['dev', 'test'].map(async (split) =>
+              [
+                ...(await read('agent-backlog-duplicates', 'duplicate', split))
+                  .queries,
+              ].map(([id]) => [id, split] as const),
+            ),
+          )
+        ).flat(),
+      );
+      assert.deepEqual(
+        recorded.map(({ id, split }) => [id, split]),
+        [
+          ['14-13', splitOf.get('14')],
+          ['11-10', splitOf.get('11')],
+        ],
+      );
+    },
+  );
+
+  await t.test('the pairs of one ticket are on one side', () => {
+    assert.deepEqual(
+      [...Map.groupBy(built, ({ id }) => id.split('-')[0])].filter(
+        ([, ofTicket]) => new Set(ofTicket.map(({ split }) => split)).size > 1,
+      ),
+      [],
+    );
+  });
+
+  await t.test('a pair is dated by when the ticket that asks was filed', () => {
+    assert.deepEqual(
+      pairs.map(({ id, at }) => ({ id, at })),
+      pairs.map(({ id }) => ({ id, at: filedAt.get(id.split('-')[0] ?? '') })),
+    );
+  });
+});

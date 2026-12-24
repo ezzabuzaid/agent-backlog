@@ -271,8 +271,10 @@ test('the published searches', async (t) => {
     files: {
       'releases/agent-backlog-search/.gitkeep': '',
       'releases/agent-backlog-duplicates/.gitkeep': '',
+      'releases/agent-backlog-duplicate-judge/.gitkeep': '',
       'src/gold/search/card.md': '# The searches\n',
       'src/gold/duplicates/card.md': '# The duplicates\n',
+      'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
   const transcripts = join(home.path, '.claude/projects/-work');

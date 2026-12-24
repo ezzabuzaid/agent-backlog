@@ -8,13 +8,15 @@ import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-test('a dataset that is refused is not written and the run exits 1 with the reason, and the other one is written, with its queries, the reasons of those left out and its folder printed', async () => {
+test('a dataset that is refused is not written and the run exits 1 with the reason, and the others are written, each with its queries, the reasons of those left out and its folder printed', async () => {
   // No releases folder of agent-backlog-search, so its build is refused.
   await using home = await new TemporaryFiles().directory('draft-', {
     files: {
       'releases/agent-backlog-duplicates/.gitkeep': '',
+      'releases/agent-backlog-duplicate-judge/.gitkeep': '',
       'src/gold/search/card.md': '# The searches\n',
       'src/gold/duplicates/card.md': '# The duplicates\n',
+      'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
   await mkdir(join(home.path, '.claude/projects'), { recursive: true });
@@ -71,6 +73,15 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
       'agent-backlog-duplicates near-duplicates-on-two-sides (warn): 0 failing',
       'agent-backlog-duplicates gold_duplicates_merged_later_queries answer_not_earlier: 1 left out',
       'agent-backlog-duplicates: output/agent-backlog-duplicates',
+      'agent-backlog-duplicate-judge built dev: 0 queries',
+      'agent-backlog-duplicate-judge built test: 0 queries',
+      'agent-backlog-duplicate-judge recorded dev: 1 queries',
+      'agent-backlog-duplicate-judge recorded test: 2 queries',
+      'agent-backlog-duplicate-judge query-on-two-sides (error): 0 failing',
+      'agent-backlog-duplicate-judge missing-or-doubled-row (error): 0 failing',
+      'agent-backlog-duplicate-judge published-copy-changed (error): 0 failing',
+      'agent-backlog-duplicate-judge near-duplicates-on-two-sides (warn): 0 failing',
+      'agent-backlog-duplicate-judge: output/agent-backlog-duplicate-judge',
       '',
     ].join('\n'),
   );

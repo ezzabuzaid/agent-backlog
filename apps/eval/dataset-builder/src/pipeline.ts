@@ -4,6 +4,12 @@ import { SemaphoreSlim } from '@zukhruf/async';
 
 import agentBacklog from './bronze/agent-backlog.ts';
 import codingAgentSessions from './bronze/coding-agent-sessions.ts';
+import judgeBuiltPairs from './gold/duplicate-judge/built-pairs.ts';
+import duplicateJudgeDataset from './gold/duplicate-judge/duplicate-judge.ts';
+import judgeGroups from './gold/duplicate-judge/groups.ts';
+import judgeRecordedPairs from './gold/duplicate-judge/recorded-pairs.ts';
+import judgeSteps from './gold/duplicate-judge/steps.ts';
+import judgeTickets from './gold/duplicate-judge/tickets.ts';
 import duplicatesAnswerTexts from './gold/duplicates/answer-texts.ts';
 import duplicatesDataset from './gold/duplicates/duplicates.ts';
 import searchDataset from './gold/search/search.ts';
@@ -36,6 +42,12 @@ export default new Pipeline({
     searchDataset,
     duplicatesAnswerTexts,
     duplicatesDataset,
+    judgeTickets,
+    judgeSteps,
+    judgeBuiltPairs,
+    judgeRecordedPairs,
+    judgeGroups,
+    duplicateJudgeDataset,
   ],
   admission: new SemaphoreSlim(1),
 });
