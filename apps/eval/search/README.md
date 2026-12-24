@@ -44,7 +44,15 @@ kill "$(tail -n 1 apps/eval/search/output/judge-jobs/<batch id>/hosts.jsonl | jq
 
 The next `capricious judge` goes on with the batch and asks only the requests with no answer. Once `capricious judge` has printed that a batch ended and has written its judgments, nothing reads the batch's folder any more and you may delete it.
 
-The stages write under `output/`, each split in a folder of its own. While the eval reads drafts, `output/runs/` is not in git: a new draft replaces every run file, and one over `lookup-search` has 22 MB. `output/cache/` holds private text or what is made of it, in two folders:
+The stages write under `output/`, each split in a folder of its own. While the eval reads drafts, no file under `output/` is in git:
+
+- `output/runs/`: a new draft replaces every run file, and one over `lookup-search` has 22 MB.
+- `output/judgments/` and `output/judge-checks/` hold the judge's paid grades. They quote the ticket text of a draft, which has not passed the secret check, and this repo is public. They are published with the dataset's upload.
+- `output/agreements/`, `output/scores/` and `output/verdicts/` are made again by `capricious repro`, `capricious score` and `capricious compare`. The agreements come from the judge-check files, with no new grade.
+- `output/judge-jobs/` and `output/cache/` hold private text or what is made of it.
+- `output/.journal/` has a `.gitignore` of its own.
+
+`output/cache/` has two folders:
 
 - `output/cache/paid/` holds `model-cache.sqlite`, each vector and each reranker score that a model gave: move it, never delete it.
 - `output/cache/elt/` holds the search indexes, 500 to 850 MB for each dataset of a draft. A run builds them again from the dataset and the paid folder.
