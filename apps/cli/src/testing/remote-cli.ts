@@ -5,26 +5,11 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { Command } from '@zukhruf/process';
+import { startServer } from './started-server.ts';
 
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
-// The first line names the URL; a server that fails ends before it, and the
-// start rejects with its stderr.
-const URL_LINE = /http:\/\/\S+/;
-const server = await new Command(
-  process.execPath,
-  ['--no-warnings', CLI, 'serve', '--port', '0'],
-  { env: process.env, clock: globalThis },
-).start({ stdin: 'ignore', ready: { line: URL_LINE } });
-let url: string | undefined;
-for await (const line of server.lines()) {
-  url = URL_LINE.exec(line)?.[0];
-  if (url !== undefined) break;
-}
-if (url === undefined) {
-  throw new Error(`agent-backlog serve printed no URL: ${server.stderrTail()}`);
-}
+const { origin, process: server } = await startServer(process.env);
 
 // The words of the command go to the CLI unparsed: the CLI parses them.
 function runCli(args: readonly string[], serverUrl: string) {
@@ -33,7 +18,7 @@ function runCli(args: readonly string[], serverUrl: string) {
     env: { ...process.env, AGENT_BACKLOG_URL: serverUrl },
   });
 }
-const command = runCli(process.argv.slice(2), url);
+const command = runCli(process.argv.slice(2), origin);
 const ended = Promise.withResolvers<{
   code: number | null;
   signal: NodeJS.Signals | null;

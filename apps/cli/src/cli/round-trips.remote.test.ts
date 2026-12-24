@@ -1,11 +1,18 @@
 // How many requests each hot command sends to the server of
 // AGENT_BACKLOG_URL: one when no npm or Git check is stale, and one more,
-// which saves the checks the CLI ran, when one is (#7364). The test serves
-// its own store as `agent-backlog serve` does, and counts the requests there.
+// which saves the checks the CLI ran, when one is (#7364). A proxy between
+// the CLI and `agent-backlog serve` counts the requests.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
+import {
+  type IncomingMessage,
+  type ServerResponse,
+  request as httpRequest,
+} from 'node:http';
 import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -13,103 +20,135 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
 
-import { serveBacklog } from '@agent-backlog/backlog-remote';
-import { BacklogRepository } from '@agent-backlog/backlog-store';
-import { resolveCurrentGitRepository } from '@agent-backlog/git-repository';
-import { StoredViews } from '@agent-backlog/readiness';
-
-import { LocalSearch } from './local-search.ts';
+import { startServer } from '../testing/started-server.ts';
 
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
-/**
- * A store in a temporary folder, served on a free port of 127.0.0.1, with a
- * registered Git checkout whose items each command reads; `run` runs the CLI
- * in that checkout against the server and answers the paths it posted.
- */
-async function servedCheckout() {
-  const stack = new AsyncDisposableStack();
-  try {
-    const folder = stack.use(
-      await new TemporaryFiles().directory('agent-backlog-round-trips-'),
-    );
-    const checkoutPath = join(folder.path, 'checkout');
-    await mkdir(checkoutPath);
-    execFileSync('git', ['init', '--quiet'], {
-      cwd: checkoutPath,
-      env: { ...process.env, HOME: folder.path },
-    });
-    const store = new BacklogRepository(join(folder.path, 'backlog'));
-    stack.defer(() => store.close());
-    const search = new LocalSearch(join(folder.path, 'backlog'), store);
-    const listener = serveBacklog(
-      store,
-      search,
-      new StoredViews(store, search),
-    );
-    const posts: string[] = [];
-    const serving = stack.use(
-      await new HttpServer((request, response) => {
-        posts.push(request.url ?? '');
-        return listener(request, response);
-      }).serve(new TcpEndpoint()),
-    );
-    const repository = store.registerRepository(
-      resolveCurrentGitRepository(checkoutPath),
-    );
-    const run = async (args: readonly string[]) => {
-      const sent = posts.length;
-      const { promise, resolve } = Promise.withResolvers<{
-        stdout: string;
-        stderr: string;
-      }>();
-      const child = execFile(
-        process.execPath,
-        ['--no-warnings', CLI, ...args, '--json'],
-        {
-          cwd: checkoutPath,
-          env: {
-            ...process.env,
-            HOME: folder.path,
-            AGENT_BACKLOG_URL: serving.origin,
-          },
-          encoding: 'utf8',
-        },
-        (_error, stdout, stderr) => {
-          resolve({ stdout, stderr });
-        },
-      );
-      const { stdout, stderr } = await promise;
-      assert.equal(child.exitCode, 0, stderr);
-      return { posts: posts.slice(sent), json: () => JSON.parse(stdout) };
-    };
-    const moved = stack.move();
-    return {
-      store,
-      repository,
-      run,
-      [Symbol.asyncDispose]: () => moved.disposeAsync(),
-    };
-  } catch (error) {
-    await stack.disposeAsync();
-    throw error;
-  }
+/** Sends the request on to the server at `origin`, and its answer back. */
+async function forward(
+  origin: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
+  const upstream = httpRequest(new URL(request.url ?? '/', origin), {
+    method: request.method,
+    headers: request.headers,
+    agent: false,
+  });
+  const answered = once(upstream, 'response');
+  await pipeline(request, upstream);
+  const [answer]: IncomingMessage[] = await answered;
+  assert.ok(answer);
+  response.writeHead(answer.statusCode ?? 502, answer.headers);
+  await pipeline(answer, response);
 }
 
-/** An open item of the checkout held by a clean condition never checked. */
-function itemWithUncheckedClean(
-  served: Awaited<ReturnType<typeof servedCheckout>>,
-) {
-  return served.store.create(
-    served.repository,
-    { title: 'Ship the parser', kind: 'feature', workType: 'internal' },
-    [{ kind: 'clean', repositoryId: served.repository.id, glob: 'src/**' }],
+/**
+ * `agent-backlog serve` over a database in a temporary folder, behind a proxy
+ * that records each request, and a Git checkout; `run` runs the CLI in that
+ * checkout through the proxy and answers the paths it posted.
+ */
+async function servedCheckout() {
+  await using stack = new AsyncDisposableStack();
+  const folder = stack.use(
+    await new TemporaryFiles().directory('agent-backlog-round-trips-'),
   );
+  const checkoutPath = join(folder.path, 'checkout');
+  await mkdir(checkoutPath);
+  const env = {
+    ...process.env,
+    HOME: folder.path,
+    AGENT_BACKLOG_URL: undefined,
+  };
+  execFileSync('git', ['init', '--quiet'], { cwd: checkoutPath, env });
+  const server = await startServer(env);
+  stack.use(server.process);
+  const posts: string[] = [];
+  const proxy = stack.use(
+    await new HttpServer(async (request, response) => {
+      posts.push(request.url ?? '');
+      await forward(server.origin, request, response);
+    }).serve(new TcpEndpoint()),
+  );
+  const agentBacklog = async (args: readonly string[], url: string) => {
+    const { promise, resolve } = Promise.withResolvers<{
+      stdout: string;
+      stderr: string;
+    }>();
+    const child = execFile(
+      process.execPath,
+      ['--no-warnings', CLI, ...args, '--json'],
+      {
+        cwd: checkoutPath,
+        env: { ...env, AGENT_BACKLOG_URL: url },
+        encoding: 'utf8',
+      },
+      (_error, stdout, stderr) => {
+        resolve({ stdout, stderr });
+      },
+    );
+    const output = await promise;
+    return { ...output, status: child.exitCode };
+  };
+  const run = async (args: readonly string[]) => {
+    const sent = posts.length;
+    const { status, stdout, stderr } = await agentBacklog(args, proxy.origin);
+    assert.equal(status, 0, stderr);
+    return { posts: posts.slice(sent), json: () => JSON.parse(stdout) };
+  };
+  const moved = stack.move();
+  return {
+    origin: server.origin,
+    agentBacklog,
+    run,
+    [Symbol.asyncDispose]: () => moved.disposeAsync(),
+  };
+}
+
+/**
+ * An open item of the checkout held by a clean condition never checked: the
+ * connection breaks when the command that adds the condition saves its check.
+ */
+async function itemWithUncheckedClean(
+  served: Awaited<ReturnType<typeof servedCheckout>>,
+): Promise<{ id: number }> {
+  const created = await served.run([
+    'items',
+    'create',
+    '--title',
+    'Ship the parser',
+    '--kind',
+    'feature',
+    '--work-type',
+    'internal',
+  ]);
+  const { item } = created.json();
+  const lost: string[] = [];
+  await using losing = await new HttpServer(async (request, response) => {
+    if (request.url === '/backlog/views/saveChecks') {
+      lost.push(request.url);
+      response.destroy();
+      return;
+    }
+    await forward(served.origin, request, response);
+  }).serve(new TcpEndpoint());
+  const added = await served.agentBacklog(
+    [
+      'conditions',
+      'add',
+      String(item.id),
+      '--clean',
+      `${item.repositoryName}:src/**`,
+    ],
+    losing.origin,
+  );
+  assert.deepEqual(lost, ['/backlog/views/saveChecks'], added.stderr);
+  return item;
 }
 
 test('items inspect sends one request, and one more that saves a stale check it ran', async () => {
   await using served = await servedCheckout();
-  const item = itemWithUncheckedClean(served);
+  const item = await itemWithUncheckedClean(served);
 
   const stale = await served.run(['items', 'inspect', String(item.id)]);
   const warm = await served.run(['items', 'inspect', String(item.id)]);
@@ -124,7 +163,7 @@ test('items inspect sends one request, and one more that saves a stale check it 
 
 test('items list sends one request, and one more that saves a stale check it ran', async () => {
   await using served = await servedCheckout();
-  itemWithUncheckedClean(served);
+  await itemWithUncheckedClean(served);
 
   const stale = await served.run(['items', 'list']);
   const warm = await served.run(['items', 'list']);
@@ -146,7 +185,7 @@ test('items list sends one request, and one more that saves a stale check it ran
 
 test('conditions list sends one request, and one more that saves a stale check it ran', async () => {
   await using served = await servedCheckout();
-  itemWithUncheckedClean(served);
+  await itemWithUncheckedClean(served);
 
   const stale = await served.run(['conditions', 'list']);
   const warm = await served.run(['conditions', 'list']);
@@ -166,17 +205,18 @@ test('conditions list sends one request, and one more that saves a stale check i
 
 test('ready sends one request, and a second with the stale check it ran', async () => {
   await using served = await servedCheckout();
-  const item = itemWithUncheckedClean(served);
+  const item = await itemWithUncheckedClean(served);
 
   const stale = await served.run(['ready']);
   const warm = await served.run(['ready']);
+  const listed = await served.run(['items', 'list', '--item', String(item.id)]);
 
   assert.deepEqual(stale.posts, [
     '/backlog/views/ready',
     '/backlog/views/ready',
   ]);
   assert.deepEqual(stale.json().items, [
-    { ...served.store.get(item.id), readiness: 'ready', newlyReady: true },
+    { ...listed.json().items[0], readiness: 'ready', newlyReady: true },
   ]);
   assert.deepEqual(warm.posts, ['/backlog/views/ready']);
 });
@@ -199,7 +239,7 @@ test('items create sends one request, and one more that saves the check of a new
     '--title',
     'Ship the lexer',
     '--clean',
-    `${served.repository.name}:src/**`,
+    `${warm.json().item.repositoryName}:src/**`,
   ]);
 
   assert.deepEqual(warm.posts, ['/backlog/views/create']);
@@ -213,18 +253,24 @@ test('items create sends one request, and one more that saves the check of a new
 
 test('conditions add sends one request, and one more that saves the check of an added clean condition', async () => {
   await using served = await servedCheckout();
-  const item = served.store.create(served.repository, {
-    title: 'Ship the parser',
-    kind: 'feature',
-    workType: 'internal',
-  });
+  const created = await served.run([
+    'items',
+    'create',
+    '--title',
+    'Ship the parser',
+    '--kind',
+    'feature',
+    '--work-type',
+    'internal',
+  ]);
+  const { item } = created.json();
   const add = ['conditions', 'add', String(item.id)];
 
   const warm = await served.run([...add, '--event', 'a third consumer']);
   const stale = await served.run([
     ...add,
     '--clean',
-    `${served.repository.name}:src/**`,
+    `${item.repositoryName}:src/**`,
   ]);
 
   assert.deepEqual(warm.posts, ['/backlog/views/addConditions']);
