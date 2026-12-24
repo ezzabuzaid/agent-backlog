@@ -13,8 +13,8 @@ const SESSION = '7f1c2a90-0000-4000-8000-0000000000d4';
 type Bash = { readonly id: string; readonly command: string };
 
 // Copied from transcript() of search.test.ts; this copy writes one
-// session, whose calls all return. #9556 extracts every copy.
-function transcript(calls: readonly Bash[]): string {
+// session, whose calls all return, at one time. #9556 extracts every copy.
+function transcript(timestamp: string, calls: readonly Bash[]): string {
   const common = {
     isSidechain: false,
     userType: 'external',
@@ -22,7 +22,7 @@ function transcript(calls: readonly Bash[]): string {
     cwd: '/work',
     sessionId: SESSION,
     version: '2.1.332',
-    timestamp: '2026-12-19T09:00:00.000Z',
+    timestamp,
   };
   const entries: Record<string, unknown>[] = [
     {
@@ -95,7 +95,7 @@ test('a run prints what each copy wrote and the rows of each table, and a second
   const file = join(transcripts, `${SESSION}.jsonl`);
   await writeFile(
     file,
-    transcript([
+    transcript('2026-12-19T09:00:00.000Z', [
       { id: 'toolu-other', command: 'git status --short' },
       { id: 'toolu-read', command: 'cat agent-backlog/README.md' },
       {
@@ -140,6 +140,7 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'silver_duplicate_pairs: 0 rows',
     'silver_duplicate_groups: 0 rows',
     'silver_sessions: 1 rows',
+    'silver_filed_tickets: 1 rows',
     'gold_search_corpus: 1 rows',
     'gold_search_keyword_queries: 1 rows',
     'gold_search_similar_queries: 0 rows',
@@ -157,6 +158,7 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'backlog_items: 1 rows (1 written, 0 deleted)',
     'item_events: 1 rows (1 written, 0 deleted)',
     'backlog_item_tombstones: 1 rows (1 written, 0 deleted)',
+    'repositories: 1 rows (1 written, 0 deleted)',
     'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
     ...tables,
   ]);
@@ -167,9 +169,78 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'backlog_items: 1 rows (0 written, 0 deleted)',
     'item_events: 1 rows (1 written, 0 deleted)',
     'backlog_item_tombstones: 1 rows (0 written, 0 deleted)',
+    'repositories: 1 rows (0 written, 0 deleted)',
     'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
     ...tables,
   ]);
+});
+
+test('a ticket is one row of the filed tickets however it was changed since', async () => {
+  await using home = await new TemporaryFiles().directory('refresh-');
+  const transcripts = join(home.path, '.claude/projects/-work');
+  await mkdir(transcripts, { recursive: true });
+  const file = join(transcripts, `${SESSION}.jsonl`);
+  const filing =
+    'agent-backlog items create --title "Trim the output" --description "One line an item."';
+  await writeFile(
+    file,
+    transcript(new Date().toISOString(), [
+      { id: 'toolu-first-try', command: filing },
+      { id: 'toolu-filed', command: filing },
+    ]),
+  );
+  const modified = new Date(Date.now() - 86_400_000);
+  await utimes(file, modified, modified);
+  const repository = {
+    name: 'agent-backlog',
+    gitCommonDirectory: '/work/agent-backlog/.git',
+  };
+  const store = new BacklogRepository(join(home.path, '.agent-backlog'));
+  try {
+    const neverChanged = {
+      title: 'Rank the results',
+      description: 'By score.',
+      kind: 'feature',
+      workType: 'change',
+    } as const;
+    store.create(repository, neverChanged);
+    const filedByCommand = store.create(repository, {
+      ...neverChanged,
+      title: 'Trim the output',
+      description: 'One line an item.',
+    });
+    store.update(filedByCommand.id, {
+      description: 'One line an item.\n\nDone: the ids stay.',
+    });
+    const noCommand = store.create(repository, {
+      ...neverChanged,
+      title: 'Lock the release',
+    });
+    store.update(noCommand.id, { description: 'By hand.' });
+    const other = store.create(
+      { name: 'zukhruf', gitCommonDirectory: '/work/zukhruf/.git' },
+      { ...neverChanged, title: 'Copy the lock' },
+    );
+    const moved = store.create(repository, {
+      ...neverChanged,
+      title: 'Open the lock',
+    });
+    store.update(moved.id, { repositoryId: other.repositoryId });
+  } finally {
+    store.close();
+  }
+
+  const lines = await runRefresh(home.path);
+
+  assert.deepEqual(
+    lines.filter((line) =>
+      /^(?:repositories|silver_filed_tickets):/.test(line),
+    ),
+    [
+      'repositories: 2 rows (2 written, 0 deleted)',
+      'silver_filed_tickets: 5 rows',
+    ],
+  );
 });
 
 test('an output folder that others can open is closed before any copy, so a refresh that fails leaves it closed', async () => {

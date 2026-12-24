@@ -6,6 +6,7 @@ import { getBacklogDatabasePath } from '@agent-backlog/backlog-store';
 import { destination } from '../destination.ts';
 
 export const backlogItems = destination.table('backlog_items');
+export const repositories = destination.table('repositories');
 
 export default new Connection({
   name: 'agent-backlog',
@@ -35,5 +36,10 @@ export default new Connection({
         destinationSyncMode: 'append_dedup',
       },
     ),
+    new Copy({ name: 'repositories' }, repositories, {
+      id: 'repositories',
+      syncMode: 'incremental',
+      destinationSyncMode: 'append_dedup',
+    }),
   ],
 });

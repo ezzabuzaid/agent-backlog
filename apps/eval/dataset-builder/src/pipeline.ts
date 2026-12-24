@@ -12,6 +12,7 @@ import backlogSearches from './silver/backlog-searches.ts';
 import duplicateGroups from './silver/duplicate-groups.ts';
 import duplicateNotes from './silver/duplicate-notes.ts';
 import duplicatePairs from './silver/duplicate-pairs.ts';
+import filedTickets from './silver/filed-tickets.ts';
 import queryGroups from './silver/query-groups.ts';
 import searches from './silver/searches.ts';
 import sessions from './silver/sessions.ts';
@@ -31,6 +32,7 @@ export default new Pipeline({
     duplicatePairs,
     duplicateGroups,
     sessions,
+    filedTickets,
     searchDataset,
     duplicatesAnswerTexts,
     duplicatesDataset,
