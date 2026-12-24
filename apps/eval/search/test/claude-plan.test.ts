@@ -1,0 +1,705 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import test from 'node:test';
+
+import { TemporaryFiles } from '@zukhruf/fs';
+import { TestClock } from '@zukhruf/testing/clock';
+import { generateText } from 'ai';
+import { z } from 'zod';
+
+import {
+  allGone,
+  attachStandIns,
+  isRunning,
+  planOn,
+  send,
+  settings,
+  standInClaude,
+  startCaller,
+} from '../src/testing/stand-in-claude.ts';
+
+const yes = `answer({ rationale: 'same work', score: 1 })`;
+const sameWork = { rationale: 'same work', score: 1 };
+const MINUTE = 60_000;
+// The session window of the plan, and a quarter of an hour.
+const LONGEST_WAIT = 315 * MINUTE;
+
+test('a request is asked with its own settings and no credential but the plan login, and gives its reply with its usage', async () => {
+  await using claude = await standInClaude(
+    `const spent = Object.keys(process.env).filter((name) => /^(ANTHROPIC|CLAUDE_CODE_USE)_/.test(name));
+    return answer(
+      { rationale: [ask.model, ask.effort, ask.maxTokens, ask.prompt, ...spent].join(' '), score: 1 },
+      { cache_read_input_tokens: 4, cache_creation_input_tokens: 50 },
+    );`,
+  );
+  await using plan = planOn(claude.env);
+
+  const reply = await generateText({
+    ...settings,
+    providerOptions: { anthropic: { effort: 'high' } },
+    model: plan.languageModel('claude-haiku-5-5'),
+    prompt: 'größer?\u2028',
+  });
+
+  assert.deepEqual(reply.output, {
+    rationale: 'claude-haiku-5-5 high 4096 größer?\u2028 ANTHROPIC_BASE_URL',
+    score: 1,
+  });
+  assert.deepEqual(
+    [reply.usage.inputTokens, reply.usage.outputTokens],
+    [400, 79],
+  );
+});
+
+test('a schema is sent without the keywords that the API refuses', async () => {
+  await using claude = await standInClaude(
+    `return answer({ rationale: JSON.stringify(ask.schema.properties.score), score: 1 });`,
+  );
+  await using plan = planOn(claude.env);
+
+  const { output } = await generateText({
+    ...settings,
+    model: plan.languageModel('claude-haiku-5-5'),
+    prompt: 'a',
+  });
+
+  assert.deepEqual(JSON.parse(output.rationale), {
+    type: 'integer',
+    description: 'minimum: -9007199254740991; maximum: 9007199254740991.',
+  });
+});
+
+test('a session that spends another credential than the plan login is ended before it is asked', async (t) => {
+  /** Why the send stopped, and whether the host was asked and still runs. */
+  const stops = async (report: Readonly<Record<string, string>>) => {
+    await using claude = await standInClaude(
+      `return ${yes};`,
+      `account = { ...${JSON.stringify(report)}, email: 'person@example.com' };`,
+    );
+    await using plan = planOn(claude.env);
+    const [end] = await Promise.allSettled([send(plan, ['a'])]);
+    const pids = await claude.pids();
+    await allGone(pids, t.signal);
+    return {
+      reason: end.status === 'rejected' ? String(end.reason) : end.status,
+      hosts: pids.length,
+      asked: await claude.prompts(),
+    };
+  };
+  const stopped = (report: string) => ({
+    reason: `Error: Claude Code does not spend a Claude plan login: ${report}`,
+    hosts: 1,
+    asked: [],
+  });
+
+  assert.deepEqual(
+    {
+      key: await stops({ apiKeySource: 'ANTHROPIC_API_KEY' }),
+      keyBesideThePlan: await stops({
+        subscriptionType: 'max',
+        apiKeySource: 'apiKeyHelper',
+        apiProvider: 'firstParty',
+      }),
+      token: await stops({
+        subscriptionType: 'max',
+        tokenSource: 'ANTHROPIC_AUTH_TOKEN',
+        apiProvider: 'firstParty',
+      }),
+      cloud: await stops({ subscriptionType: 'max', apiProvider: 'bedrock' }),
+      nothing: await stops({}),
+    },
+    {
+      key: stopped('{"apiKeySource":"ANTHROPIC_API_KEY"}'),
+      keyBesideThePlan: stopped(
+        '{"subscriptionType":"max","apiKeySource":"apiKeyHelper","apiProvider":"firstParty"}',
+      ),
+      token: stopped(
+        '{"subscriptionType":"max","tokenSource":"ANTHROPIC_AUTH_TOKEN","apiProvider":"firstParty"}',
+      ),
+      cloud: stopped('{"subscriptionType":"max","apiProvider":"bedrock"}'),
+      nothing: stopped('{}'),
+    },
+  );
+});
+
+test('requests that are out at once get their own replies from one host', async () => {
+  await using claude = await standInClaude(
+    `if (ask.prompt === '0') await until(() => asked.includes('7'));
+    return answer({ rationale: ask.prompt, score: 1 });`,
+  );
+  await using plan = planOn(claude.env);
+  const prompts = Array.from({ length: 20 }, (_, index) => String(index));
+
+  const results = await send(plan, prompts);
+
+  assert.deepEqual(
+    results,
+    Object.fromEntries(
+      prompts.map((prompt) => [prompt, { rationale: prompt, score: 1 }]),
+    ),
+  );
+  assert.equal((await claude.pids()).length, 1);
+});
+
+test('a fault of one request fails that request alone, and it is asked once', async () => {
+  await using claude = await standInClaude(
+    `switch (ask.prompt) {
+      case 'bad': return apiError('invalid_request', 400);
+      case 'refused': return { isAnswered: false, reason: 'refused', error: 'the model is blocked' };
+      default: return ${yes};
+    }`,
+  );
+  await using plan = planOn(claude.env);
+  const prompts = ['good', 'bad', 'refused', 'also good'];
+
+  const results = await send(plan, prompts);
+
+  const type = 'AI_APICallError';
+  assert.deepEqual(results, {
+    good: sameWork,
+    bad: {
+      type,
+      message: 'Claude Code: invalid_request (HTTP 400)',
+      statusCode: 400,
+    },
+    refused: { type, message: 'Claude Code: the model is blocked' },
+    'also good': sameWork,
+  });
+  assert.deepEqual((await claude.prompts()).toSorted(), prompts.toSorted());
+});
+
+test('a paid reply that is unfit fails its request alone and keeps its usage, and it is asked once', async () => {
+  await using claude = await standInClaude(
+    `const used = { output_tokens: 4096 };
+    switch (ask.prompt) {
+      case 'no schema': return { ...${yes}, isSchemaApplied: false };
+      case 'empty': return { isAnswered: false, reason: 'empty-reply', usage: ${yes}.usage };
+      case 'cut to nothing': return { isAnswered: false, reason: 'empty-reply', usage: answer('', used).usage };
+      case 'at the cap': return answer({ rationale: 'same work', score: 1 }, used);
+      case 'under the cap': return answer({ rationale: 'same work', score: 1 }, { output_tokens: 4095 });
+      case 'prose': return answer('Sure: {"rationale":"","score":1}');
+    }`,
+  );
+  await using plan = planOn(claude.env);
+  const prompts = [
+    'no schema',
+    'empty',
+    'cut to nothing',
+    'at the cap',
+    'under the cap',
+    'prose',
+  ];
+
+  const results = await send(plan, prompts);
+
+  const type = 'AI_NoObjectGeneratedError';
+  const cut = {
+    type,
+    message: 'Claude Code: the reply has 4096 tokens and the cap is 4096',
+    finishReason: 'length',
+    tokens: [346, 4096],
+  };
+  const stopped = { type, finishReason: 'stop', tokens: [346, 79] };
+  assert.deepEqual(results, {
+    'no schema': {
+      ...stopped,
+      message: 'Claude Code: the schema was not applied',
+    },
+    empty: { ...stopped, message: 'Claude Code: the reply has no text' },
+    'cut to nothing': cut,
+    'at the cap': cut,
+    'under the cap': sameWork,
+    prose: {
+      ...stopped,
+      message: 'No object generated: could not parse the response.',
+    },
+  });
+  assert.deepEqual((await claude.prompts()).toSorted(), prompts.toSorted());
+});
+
+test('a short failure is asked again and then answered', async () => {
+  await using claude = await standInClaude(
+    `if (times > 1) return ${yes};
+    return {
+      overloaded: apiError('overloaded', 529),
+      broken: apiError('server_error', 500),
+      dropped: apiError('unknown', null),
+      silent: { isAnswered: false, reason: 'aborted' },
+    }[ask.prompt];`,
+  );
+  await using plan = planOn(claude.env);
+  const prompts = ['overloaded', 'broken', 'dropped', 'silent'];
+
+  const results = await send(plan, prompts);
+
+  assert.deepEqual(
+    results,
+    Object.fromEntries(prompts.map((prompt) => [prompt, sameWork])),
+  );
+  assert.deepEqual(
+    (await claude.prompts()).toSorted(),
+    [...prompts, ...prompts].toSorted(),
+  );
+});
+
+test('a rate limit is waited out without a try of the AI SDK, and then answered', async () => {
+  await using claude = await standInClaude(
+    `return times < 3 ? apiError('rate_limit', 429) : ${yes};`,
+  );
+  await using plan = planOn(claude.env);
+
+  const reply = await generateText({
+    ...settings,
+    model: plan.languageModel('claude-haiku-5-5'),
+    maxRetries: 0,
+    prompt: 'a',
+  });
+
+  assert.deepEqual(reply.output, sameWork);
+  assert.deepEqual(await claude.prompts(), ['a', 'a', 'a']);
+});
+
+test('a wait of minutes for the plan limit is said once for all requests, with its end, and again for a later send', async () => {
+  const body = `
+    const refusals = { 'for seconds': 3, 'for ever': Infinity }[ask.prompt] ?? 8;
+    return times > refusals ? ${yes} : apiError('rate_limit', 429);`;
+
+  const caller = startCaller(
+    { ...process.env, TZ: 'UTC' },
+    `import { TestClock } from ${JSON.stringify(import.meta.resolve('@zukhruf/testing/clock'))};
+    const signal = AbortSignal.timeout(60_000);
+    await using clock = new TestClock({ signal, diagnostic: console.error }, 0);
+    await using claude = await standInClaude(${JSON.stringify(body)});
+    await using plan = planOn(claude.env, clock);
+    await using work = await attachStandIns(clock, signal);
+    for (const prompts of [['for seconds'], [...'abcdefgh'], ['for ever'], ['i']]) {
+      process.stderr.write(prompts.join(' ') + '\\n');
+      const sent = Promise.allSettled([send(plan, prompts)]);
+      await Promise.all(prompts.map((prompt) => claude.asked(prompt, 1, signal)));
+      await clock.setSystemTime(Date.UTC(2026, 0, 1));
+      await clock.until(sent);
+    }`,
+  );
+
+  const starts =
+    'Claude plan: the limit is reached. Requests wait for it until 1 Jan 2026, 05:15:00 UTC, then the send stops.';
+  const ends = 'Claude plan: the wait for the limit is over.';
+  assert.deepEqual((await caller.stderr).split('\n'), [
+    'for seconds',
+    'a b c d e f g h',
+    starts,
+    ends,
+    'for ever',
+    starts,
+    'i',
+    starts,
+    ends,
+    '',
+  ]);
+  assert.equal(await caller.exitCode, 0);
+});
+
+test('the waits for a plan limit grow, and a limit longer than the session window stops the send, whatever the plan answers to others', async (t) => {
+  await using clock = new TestClock(t, 0);
+  await using claude = await standInClaude(
+    `return ask.prompt === 'a' ? apiError('rate_limit', 429) : ${yes};`,
+  );
+  await using plan = planOn(claude.env, clock);
+  await using _work = await attachStandIns(clock, t.signal);
+  const timesAsked = async () =>
+    (await claude.prompts()).filter((prompt) => prompt === 'a').length;
+  /** How often the request is asked again until the clock is at `end`. */
+  const retriesUntil = async (end: number) => {
+    const before = await timesAsked();
+    await clock.tick(end - clock.performance.now());
+    return (await timesAsked()) - before;
+  };
+  const rejected = assert.rejects(send(plan, ['a']), {
+    message:
+      'The Claude plan refused a request for 5 hours and 15 minutes. A limit longer than its 5-hour window is a weekly limit, or a refusal of this route.',
+  });
+  await claude.asked('a', 1, t.signal);
+
+  const early = await retriesUntil(40_000);
+  const later = await retriesUntil(5 * MINUTE);
+  const others = await send(plan, ['b']);
+  await retriesUntil(LONGEST_WAIT - 1);
+  const last = await retriesUntil(LONGEST_WAIT);
+
+  // 1 + 2 + 4 + 8 + 16 seconds pass before the fifth.
+  assert.ok(early >= 1, `${early} in the first 40 seconds`);
+  assert.ok(early <= 5, `${early} in the first 40 seconds`);
+  // A wait as long as the longest one of the first 40 seconds gives 6 or more.
+  assert.ok(later >= 1, `${later} until 5 minutes`);
+  assert.ok(later <= 3, `${later} until 5 minutes`);
+  assert.deepEqual(others, { b: sameWork });
+  assert.equal(last, 1);
+  await rejected;
+});
+
+test('an abort ends the wait for a rate limit', async (t) => {
+  await using claude = await standInClaude(
+    `return apiError('rate_limit', 429);`,
+  );
+  await using plan = planOn(claude.env);
+  const stop = new AbortController();
+  const rejected = assert.rejects(
+    generateText({
+      ...settings,
+      model: plan.languageModel('claude-haiku-5-5'),
+      abortSignal: stop.signal,
+      prompt: 'a',
+    }),
+    { message: 'the person stopped it' },
+  );
+  await claude.asked('a', 2, t.signal);
+
+  stop.abort(new Error('the person stopped it'));
+
+  await rejected;
+});
+
+test('an abort ends a call that is in flight, and the next request is answered', async (t) => {
+  await using claude = await standInClaude(
+    `if (ask.prompt === 'a') await until(() => false);
+    return ${yes};`,
+  );
+  await using plan = planOn(claude.env);
+  const stop = new AbortController();
+  const rejected = assert.rejects(
+    generateText({
+      ...settings,
+      model: plan.languageModel('claude-haiku-5-5'),
+      abortSignal: stop.signal,
+      prompt: 'a',
+    }),
+    { message: 'the person stopped it' },
+  );
+  await claude.asked('a', 1, t.signal);
+
+  stop.abort(new Error('the person stopped it'));
+
+  await rejected;
+  assert.deepEqual(await send(plan, ['b']), { b: sameWork });
+});
+
+test('a fault that a person must clear, or that nobody knows yet, stops the send with its reason', async () => {
+  const stops = async (kind: string, status: number) => {
+    await using claude = await standInClaude(
+      `return ask.prompt === '20' ? apiError('${kind}', ${status}) : ${yes};`,
+    );
+    await using plan = planOn(claude.env);
+    const prompts = Array.from({ length: 500 }, (_, index) => String(index));
+    const [outcome] = await Promise.allSettled([send(plan, prompts)]);
+    return [
+      outcome.status === 'rejected' ? String(outcome.reason) : outcome.status,
+      (await claude.prompts()).length < prompts.length,
+    ];
+  };
+
+  assert.deepEqual(
+    [
+      await stops('authentication_failed', 401),
+      await stops('billing_error', 402),
+      await stops('a_kind_of_next_year', 403),
+      await stops('unknown', 400),
+    ],
+    [
+      [
+        'Error: Claude Code cannot answer: authentication_failed (HTTP 401)',
+        true,
+      ],
+      ['Error: Claude Code cannot answer: billing_error (HTTP 402)', true],
+      [
+        'Error: Claude Code cannot answer: a_kind_of_next_year (HTTP 403)',
+        true,
+      ],
+      ['Error: Claude Code cannot answer: unknown (HTTP 400)', true],
+    ],
+  );
+});
+
+test('a setting that Claude Code would not apply is refused before a host starts', async () => {
+  await using claude = await standInClaude(`return ${yes};`);
+  await using plan = planOn(claude.env);
+  const request = {
+    ...settings,
+    model: plan.languageModel('claude-haiku-5-5'),
+    prompt: 'a',
+  };
+  /** The settings that the refusal of a request names. */
+  const refused = async (options: Parameters<typeof generateText>[0]) => {
+    const [outcome] = await Promise.allSettled([generateText(options)]);
+    return outcome.status === 'rejected' && outcome.reason instanceof z.ZodError
+      ? outcome.reason.issues.flatMap((issue) =>
+          (issue.code === 'unrecognized_keys' ? issue.keys : [undefined]).map(
+            (key) =>
+              [...issue.path, key]
+                .filter((part) => part !== undefined)
+                .join('.'),
+          ),
+        )
+      : outcome;
+  };
+
+  assert.deepEqual(
+    {
+      temperature: await refused({ ...request, temperature: 0 }),
+      topP: await refused({ ...request, topP: 0.5 }),
+      seed: await refused({ ...request, seed: 1 }),
+      secondMessage: await refused({
+        ...settings,
+        model: request.model,
+        messages: [
+          { role: 'user', content: 'a' },
+          { role: 'user', content: 'b' },
+        ],
+      }),
+      system: await refused({ ...request, instructions: 'You are a judge' }),
+      tools: await refused({
+        ...request,
+        tools: { search: { inputSchema: z.object({}) } },
+      }),
+      noCap: await refused({ ...request, maxOutputTokens: undefined }),
+      speed: await refused({
+        ...request,
+        providerOptions: { anthropic: { effort: 'low', speed: 'fast' } },
+      }),
+      beta: await refused({ ...request, headers: { 'anthropic-beta': 'x' } }),
+    },
+    {
+      temperature: ['temperature'],
+      topP: ['topP'],
+      seed: ['seed'],
+      secondMessage: ['prompt'],
+      system: ['prompt', 'prompt.0.role', 'prompt.0.content'],
+      tools: ['tools'],
+      noCap: ['maxOutputTokens'],
+      speed: ['providerOptions.anthropic.speed'],
+      beta: ['headers.anthropic-beta'],
+    },
+  );
+  assert.deepEqual(await claude.pids(), []);
+});
+
+test('a host that ends stops the send with its exit code, and no second one starts', async () => {
+  await using claude = await standInClaude(
+    `if (ask.prompt === 'b') process.exit(3);
+    return ${yes};`,
+  );
+  await using plan = planOn(claude.env);
+
+  await assert.rejects(send(plan, ['a', 'b', 'c']), {
+    message: 'Claude Code ended (3)',
+  });
+  await assert.rejects(send(plan, ['d']), { message: 'Claude Code ended (3)' });
+  assert.equal((await claude.pids()).length, 1);
+});
+
+test('a host that never asks for a request is ended after a minute, and stops the send', async (t) => {
+  await using clock = new TestClock(t, 0);
+  await using claude = await standInClaude('', `await until(() => false);`);
+  await using plan = planOn(claude.env, clock);
+  const rejected = assert.rejects(send(plan, ['a']), {
+    message:
+      'Claude Code runs, but its mod plan-mod asked for no request in 60 seconds',
+  });
+  await claude.started(t.signal);
+
+  await clock.tick(MINUTE);
+
+  await rejected;
+  await allGone(await claude.pids(), t.signal);
+});
+
+test('a host that lives but polls no more is ended after a minute, and stops the send', async (t) => {
+  await using clock = new TestClock(t, 0);
+  await using claude = await standInClaude(
+    `setTimeout(() => {
+      isPolling = false;
+      dropPoll();
+      logEvent('polls no more');
+    }, 100);
+    return ${yes};`,
+  );
+  await using plan = planOn(claude.env, clock);
+  await send(plan, ['a']);
+  claude.blockUntilLogged('polls no more');
+  const rejected = assert.rejects(send(plan, ['b']), {
+    message:
+      'Claude Code runs, but its mod plan-mod asked for no request in 60 seconds',
+  });
+
+  // The minute starts only when the plan hears that the poll closed.
+  await clock.tick(5 * MINUTE);
+
+  await rejected;
+  await allGone(await claude.pids(), t.signal);
+});
+
+test('a mod that gives up stops the send with its reason, and its host is ended', async (t) => {
+  await using claude = await standInClaude(
+    `await tellFailure('SyntaxError: no JSON');
+    await until(() => false);`,
+  );
+  await using plan = planOn(claude.env);
+
+  await assert.rejects(send(plan, ['a']), {
+    message: 'The mod plan-mod gave up: SyntaxError: no JSON',
+  });
+
+  await allGone(await claude.pids(), t.signal);
+});
+
+test('a call whose poll closed before it was written goes to the next poll', async (t) => {
+  await using claude = await standInClaude(
+    `if (ask.prompt === 'a') setTimeout(() => {
+      dropPoll();
+      setTimeout(() => logEvent('dropped'), 50);
+    }, 300);
+    return ${yes};`,
+  );
+  await using plan = planOn(claude.env);
+  await send(plan, ['a']);
+  // The plan is asked before it can hear that the poll closed.
+  claude.blockUntilLogged('dropped');
+
+  const { content } = await plan.languageModel('claude-haiku-5-5').doGenerate({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'b' }] }],
+    maxOutputTokens: settings.maxOutputTokens,
+    responseFormat: { type: 'json', schema: { type: 'object' } },
+    providerOptions: settings.providerOptions,
+    headers: { 'user-agent': 'test' },
+    abortSignal: t.signal,
+  });
+
+  assert.deepEqual(content, [{ type: 'text', text: JSON.stringify(sameWork) }]);
+});
+
+test('a host with no request for longer than a poll can last polls again, and answers the next one', async (t) => {
+  await using clock = new TestClock(t, 0);
+  await using claude = await standInClaude(`return ${yes};`);
+  await using plan = planOn(claude.env, clock);
+  await using _work = await attachStandIns(clock, t.signal);
+  await send(plan, ['a']);
+
+  // Claude Code ends a fetch of a mod after ten minutes.
+  await clock.tick(10 * MINUTE);
+
+  assert.ok(await claude.hasLogged('idle poll ended'));
+  assert.deepEqual(await send(plan, ['b']), { b: sameWork });
+  assert.equal((await claude.pids()).length, 1);
+});
+
+test('a host that goes on writing its messages is not blocked by them', async (t) => {
+  await using claude = await standInClaude(
+    `console.log(JSON.stringify({ type: 'keep_alive', padding: 'x'.repeat(1_000_000) }));
+    return ${yes};`,
+  );
+  await using plan = planOn(claude.env);
+
+  const { output } = await generateText({
+    ...settings,
+    model: plan.languageModel('claude-haiku-5-5'),
+    abortSignal: t.signal,
+    prompt: 'a',
+  });
+
+  assert.deepEqual(output, sameWork);
+});
+
+test('a host that ends before it says anything stops the send with its exit code', async () => {
+  await using claude = await standInClaude('', `process.exit(4);`);
+  await using plan = planOn(claude.env);
+
+  await assert.rejects(send(plan, ['a']), {
+    message: 'Claude Code ended (4)',
+  });
+});
+
+test('without a claude program, the send stops and names it', async () => {
+  await using plan = planOn({ PATH: '/nowhere' });
+
+  await assert.rejects(send(plan, ['a']), { message: 'spawn claude ENOENT' });
+});
+
+test('a disposal ends the host, and a later request starts no new one', async () => {
+  await using claude = await standInClaude(`return ${yes};`);
+  const plan = planOn(claude.env);
+  await send(plan, ['a']);
+
+  await plan[Symbol.asyncDispose]();
+
+  const pids = await claude.pids();
+  assert.deepEqual(pids.map(isRunning), [false]);
+  await assert.rejects(send(plan, ['b']), {
+    message: 'The Claude Code session was stopped',
+  });
+  assert.deepEqual(await claude.pids(), pids);
+});
+
+test('a disposal while the host starts ends the host and rejects the request', async (t) => {
+  await using claude = await standInClaude('', `await until(() => false);`);
+  const plan = planOn(claude.env);
+  const rejected = assert.rejects(send(plan, ['a']), {
+    message: 'The Claude Code session was stopped',
+  });
+  await claude.started(t.signal);
+
+  await plan[Symbol.asyncDispose]();
+
+  await rejected;
+  assert.deepEqual((await claude.pids()).map(isRunning), [false]);
+});
+
+test('a disposal leaves no folder and no socket', async () => {
+  await using claude = await standInClaude(`return ${yes};`);
+  await using temporary = await new TemporaryFiles().directory('caller-');
+
+  const caller = startCaller(
+    { ...claude.env, TMPDIR: temporary.path },
+    `import { readdir } from 'node:fs/promises';
+    import { tmpdir } from 'node:os';
+    const plan = planOn(process.env);
+    await send(plan, ['a']);
+    process.stderr.write(String((await readdir(tmpdir())).length));
+    await plan[Symbol.asyncDispose]();`,
+  );
+
+  assert.equal(await caller.stderr, '1');
+  assert.equal(await caller.exitCode, 0);
+  assert.deepEqual(await readdir(temporary.path), []);
+});
+
+test('the host ends when its caller is killed with a request in flight', async (t) => {
+  await using claude = await standInClaude(
+    `if (ask.prompt === 'b') await until(() => false);
+    return ${yes};`,
+  );
+  const caller = startCaller(
+    claude.env,
+    `await send(planOn(process.env), ['a', 'b']);`,
+  );
+  await claude.asked('b', 1, t.signal);
+
+  caller.kill();
+
+  assert.equal(await caller.exitCode, null);
+  const pids = await claude.pids();
+  assert.equal(pids.length, 1);
+  await allGone(pids, t.signal);
+});
+
+test('a caller that disposes nothing still ends by itself, and the host with it', async (t) => {
+  await using claude = await standInClaude(`return ${yes};`);
+
+  const caller = startCaller(
+    claude.env,
+    `await send(planOn(process.env), ['a']);`,
+  );
+
+  assert.equal(await caller.exitCode, 0);
+  const pids = await claude.pids();
+  assert.equal(pids.length, 1);
+  await allGone(pids, t.signal);
+});

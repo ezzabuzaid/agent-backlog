@@ -1,6 +1,6 @@
 # Agents
 
-Nx monorepo on npm workspaces. Runnable products are in `apps/`, shared modules in `packages/`, repo tools in `tools/`, and the Claude Code mods in `backlog-tickets/` and `apps/eval/search/judge-mod/` (their targets come from `@zukhruf/nx/mod`).
+Nx monorepo on npm workspaces. Runnable products are in `apps/`, shared modules in `packages/`, repo tools in `tools/`, and the Claude Code mods in `backlog-tickets/`, `apps/eval/search/judge-mod/` and `apps/eval/search/plan-mod/` (their targets come from `@zukhruf/nx/mod`).
 
 Any work on an evaluation dataset (`apps/eval/dataset-builder`, `packages/coding-agent-sessions`, or a new dataset; the framework itself is `@capricious/datasets`, in the capricious repo) follows [docs/dataset-framework.md](docs/dataset-framework.md): its rulings, layers, machinery and gap order.
 

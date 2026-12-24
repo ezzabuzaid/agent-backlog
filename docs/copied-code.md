@@ -119,3 +119,11 @@ Source: `apps/eval/dataset-builder/src/gold/duplicates/queries.ts` and `qrels.ts
 The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed, `kept` and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `note_kind`, `taken_over` in place of `same_work`, the name of the view, and the descriptions that name the subset or the kind.
 
 The copies exist because each subset needs its own queries and qrels: `Subset` takes views and no filter, and a draft stops on a query with no answer in its subset. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10338 holds the trigger, a third consumer.
+
+## C25: a judge's request and usage for `$.model.complete`, and the mod that calls it
+
+Source: `apps/eval/search/src/judges/claude-code-batch.ts` (`judgeRequest`, and the usage of a succeeded row) and `apps/eval/search/judge-mod/hooks/register.ts` (`isRecord` and `isJobRequest`). Copies: `apps/eval/search/src/judges/claude-plan.ts` (`settings`, and the usage in `#result`) and `apps/eval/search/plan-mod/hooks/register.ts` (`isRecord` and `isCall`), made 2026-12-25 for #10141.
+
+The same parts: the settings that a request may have and what they become (`prompt`, `maxTokens`, `effort`, `schema`), the sum of the input tokens with the cache reads and writes, and the check that a call has an id, a model and a prompt. The different parts: the copy refuses each header but the AI SDK's `user-agent`, sends the schema through `sanitizeJsonSchema`, and keeps the usage of an unfit reply.
+
+The copies exist because `ClaudePlan` replaces `ClaudeCodeBatch`, which judges until the switch. Interim rule: mirror every fix in both copies and name both files in the commit. The entry ends when `ClaudeCodeBatch` and `judge-mod` are deleted at the switch of the judge (#10141).
