@@ -22,7 +22,8 @@
         "env": {
           "HF_ENDPOINT": "http://127.0.0.1:18182",
           "HF_TOKEN": "dataset-hub-local",
-          "HF_HUB_DISABLE_XET": "1"
+          "HF_HUB_DISABLE_XET": "1",
+          "HUGGINGFACE_CO_STAGING": "0"
         },
         "parallel": false,
         "commands": [
