@@ -30,7 +30,7 @@ npx capricious repro 'run:lookup-search@dev/any-word' --root apps/eval/search --
 ```
 
 - **Systems by words need nothing else.** They ask no model, and the first one over a new draft builds its index in a few seconds.
-- **`similar*` and `merged` cost money and send private text out.** `perplexity/pplx-embed-v1-0.6b` on OpenRouter (`OPENROUTER_API_KEY`) embeds the items and the queries, $0.004 per million tokens, at a host with zero data retention. Without the key they fail at once. Each vector is kept in the cache, so a text is paid for once. It is not the model of `agent-backlog items list --similar`.
+- **`similar*`, `meaning*`, `merged` and `any-word-windows-meaning-reranked` cost money and send private text out.** `perplexity/pplx-embed-v1-0.6b` on OpenRouter (`OPENROUTER_API_KEY`) embeds the items and the queries, $0.004 per million tokens, at a host with zero data retention. Without the key they fail at once. Each vector is kept in the cache, so a text is paid for once. It is not the model of `agent-backlog items list --similar`.
 - **`similar-reranked` and `similar-reranked-backlog` cost money and send private text out.** They send each query and its top 100 items to `cohere/rerank-5-fast` on OpenRouter (`OPENROUTER_API_KEY`), $0.02 per million tokens, at Cohere with zero data retention. Without the key they fail at once. `duplicate-hosted-rerank` holds them apart, and a `capricious repro` with no stage name runs them too. The first score of each query and document is kept in the cache, so a re-run reads it and pays nothing. Scores drift between identical calls on `rerank-3-lite` (#8124); on `cohere/rerank-5-fast` nobody has measured it.
 - **`judge` and `judge-check` spend the usage limits of the Claude plans.** Each needs Ezz's go. `src/judges/claude-code-batch.ts` runs a batch on this machine: one `claude -p` process, signed in through claude-pool and with no API key, loads the mod `judge-mod/`, which asks the model once for each request. Its cost column shows Anthropic's batch list price, though nobody is charged. Claude Code puts its identity block, about 250 tokens, in front of each prompt, so a prompt is not byte-identical to a plain API call. A rate limit, an overload and an outage are waited out, so a batch can stay pending for hours. An error that a person must clear, such as a sign-out, fails the batch at once. The reason of a failed batch is in the `failed` list of the judgments file and in the batch's folder: `stop.json` for an error that stopped it, `last-error.json` for requests that ran out of tries, and `host.log` for a host that crashed.
 
@@ -88,6 +88,14 @@ Each file of `src/systems/` is one system, and its comment says what it ranks, e
 - `every-word-first-windows` and `-weight-2`: the top 100 of `search-windows`, whose windows hold every word, and the top 100 of `any-word-windows`, fused by reciprocal rank. `-weight-2` weighs a place in `search-windows` 2 times.
 - `any-word-windows-tokenizers`: the top 100 of each of `any-word-windows`, `any-word-windows-porter` and `any-word-windows-trigram`, fused by reciprocal rank.
 - `any-word-windows-sum`: each item ranked by the sum of the scores of its windows that hold a word, not by its best window.
+
+The families below search by meaning, with the vectors of `src/indexing/embedding-model.ts`, and the three collections run all of them:
+
+- `meaning` and `meaning-windows`: the search by meaning alone, over whole items and over the windows, the control that BEIR and MTEB report beside each fusion.
+- `similar-window-100-windows-min-max` and `-distribution-based`: `similar-window-100-windows` fused by the scores of the two lists, not by their ranks.
+- `similar-window-100-windows-meaning-weight-0.5` and `-2`: `similar-window-100-windows` with a place in the list by meaning weighed half of, or 2 times, one in the list by words.
+- `meaning-title-phrase`: the top 100 of `meaning-windows` and the top 100 of `mix-title-phrase`, fused by reciprocal rank.
+- `any-word-windows-meaning-reranked`: the top 100 of `any-word-windows`, reranked by the cosine similarity of the query and the window that ranked each item.
 
 No result over the new datasets is recorded yet. The results over the old one, which had 96 keyword searches on `dev` with the opened item as the answer, are in git before 2026-12-24.
 

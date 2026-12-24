@@ -6,6 +6,7 @@ import { pairMeasures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
 import { anyWordWindowsGrid } from '../systems/any-word-windows-bm25-grid.ts';
+import anyWordWindowsMeaningReranked from '../systems/any-word-windows-meaning-reranked.ts';
 import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
 import anyWordWindowsSum from '../systems/any-word-windows-sum.ts';
 import anyWordWindowsTokenizers from '../systems/any-word-windows-tokenizers.ts';
@@ -17,6 +18,9 @@ import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
 import everyWordFirstWindowsWeight2 from '../systems/every-word-first-windows-weight-2.ts';
 import everyWordFirstWindows from '../systems/every-word-first-windows.ts';
+import meaningTitlePhrase from '../systems/meaning-title-phrase.ts';
+import meaningWindows from '../systems/meaning-windows.ts';
+import meaning from '../systems/meaning.ts';
 import merged from '../systems/merged.ts';
 import mixTitlePhrase from '../systems/mix-title-phrase.ts';
 import phraseBoost from '../systems/phrase-boost.ts';
@@ -30,6 +34,10 @@ import similarPorter from '../systems/similar-porter.ts';
 import similarTrigram from '../systems/similar-trigram.ts';
 import similarWindow100Porter from '../systems/similar-window-100-porter.ts';
 import similarWindow100Trigram from '../systems/similar-window-100-trigram.ts';
+import similarWindow100WindowsDistributionBased from '../systems/similar-window-100-windows-distribution-based.ts';
+import similarWindow100WindowsMeaningWeight05 from '../systems/similar-window-100-windows-meaning-weight-0.5.ts';
+import similarWindow100WindowsMeaningWeight2 from '../systems/similar-window-100-windows-meaning-weight-2.ts';
+import similarWindow100WindowsMinMax from '../systems/similar-window-100-windows-min-max.ts';
 import similarWindow100WindowsPorter from '../systems/similar-window-100-windows-porter.ts';
 import similarWindow100WindowsTrigram from '../systems/similar-window-100-windows-trigram.ts';
 import similarWindow100Windows from '../systems/similar-window-100-windows.ts';
@@ -90,6 +98,17 @@ export default {
     'every-word-first-windows-weight-2': everyWordFirstWindowsWeight2,
     'any-word-windows-tokenizers': anyWordWindowsTokenizers,
     'any-word-windows-sum': anyWordWindowsSum,
+    meaning,
+    'meaning-windows': meaningWindows,
+    'similar-window-100-windows-min-max': similarWindow100WindowsMinMax,
+    'similar-window-100-windows-distribution-based':
+      similarWindow100WindowsDistributionBased,
+    'meaning-title-phrase': meaningTitlePhrase,
+    'similar-window-100-windows-meaning-weight-0.5':
+      similarWindow100WindowsMeaningWeight05,
+    'similar-window-100-windows-meaning-weight-2':
+      similarWindow100WindowsMeaningWeight2,
+    'any-word-windows-meaning-reranked': anyWordWindowsMeaningReranked,
     ...anyWordGrid,
     ...anyWordWindowsGrid,
   },

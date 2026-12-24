@@ -1,0 +1,18 @@
+import type { Comparison } from '@capricious/cli';
+
+import evaluation from '../evaluations/lookup-search.ts';
+
+// Does the search by meaning alone find a relevant item in the top 5 more often
+// than `similar`, which fuses it with the search by words, does?
+export default {
+  evaluation,
+  split: 'dev',
+  design: {
+    kind: 'many-to-one',
+    baseline: 'similar',
+    changes: ['meaning'],
+    primary: 'Success(rel=2)@5',
+    secondaries: ['RR(rel=2)@10', 'Success(rel=2)@10', 'nDCG@10'],
+  },
+  test: { resamples: 10_000, seed: 42 },
+} satisfies Comparison<typeof evaluation>;
