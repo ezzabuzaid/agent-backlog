@@ -164,13 +164,18 @@ export function invalidArguments(message: string, ...fields: string[]) {
   });
 }
 
+// A bare `instanceof` narrows a generic class to `CliError<any>`.
+function isCliError(error: unknown): error is CliError {
+  return error instanceof CliError;
+}
+
 /**
  * The reason of a thrown value. A refusal of the backlog arrives as its own
  * class from the local store and from a server alike (backlog-remote's
  * codec); the search errors cross by name only, so they are matched by it.
  */
 export function toCliError(error: unknown): CliError {
-  if (error instanceof CliError) return error;
+  if (isCliError(error)) return error;
   const known = {
     message: Error.isError(error) ? error.message : String(error),
     cause: error,

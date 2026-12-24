@@ -18,13 +18,16 @@ export function resolveModes(options: {
   nonInteractive?: boolean;
 }): Modes {
   const json = options.json === true;
+  const unattended = [
+    process.env.CI,
+    process.env.CLAUDECODE,
+    process.env.CLAUDE_CODE_ENTRYPOINT,
+    process.env.AI_AGENT,
+  ].some((value) => value !== undefined && value !== '');
   const interactive =
     !json &&
     options.nonInteractive !== true &&
-    !process.env.CI &&
-    !process.env.CLAUDECODE &&
-    !process.env.CLAUDE_CODE_ENTRYPOINT &&
-    !process.env.AI_AGENT &&
+    !unattended &&
     isatty(0) &&
     isatty(2);
   return { json, interactive };

@@ -6,7 +6,16 @@ import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { cliUnderTest } from '../testing/cli-under-test.ts';
+import {
+  commandHelpResult,
+  errorResult,
+  helpResult,
+  inspectedItemResult,
+  itemResult,
+  itemsResult,
+  parseJson,
+} from '../testing/cli-results.ts';
+import { cliUnderTest } from '../testing/tested-cli.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 
@@ -48,9 +57,7 @@ function create(home: string, cwd: string, title: string, ...more: string[]) {
     '--json',
   ]);
   assert.equal(created.status, 0, created.stderr);
-  const { item }: { item: { id: number; conditions: { id: number }[] } } =
-    JSON.parse(created.stdout);
-  return item;
+  return inspectedItemResult.parse(JSON.parse(created.stdout)).item;
 }
 
 const NO_PAGE = { next: null };
@@ -82,30 +89,28 @@ test('items update with an option of another command fails with unknown_option a
     '--json',
   ]);
 
-  for (const [run, option] of [
-    [withNote, '--note'],
-    [withStatus, '--status'],
-  ] as const) {
-    assert.deepEqual(
-      { ...run, stderr: JSON.parse(run.stderr) },
-      {
-        status: 2,
-        stdout: '',
-        stderr: {
-          status: 'error',
-          reason: 'unknown_option',
-          message: `unknown option '${option}'`,
-          data: { option },
-          next: [
-            {
-              command: 'agent-backlog items update --help',
-              argv: ['items', 'update', '--help'],
-            },
-          ],
-        },
+  assert.deepEqual(
+    [withNote, withStatus].map((run) => ({
+      ...run,
+      stderr: parseJson(run.stderr),
+    })),
+    ['--note', '--status'].map((option) => ({
+      status: 2,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'unknown_option',
+        message: `unknown option '${option}'`,
+        data: { option },
+        next: [
+          {
+            command: 'agent-backlog items update --help',
+            argv: ['items', 'update', '--help'],
+          },
+        ],
       },
-    );
-  }
+    })),
+  );
   assert.equal(agentBacklog(home, alpha, inspect).stdout, before.stdout);
 });
 
@@ -125,7 +130,7 @@ test('items create without a title under --json fails with missing_value, names 
   ]);
 
   assert.deepEqual(
-    { ...created, stderr: JSON.parse(created.stderr) },
+    { ...created, stderr: parseJson(created.stderr) },
     {
       status: 2,
       stdout: '',
@@ -155,7 +160,7 @@ test('items create without a title under --json fails with missing_value, names 
     },
   );
   const items = agentBacklog(home, alpha, ['items', 'list', '--all', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout), {
+  assert.deepEqual(parseJson(items.stdout), {
     items: [],
     pagination: NO_PAGE,
   });
@@ -178,7 +183,7 @@ test('items delete under --json without --yes fails with confirmation_required a
 
   const effect = `Deletes item #${id} "still here" and its conditions; this cannot be undone.`;
   assert.deepEqual(
-    { ...deleted, stderr: JSON.parse(deleted.stderr) },
+    { ...deleted, stderr: parseJson(deleted.stderr) },
     {
       status: 2,
       stdout: '',
@@ -232,7 +237,7 @@ test('items delete --dry-run plans the deletion and changes nothing; --yes delet
   ]);
   const gone = agentBacklog(home, alpha, ['items', 'list', '--json']);
 
-  const plan = JSON.parse(planned.stdout);
+  const plan = itemResult.parse(JSON.parse(planned.stdout));
   assert.deepEqual(
     {
       status: planned.status,
@@ -250,19 +255,19 @@ test('items delete --dry-run plans the deletion and changes nothing; --yes delet
     },
   );
   assert.deepEqual(
-    JSON.parse(kept.stdout).items.map((item: { id: number }) => item.id),
+    itemsResult.parse(JSON.parse(kept.stdout)).items.map((item) => item.id),
     [id],
   );
-  const result = JSON.parse(deleted.stdout);
+  const { outcome, next } = itemResult.parse(JSON.parse(deleted.stdout));
   assert.deepEqual(
-    { status: deleted.status, outcome: result.outcome, next: result.next },
+    { status: deleted.status, outcome, next },
     {
       status: 0,
       outcome: 'deleted',
       next: [{ command: 'agent-backlog items list', argv: ['items', 'list'] }],
     },
   );
-  assert.deepEqual(JSON.parse(gone.stdout), { items: [], pagination: NO_PAGE });
+  assert.deepEqual(parseJson(gone.stdout), { items: [], pagination: NO_PAGE });
 });
 
 test('items delete of an item that another item waits on fails with item_has_dependents and names the condition to remove', async () => {
@@ -285,7 +290,7 @@ test('items delete of an item that another item waits on fails with item_has_dep
   ]);
 
   assert.deepEqual(
-    { ...deleted, stderr: JSON.parse(deleted.stderr) },
+    { ...deleted, stderr: parseJson(deleted.stderr) },
     {
       status: 1,
       stdout: '',
@@ -323,7 +328,7 @@ test('an unknown command fails with unknown_command and exit 2', async () => {
   const inGroup = agentBacklog(home, alpha, ['items', 'bogus', '--json']);
 
   assert.deepEqual(
-    { ...atRoot, stderr: JSON.parse(atRoot.stderr) },
+    { ...atRoot, stderr: parseJson(atRoot.stderr) },
     {
       status: 2,
       stdout: '',
@@ -337,7 +342,7 @@ test('an unknown command fails with unknown_command and exit 2', async () => {
     },
   );
   assert.deepEqual(
-    { ...inGroup, stderr: JSON.parse(inGroup.stderr) },
+    { ...inGroup, stderr: parseJson(inGroup.stderr) },
     {
       status: 2,
       stdout: '',
@@ -372,7 +377,7 @@ test('a command of the old grammar fails with unknown_command, runs nothing, and
   ]);
 
   assert.deepEqual(
-    { ...done, stderr: JSON.parse(done.stderr) },
+    { ...done, stderr: parseJson(done.stderr) },
     {
       status: 2,
       stdout: '',
@@ -392,7 +397,7 @@ test('a command of the old grammar fails with unknown_command, runs nothing, and
     },
   );
   assert.deepEqual(
-    { ...moved, stderr: JSON.parse(moved.stderr) },
+    { ...moved, stderr: parseJson(moved.stderr) },
     {
       status: 2,
       stdout: '',
@@ -417,7 +422,10 @@ test('a command of the old grammar fails with unknown_command, runs nothing, and
     String(id),
     '--json',
   ]);
-  assert.equal(JSON.parse(inspected.stdout).item.status, 'open');
+  assert.equal(
+    itemResult.parse(JSON.parse(inspected.stdout)).item.status,
+    'open',
+  );
 });
 
 test('help --json lists every command with its operands, options, consent and result', async () => {
@@ -436,9 +444,9 @@ test('help --json lists every command with its operands, options, consent and re
 
   assert.equal(all.status, 0, all.stderr);
   assert.deepEqual(
-    JSON.parse(all.stdout).commands.map(
-      (command: { path: string }) => command.path,
-    ),
+    helpResult
+      .parse(JSON.parse(all.stdout))
+      .commands.map((command) => command.path),
     [
       'items list',
       'items inspect',
@@ -460,7 +468,7 @@ test('help --json lists every command with its operands, options, consent and re
       'serve',
     ],
   );
-  const help = JSON.parse(one.stdout);
+  const help = commandHelpResult.parse(JSON.parse(one.stdout));
   assert.deepEqual(
     {
       status: one.status,
@@ -468,7 +476,7 @@ test('help --json lists every command with its operands, options, consent and re
       operands: help.operands,
       consent: help.consent,
       context: help.context,
-      options: help.options.map((option: { flags: string }) => option.flags),
+      options: help.options.map((option) => option.flags),
     },
     {
       status: 0,
@@ -520,7 +528,7 @@ test('reads in a Git checkout that no write registered list nothing and register
   assert.deepEqual(
     [items, ready, conditions].map((run) => ({
       status: run.status,
-      result: JSON.parse(run.stdout),
+      result: parseJson(run.stdout),
     })),
     [
       {
@@ -538,8 +546,10 @@ test('reads in a Git checkout that no write registered list nothing and register
     ],
   );
   assert.equal(stats.status, 0, stats.stderr);
-  assert.equal(JSON.parse(stats.stdout).stats.openTotal, 0);
-  assert.deepEqual(JSON.parse(repositories.stdout), {
+  assert.partialDeepStrictEqual(parseJson(stats.stdout), {
+    stats: { openTotal: 0 },
+  });
+  assert.deepEqual(parseJson(repositories.stdout), {
     repositories: [],
     pagination: NO_PAGE,
   });
@@ -555,7 +565,7 @@ test('a read outside a Git checkout without --repository fails with missing_repo
 
   const listed = agentBacklog(home, plain, ['items', 'list', '--json']);
 
-  const { status, reason, next } = JSON.parse(listed.stderr);
+  const { status, reason, next } = errorResult.parse(JSON.parse(listed.stderr));
   assert.deepEqual(
     { exit: listed.status, stdout: listed.stdout, status, reason, next },
     {
@@ -592,7 +602,7 @@ test('an option of a command before the command name fails with unknown_option, 
   const global = agentBacklog(home, alpha, ['--json', 'items', 'list']);
 
   assert.deepEqual(
-    { ...before, stderr: JSON.parse(before.stderr) },
+    { ...before, stderr: parseJson(before.stderr) },
     {
       status: 2,
       stdout: '',
@@ -608,9 +618,9 @@ test('an option of a command before the command name fails with unknown_option, 
   assert.deepEqual(
     {
       status: global.status,
-      ids: JSON.parse(global.stdout).items.map(
-        (item: { id: number }) => item.id,
-      ),
+      ids: itemsResult
+        .parse(JSON.parse(global.stdout))
+        .items.map((item) => item.id),
     },
     { status: 0, ids: [id] },
   );
@@ -633,7 +643,7 @@ test('an option without its value fails with missing_value, names the option and
   ]);
 
   assert.deepEqual(
-    { ...created, stderr: JSON.parse(created.stderr) },
+    { ...created, stderr: parseJson(created.stderr) },
     {
       status: 2,
       stdout: '',
@@ -665,7 +675,7 @@ test('an option without its value fails with missing_value, names the option and
     },
   );
   const items = agentBacklog(home, alpha, ['items', 'list', '--all', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout), {
+  assert.deepEqual(parseJson(items.stdout), {
     items: [],
     pagination: NO_PAGE,
   });

@@ -7,7 +7,17 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
-import { cliUnderTest } from '../testing/cli-under-test.ts';
+import {
+  conditionsResult,
+  errorResult,
+  itemResult,
+  itemsResult,
+  parseJson,
+  relinkResult,
+  repositoriesResult,
+  sessionItemsResult,
+} from '../testing/cli-results.ts';
+import { cliUnderTest } from '../testing/tested-cli.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 
@@ -60,7 +70,7 @@ function register(root: string, cwd: string) {
   const deleted = agentBacklog(root, cwd, [
     'items',
     'delete',
-    String(JSON.parse(created.stdout).item.id),
+    String(itemResult.parse(JSON.parse(created.stdout)).item.id),
     '--yes',
     '--json',
   ]);
@@ -96,7 +106,7 @@ test('items create --repository with an unknown repository fails and files nothi
   ]);
 
   assert.deepEqual(
-    { ...added, stderr: JSON.parse(added.stderr) },
+    { ...added, stderr: parseJson(added.stderr) },
     {
       status: 1,
       stdout: '',
@@ -112,7 +122,7 @@ test('items create --repository with an unknown repository fails and files nothi
     },
   );
   const items = agentBacklog(root, beta, ['items', 'list', '--all', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout).items, []);
+  assert.deepEqual(itemsResult.parse(JSON.parse(items.stdout)).items, []);
 });
 
 test('items create --repository files the item under the named repository, not the working directory', async () => {
@@ -139,15 +149,15 @@ test('items create --repository files the item under the named repository, not t
   ]);
 
   assert.equal(added.status, 0);
-  assert.equal(JSON.parse(added.stdout).item.repositoryName, 'alpha');
+  assert.equal(
+    itemResult.parse(JSON.parse(added.stdout)).item.repositoryName,
+    'alpha',
+  );
   const items = agentBacklog(root, beta, ['items', 'list', '--all', '--json']);
   assert.deepEqual(
-    JSON.parse(items.stdout).items.map(
-      (item: { repositoryName: string; title: string }) => [
-        item.repositoryName,
-        item.title,
-      ],
-    ),
+    itemsResult
+      .parse(JSON.parse(items.stdout))
+      .items.map((item) => [item.repositoryName, item.title]),
     [['alpha', 'meant for alpha']],
   );
 });
@@ -171,7 +181,7 @@ test('items update --repository moves the item to the named repository', async (
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout).item;
+  const { id } = itemResult.parse(JSON.parse(added.stdout)).item;
 
   const moved = agentBacklog(root, beta, [
     'items',
@@ -183,12 +193,15 @@ test('items update --repository moves the item to the named repository', async (
   ]);
 
   assert.equal(moved.status, 0);
-  assert.equal(JSON.parse(moved.stdout).item.repositoryName, 'alpha');
+  assert.equal(
+    itemResult.parse(JSON.parse(moved.stdout)).item.repositoryName,
+    'alpha',
+  );
   const inBeta = agentBacklog(root, beta, ['items', 'list', '--json']);
-  assert.deepEqual(JSON.parse(inBeta.stdout).items, []);
+  assert.deepEqual(itemsResult.parse(JSON.parse(inBeta.stdout)).items, []);
   const inAlpha = agentBacklog(root, alpha, ['items', 'list', '--json']);
   assert.deepEqual(
-    JSON.parse(inAlpha.stdout).items.map((item: { id: number }) => item.id),
+    itemsResult.parse(JSON.parse(inAlpha.stdout)).items.map((item) => item.id),
     [id],
   );
 });
@@ -210,7 +223,7 @@ test('items update --repository with an unknown repository fails and leaves the 
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout).item;
+  const { id } = itemResult.parse(JSON.parse(added.stdout)).item;
 
   const moved = agentBacklog(root, beta, [
     'items',
@@ -222,7 +235,7 @@ test('items update --repository with an unknown repository fails and leaves the 
   ]);
 
   assert.deepEqual(
-    { ...moved, stderr: JSON.parse(moved.stderr) },
+    { ...moved, stderr: parseJson(moved.stderr) },
     {
       status: 1,
       stdout: '',
@@ -243,7 +256,10 @@ test('items update --repository with an unknown repository fails and leaves the 
     String(id),
     '--json',
   ]);
-  assert.equal(JSON.parse(shown.stdout).item.repositoryName, 'beta');
+  assert.equal(
+    itemResult.parse(JSON.parse(shown.stdout)).item.repositoryName,
+    'beta',
+  );
 });
 
 test('repos relink points a repository at its moved folder, keeping its id and items', async () => {
@@ -263,7 +279,7 @@ test('repos relink points a repository at its moved folder, keeping its id and i
     'internal',
     '--json',
   ]);
-  const { id, repositoryId } = JSON.parse(added.stdout).item;
+  const { id, repositoryId } = itemResult.parse(JSON.parse(added.stdout)).item;
   const moved = join(root, 'alpha-moved');
   await rename(alpha, moved);
   register(root, moved);
@@ -288,13 +304,16 @@ test('repos relink points a repository at its moved folder, keeping its id and i
 
   // The relink deletes the empty repository registered at the moved folder,
   // so it needs --yes.
-  assert.equal(JSON.parse(unconfirmed.stderr).reason, 'confirmation_required');
+  assert.equal(
+    errorResult.parse(JSON.parse(unconfirmed.stderr)).reason,
+    'confirmation_required',
+  );
   assert.equal(result.status, 0, result.stderr);
   const {
     repository: summary,
     deletedRepository,
     outcome,
-  } = JSON.parse(result.stdout);
+  } = relinkResult.parse(JSON.parse(result.stdout));
   assert.deepEqual(
     [summary.id, summary.name, summary.gitCommonDirectory, summary.totalCount],
     [repositoryId, 'alpha-moved', await realpath(join(moved, '.git')), 1],
@@ -305,14 +324,14 @@ test('repos relink points a repository at its moved folder, keeping its id and i
   );
   const listed = agentBacklog(root, moved, ['items', 'list', '--json']);
   assert.deepEqual(
-    JSON.parse(listed.stdout).items.map((item: { id: number }) => item.id),
+    itemsResult.parse(JSON.parse(listed.stdout)).items.map((item) => item.id),
     [id],
   );
   const repos = agentBacklog(root, moved, ['repos', '--json']);
   assert.deepEqual(
-    JSON.parse(repos.stdout).repositories.map(
-      (repo: { id: number }) => repo.id,
-    ),
+    repositoriesResult
+      .parse(JSON.parse(repos.stdout))
+      .repositories.map((repo) => repo.id),
     [repositoryId],
   );
 });
@@ -334,7 +353,7 @@ test('repos relink to a re-cloned folder that never ran a command keeps the item
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout).item;
+  const { id } = itemResult.parse(JSON.parse(added.stdout)).item;
   const clone = await gitRepository(root, 'alpha-clone');
 
   const result = agentBacklog(root, root, [
@@ -349,7 +368,7 @@ test('repos relink to a re-cloned folder that never ran a command keeps the item
   assert.equal(result.status, 0, result.stderr);
   const listed = agentBacklog(root, clone, ['items', 'list', '--json']);
   assert.deepEqual(
-    JSON.parse(listed.stdout).items.map((item: { id: number }) => item.id),
+    itemsResult.parse(JSON.parse(listed.stdout)).items.map((item) => item.id),
     [id],
   );
 });
@@ -378,9 +397,11 @@ test('repos relink refuses a folder whose repository holds items, and changes no
     ]);
   }
   const before = agentBacklog(root, root, ['repos', '--json']).stdout;
-  const betaId = JSON.parse(before).repositories.find(
-    (repo: { name: string }) => repo.name === 'beta',
-  ).id;
+  const registered = repositoriesResult
+    .parse(JSON.parse(before))
+    .repositories.find((repo) => repo.name === 'beta');
+  assert.ok(registered);
+  const betaId = registered.id;
 
   const result = agentBacklog(root, root, [
     'repos',
@@ -393,7 +414,7 @@ test('repos relink refuses a folder whose repository holds items, and changes no
 
   const gitCommonDirectory = await realpath(join(beta, '.git'));
   assert.deepEqual(
-    { ...result, stderr: JSON.parse(result.stderr) },
+    { ...result, stderr: parseJson(result.stderr) },
     {
       status: 1,
       stdout: '',
@@ -439,7 +460,7 @@ test('repos relink to a folder that is no Git checkout fails and changes nothing
   ]);
 
   assert.deepEqual(
-    { ...result, stderr: JSON.parse(result.stderr) },
+    { ...result, stderr: parseJson(result.stderr) },
     {
       status: 2,
       stdout: '',
@@ -475,16 +496,17 @@ test('items create without --repository files the item under the working directo
   ]);
 
   assert.equal(added.status, 0);
-  assert.equal(JSON.parse(added.stdout).item.repositoryName, 'beta');
+  assert.equal(
+    itemResult.parse(JSON.parse(added.stdout)).item.repositoryName,
+    'beta',
+  );
 });
 
 const writes = (stdout: string) =>
-  JSON.parse(stdout).items.map(
-    (item: { id: number; sessionEvents: { action: string }[] }) => [
-      item.id,
-      item.sessionEvents.map((event) => event.action),
-    ],
-  );
+  sessionItemsResult.parse(JSON.parse(stdout)).items.map((item) => ({
+    id: item.id,
+    actions: item.sessionEvents.map((event) => event.action),
+  }));
 
 test('add in a Claude Code session records an add event, and items list --session lists the item with it', async () => {
   await using folder = await new TemporaryFiles().directory(
@@ -518,12 +540,15 @@ test('add in a Claude Code session records an add event, and items list --sessio
     'session-a',
   );
   assert.equal(listed.status, 0);
-  const [item] = JSON.parse(listed.stdout).items;
-  assert.equal(item.title, 'found by session A');
+  const [item] = sessionItemsResult.parse(JSON.parse(listed.stdout)).items;
+  assert.equal(item?.title, 'found by session A');
   assert.deepEqual(writes(listed.stdout), [
-    [JSON.parse(added.stdout).item.id, ['add']],
+    {
+      id: itemResult.parse(JSON.parse(added.stdout)).item.id,
+      actions: ['add'],
+    },
   ]);
-  assert.equal(typeof item.sessionEvents[0].atMs, 'number');
+  assert.equal(typeof item.sessionEvents[0]?.atMs, 'number');
 });
 
 test('each write command in a session records its event, in the order they ran', async () => {
@@ -533,18 +558,20 @@ test('each write command in a session records its event, in the order they ran',
   const root = folder.path;
   const beta = await gitRepository(root, 'beta');
   const run = (args: string[]) => agentBacklog(root, beta, args, 'session-a');
-  const { id } = JSON.parse(
-    run([
-      'items',
-      'create',
-      '--title',
-      'worked on by session A',
-      '--kind',
-      'debt',
-      '--work-type',
-      'internal',
-      '--json',
-    ]).stdout,
+  const { id } = itemResult.parse(
+    JSON.parse(
+      run([
+        'items',
+        'create',
+        '--title',
+        'worked on by session A',
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ]).stdout,
+    ),
   ).item;
   const item = String(id);
 
@@ -564,7 +591,8 @@ test('each write command in a session records its event, in the order they ran',
     'a third consumer',
     '--json',
   ]);
-  const [until] = JSON.parse(waited.stdout).conditions;
+  const [until] = conditionsResult.parse(JSON.parse(waited.stdout)).conditions;
+  assert.ok(until);
   const met = run([
     'conditions',
     'resolve',
@@ -581,7 +609,10 @@ test('each write command in a session records its event, in the order they ran',
     'Now or later?',
     '--json',
   ]);
-  const [decision] = JSON.parse(asked.stdout).conditions;
+  const [decision] = conditionsResult.parse(
+    JSON.parse(asked.stdout),
+  ).conditions;
+  assert.ok(decision);
   const decided = run([
     'conditions',
     'resolve',
@@ -601,7 +632,19 @@ test('each write command in a session records its event, in the order they ran',
   );
   const listed = run(['items', 'list', '--session', 'session-a', '--json']);
   assert.deepEqual(writes(listed.stdout), [
-    [id, ['add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen']],
+    {
+      id,
+      actions: [
+        'add',
+        'update',
+        'wait',
+        'met',
+        'ask',
+        'decide',
+        'done',
+        'reopen',
+      ],
+    },
   ]);
 });
 
@@ -612,38 +655,42 @@ test('items delete in a session deletes an item that has events, and items list 
   const root = folder.path;
   const beta = await gitRepository(root, 'beta');
   const run = (args: string[]) => agentBacklog(root, beta, args, 'session-a');
-  const { id: removed } = JSON.parse(
-    run([
-      'items',
-      'create',
-      '--title',
-      'filed by mistake',
-      '--kind',
-      'debt',
-      '--work-type',
-      'internal',
-      '--json',
-    ]).stdout,
+  const { id: removed } = itemResult.parse(
+    JSON.parse(
+      run([
+        'items',
+        'create',
+        '--title',
+        'filed by mistake',
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ]).stdout,
+    ),
   ).item;
-  const { id: kept } = JSON.parse(
-    run([
-      'items',
-      'create',
-      '--title',
-      'still wanted',
-      '--kind',
-      'debt',
-      '--work-type',
-      'internal',
-      '--json',
-    ]).stdout,
+  const { id: kept } = itemResult.parse(
+    JSON.parse(
+      run([
+        'items',
+        'create',
+        '--title',
+        'still wanted',
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ]).stdout,
+    ),
   ).item;
 
   const result = run(['items', 'delete', String(removed), '--yes', '--json']);
 
   assert.equal(result.status, 0, result.stdout);
   const listed = run(['items', 'list', '--session', 'session-a', '--json']);
-  assert.deepEqual(writes(listed.stdout), [[kept, ['add']]]);
+  assert.deepEqual(writes(listed.stdout), [{ id: kept, actions: ['add'] }]);
 });
 
 test('writes outside a Claude Code session record no event, and items list --session lists nothing', async () => {
@@ -664,7 +711,7 @@ test('writes outside a Claude Code session record no event, and items list --ses
     'internal',
     '--json',
   ]);
-  const { id } = JSON.parse(added.stdout).item;
+  const { id } = itemResult.parse(JSON.parse(added.stdout)).item;
   agentBacklog(root, beta, [
     'items',
     'update',
@@ -684,7 +731,7 @@ test('writes outside a Claude Code session record no event, and items list --ses
     '--json',
   ]);
   assert.equal(listed.status, 0);
-  assert.deepEqual(JSON.parse(listed.stdout).items, []);
+  assert.deepEqual(itemsResult.parse(JSON.parse(listed.stdout)).items, []);
   // No command lists the events of every session, so the test reads the
   // table: a write without the variable must leave no event under any name.
   using database = open(join(root, '.agent-backlog', 'backlog.sqlite'), {
@@ -704,41 +751,45 @@ test("an item that two sessions write is listed for each, with only that session
   );
   const root = folder.path;
   const beta = await gitRepository(root, 'beta');
-  const { id: shared } = JSON.parse(
-    agentBacklog(
-      root,
-      beta,
-      [
-        'items',
-        'create',
-        '--title',
-        'shared item',
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ],
-      'session-a',
-    ).stdout,
+  const { id: shared } = itemResult.parse(
+    JSON.parse(
+      agentBacklog(
+        root,
+        beta,
+        [
+          'items',
+          'create',
+          '--title',
+          'shared item',
+          '--kind',
+          'debt',
+          '--work-type',
+          'internal',
+          '--json',
+        ],
+        'session-a',
+      ).stdout,
+    ),
   ).item;
-  const { id: own } = JSON.parse(
-    agentBacklog(
-      root,
-      beta,
-      [
-        'items',
-        'create',
-        '--title',
-        'only session A',
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ],
-      'session-a',
-    ).stdout,
+  const { id: own } = itemResult.parse(
+    JSON.parse(
+      agentBacklog(
+        root,
+        beta,
+        [
+          'items',
+          'create',
+          '--title',
+          'only session A',
+          '--kind',
+          'debt',
+          '--work-type',
+          'internal',
+          '--json',
+        ],
+        'session-a',
+      ).stdout,
+    ),
   ).item;
 
   agentBacklog(
@@ -756,13 +807,13 @@ test("an item that two sessions write is listed for each, with only that session
         ['items', 'list', '--session', session, '--json'],
         session,
       ).stdout,
-    ).sort(([a]: [number], [b]: [number]) => a - b),
+    ).sort((left, right) => left.id - right.id),
   );
   assert.deepEqual(writtenByA, [
-    [shared, ['add']],
-    [own, ['add']],
+    { id: shared, actions: ['add'] },
+    { id: own, actions: ['add'] },
   ]);
-  assert.deepEqual(writtenByB, [[shared, ['done']]]);
+  assert.deepEqual(writtenByB, [{ id: shared, actions: ['done'] }]);
 });
 
 test('a failed command with --json writes its error as one JSON line on stderr and nothing on stdout', async () => {
@@ -782,7 +833,9 @@ test('a failed command with --json writes its error as one JSON line on stderr a
   assert.deepEqual(
     {
       ...shown,
-      stderr: shown.stderr.split('\n').map((line) => line && JSON.parse(line)),
+      stderr: shown.stderr
+        .split('\n')
+        .map((line) => (line === '' ? '' : parseJson(line))),
     },
     {
       status: 1,
@@ -823,7 +876,7 @@ test('items create with an unknown kind fails, names the valid kinds and files n
   ]);
 
   assert.deepEqual(
-    { ...added, stderr: JSON.parse(added.stderr) },
+    { ...added, stderr: parseJson(added.stderr) },
     {
       status: 2,
       stdout: '',
@@ -838,7 +891,7 @@ test('items create with an unknown kind fails, names the valid kinds and files n
     },
   );
   const items = agentBacklog(root, alpha, ['items', 'list', '--all', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout).items, []);
+  assert.deepEqual(itemsResult.parse(JSON.parse(items.stdout)).items, []);
 });
 
 test('items create with an unknown work type fails, names the valid work types and files nothing', async () => {
@@ -861,7 +914,7 @@ test('items create with an unknown work type fails, names the valid work types a
   ]);
 
   assert.deepEqual(
-    { ...added, stderr: JSON.parse(added.stderr) },
+    { ...added, stderr: parseJson(added.stderr) },
     {
       status: 2,
       stdout: '',
@@ -876,7 +929,7 @@ test('items create with an unknown work type fails, names the valid work types a
     },
   );
   const items = agentBacklog(root, alpha, ['items', 'list', '--all', '--json']);
-  assert.deepEqual(JSON.parse(items.stdout).items, []);
+  assert.deepEqual(itemsResult.parse(JSON.parse(items.stdout)).items, []);
 });
 
 test('items list with an unknown status fails and names the valid statuses', async () => {
@@ -895,7 +948,7 @@ test('items list with an unknown status fails and names the valid statuses', asy
   ]);
 
   assert.deepEqual(
-    { ...listed, stderr: JSON.parse(listed.stderr) },
+    { ...listed, stderr: parseJson(listed.stderr) },
     {
       status: 2,
       stdout: '',

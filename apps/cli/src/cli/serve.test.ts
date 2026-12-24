@@ -95,8 +95,8 @@ test('serve prints its URL on stdout and Ready on it on stderr, answers the comm
       ready = first;
       break;
     }
-    const origin = /^http:\/\/127\.0\.0\.1:\d+$/.exec(line)?.[0];
-    assert.ok(origin, `serve printed "${line}"`);
+    const [origin = ''] = /^http:\/\/127\.0\.0\.1:\d+$/.exec(line) ?? [];
+    assert.notEqual(origin, '', `serve printed "${line}"`);
     assert.equal(ready, `Ready on ${origin}`);
     const added = agentBacklog(
       home,
@@ -116,7 +116,7 @@ test('serve prints its URL on stdout and Ready on it on stderr, answers the comm
     );
     assert.equal(added.status, 0, added.stderr);
 
-    const exited = once(server, 'exit');
+    const exited: Promise<unknown[]> = once(server, 'exit');
     server.kill('SIGTERM');
     const [code, signal] = await exited;
 

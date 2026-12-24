@@ -7,7 +7,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import {
-  type IncomingMessage,
+  IncomingMessage,
   type ServerResponse,
   request as httpRequest,
 } from 'node:http';
@@ -20,6 +20,13 @@ import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
 
+import {
+  conditionsResult,
+  inspectedItemResult,
+  itemResult,
+  itemsResult,
+  parseJson,
+} from '../testing/cli-results.ts';
 import { startServer } from '../testing/started-server.ts';
 
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
@@ -35,10 +42,10 @@ async function forward(
     headers: request.headers,
     agent: false,
   });
-  const answered = once(upstream, 'response');
+  const answered: Promise<unknown[]> = once(upstream, 'response');
   await pipeline(request, upstream);
-  const [answer]: IncomingMessage[] = await answered;
-  assert.ok(answer);
+  const [answer] = await answered;
+  assert.ok(answer instanceof IncomingMessage);
   response.writeHead(answer.statusCode ?? 502, answer.headers);
   await pipeline(answer, response);
 }
@@ -94,7 +101,7 @@ async function servedCheckout() {
     const sent = posts.length;
     const { status, stdout, stderr } = await agentBacklog(args, proxy.origin);
     assert.equal(status, 0, stderr);
-    return { posts: posts.slice(sent), json: () => JSON.parse(stdout) };
+    return { posts: posts.slice(sent), json: () => parseJson(stdout) };
   };
   const moved = stack.move();
   return {
@@ -122,7 +129,7 @@ async function itemWithUncheckedClean(
     '--work-type',
     'internal',
   ]);
-  const { item } = created.json();
+  const { item } = itemResult.parse(created.json());
   const lost: string[] = [];
   await using losing = await new HttpServer(async (request, response) => {
     if (request.url === '/backlog/views/saveChecks') {
@@ -157,7 +164,7 @@ test('items inspect sends one request, and one more that saves a stale check it 
     '/backlog/views/item',
     '/backlog/views/saveChecks',
   ]);
-  assert.equal(stale.json().item.readiness, 'ready');
+  assert.equal(inspectedItemResult.parse(stale.json()).item.readiness, 'ready');
   assert.deepEqual(warm.posts, ['/backlog/views/item']);
 });
 
@@ -175,7 +182,7 @@ test('items list sends one request, and one more that saves a stale check it ran
     '/backlog/views/saveChecks',
   ]);
   assert.deepEqual(
-    stale.json().items.map((listed: { readiness: string }) => listed.readiness),
+    itemsResult.parse(stale.json()).items.map((listed) => listed.readiness),
     ['ready'],
   );
   assert.deepEqual(warm.posts, ['/backlog/views/snapshot']);
@@ -195,9 +202,9 @@ test('conditions list sends one request, and one more that saves a stale check i
     '/backlog/views/saveChecks',
   ]);
   assert.deepEqual(
-    stale
-      .json()
-      .conditions.map((condition: { state: string }) => condition.state),
+    conditionsResult
+      .parse(stale.json())
+      .conditions.map((condition) => condition.state),
     ['met'],
   );
   assert.deepEqual(warm.posts, ['/backlog/views/snapshot']);
@@ -215,8 +222,12 @@ test('ready sends one request, and a second with the stale check it ran', async 
     '/backlog/views/ready',
     '/backlog/views/ready',
   ]);
-  assert.deepEqual(stale.json().items, [
-    { ...listed.json().items[0], readiness: 'ready', newlyReady: true },
+  assert.deepEqual(itemsResult.parse(stale.json()).items, [
+    {
+      ...itemsResult.parse(listed.json()).items[0],
+      readiness: 'ready',
+      newlyReady: true,
+    },
   ]);
   assert.deepEqual(warm.posts, ['/backlog/views/ready']);
 });
@@ -239,16 +250,19 @@ test('items create sends one request, and one more that saves the check of a new
     '--title',
     'Ship the lexer',
     '--clean',
-    `${warm.json().item.repositoryName}:src/**`,
+    `${itemResult.parse(warm.json()).item.repositoryName}:src/**`,
   ]);
 
   assert.deepEqual(warm.posts, ['/backlog/views/create']);
-  assert.equal(warm.json().item.readiness, 'waiting');
+  assert.equal(
+    inspectedItemResult.parse(warm.json()).item.readiness,
+    'waiting',
+  );
   assert.deepEqual(stale.posts, [
     '/backlog/views/create',
     '/backlog/views/saveChecks',
   ]);
-  assert.equal(stale.json().item.readiness, 'ready');
+  assert.equal(inspectedItemResult.parse(stale.json()).item.readiness, 'ready');
 });
 
 test('conditions add sends one request, and one more that saves the check of an added clean condition', async () => {
@@ -263,7 +277,7 @@ test('conditions add sends one request, and one more that saves the check of an 
     '--work-type',
     'internal',
   ]);
-  const { item } = created.json();
+  const { item } = itemResult.parse(created.json());
   const add = ['conditions', 'add', String(item.id)];
 
   const warm = await served.run([...add, '--event', 'a third consumer']);
@@ -275,7 +289,9 @@ test('conditions add sends one request, and one more that saves the check of an 
 
   assert.deepEqual(warm.posts, ['/backlog/views/addConditions']);
   assert.deepEqual(
-    warm.json().conditions.map((condition: { kind: string }) => condition.kind),
+    conditionsResult
+      .parse(warm.json())
+      .conditions.map((condition) => condition.kind),
     ['until'],
   );
   assert.deepEqual(stale.posts, [
@@ -283,12 +299,9 @@ test('conditions add sends one request, and one more that saves the check of an 
     '/backlog/views/saveChecks',
   ]);
   assert.deepEqual(
-    stale
-      .json()
-      .conditions.map((condition: { kind: string; state: string }) => [
-        condition.kind,
-        condition.state,
-      ]),
+    conditionsResult
+      .parse(stale.json())
+      .conditions.map((condition) => [condition.kind, condition.state]),
     [['clean', 'met']],
   );
 });

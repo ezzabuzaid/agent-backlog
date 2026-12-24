@@ -3,6 +3,7 @@ import * as clack from '@clack/prompts';
 import type { BacklogKind, WorkType } from '@agent-backlog/backlog';
 
 import { CliError, nextCommand } from './errors.ts';
+import { nonBlank } from './values.ts';
 
 /** An input a run lacks, as the words that would give it: `--kind <kind>`, `<question>`. */
 export type Input = readonly string[];
@@ -52,12 +53,14 @@ export class Prompts {
   }
 
   async title(value: string | undefined): Promise<string> {
-    if (value?.trim()) return value.trim();
+    const given = nonBlank(value);
+    if (given !== undefined) return given;
     this.#requireInteractive(['--title', '<TEXT>']);
     const title = await clack.text({
       message: 'Title',
       placeholder: 'Describe the backlog item',
-      validate: (input) => (input?.trim() ? undefined : 'A title is required.'),
+      validate: (input) =>
+        nonBlank(input) === undefined ? 'A title is required.' : undefined,
     });
     return unwrapPrompt(title).trim();
   }
@@ -132,12 +135,12 @@ export class Prompts {
     label: string,
     input: Input,
   ): Promise<string> {
-    if (value?.trim()) return value;
+    if (value !== undefined && nonBlank(value) !== undefined) return value;
     this.#requireInteractive(input);
     const text = await clack.text({
       message: label,
       validate: (entered) =>
-        entered?.trim() ? undefined : `${label} is required.`,
+        nonBlank(entered) === undefined ? `${label} is required.` : undefined,
     });
     return unwrapPrompt(text);
   }

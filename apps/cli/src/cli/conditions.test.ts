@@ -6,7 +6,15 @@ import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
-import { cliUnderTest } from '../testing/cli-under-test.ts';
+import {
+  type InspectedItem,
+  addedConditionsResult,
+  conditionResult,
+  errorResult,
+  inspectedItemResult,
+  parseJson,
+} from '../testing/cli-results.ts';
+import { cliUnderTest } from '../testing/tested-cli.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 
@@ -34,12 +42,6 @@ async function gitRepository(root: string, name: string) {
   return directory;
 }
 
-interface Item {
-  id: number;
-  readiness: string;
-  conditions: { id: number; kind: string }[];
-}
-
 function create(home: string, cwd: string, title: string, ...more: string[]) {
   const created = agentBacklog(home, cwd, [
     'items',
@@ -53,17 +55,18 @@ function create(home: string, cwd: string, title: string, ...more: string[]) {
     ...more,
   ]);
   assert.equal(created.status, 0, created.stderr);
-  const { item }: { item: Item } = JSON.parse(created.stdout);
-  return item;
+  return inspectedItemResult.parse(JSON.parse(created.stdout)).item;
 }
 
-function inspect(home: string, cwd: string, id: number): Item {
-  return JSON.parse(
-    agentBacklog(home, cwd, ['items', 'inspect', String(id)]).stdout,
+function inspect(home: string, cwd: string, id: number) {
+  return inspectedItemResult.parse(
+    JSON.parse(
+      agentBacklog(home, cwd, ['items', 'inspect', String(id)]).stdout,
+    ),
   ).item;
 }
 
-function firstCondition(item: Item) {
+function firstCondition(item: InspectedItem) {
   const [condition] = item.conditions;
   assert.ok(condition, `item #${item.id} has no condition`);
   return condition;
@@ -102,8 +105,11 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
   const added = agentBacklog(home, alpha, reverse);
 
   assert.equal(second.readiness, 'waiting');
-  assert.equal(JSON.parse(refused.stderr).reason, 'blocked_by_cycle');
-  const result = JSON.parse(removed.stdout);
+  assert.equal(
+    errorResult.parse(JSON.parse(refused.stderr)).reason,
+    'blocked_by_cycle',
+  );
+  const result = conditionResult.parse(JSON.parse(removed.stdout));
   assert.deepEqual(
     {
       status: removed.status,
@@ -127,18 +133,16 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
     { readiness: freed.readiness, conditions: freed.conditions },
     { readiness: 'ready', conditions: [] },
   );
-  const reversed = JSON.parse(added.stdout);
+  const reversed = addedConditionsResult.parse(JSON.parse(added.stdout));
   assert.deepEqual(
     {
       status: added.status,
       outcome: reversed.outcome,
       readiness: reversed.item.readiness,
-      added: reversed.conditions.map(
-        (condition: { kind: string; blockingItemId: number }) => [
-          condition.kind,
-          condition.blockingItemId,
-        ],
-      ),
+      added: reversed.conditions.map((condition) => [
+        condition.kind,
+        condition.blockingItemId,
+      ]),
     },
     {
       status: 0,
@@ -183,7 +187,7 @@ test('removing an answered decision needs --yes, because it holds the answer, an
     `Removes condition #${decision.id} (decision "Now or later?") of item #${item.id}.`,
     'Its answer "Later" is kept only in the record of removed conditions.',
   ];
-  const refusal = JSON.parse(unconfirmed.stderr);
+  const refusal = parseJson(unconfirmed.stderr);
   assert.deepEqual(
     { status: unconfirmed.status, stdout: unconfirmed.stdout, refusal },
     {
@@ -215,15 +219,11 @@ test('removing an answered decision needs --yes, because it holds the answer, an
     kept.conditions.map((condition) => condition.id),
     [decision.id],
   );
-  const result = JSON.parse(confirmed.stdout);
-  assert.deepEqual(
-    {
-      status: confirmed.status,
-      outcome: result.outcome,
-      answer: result.condition.answer.text,
-    },
-    { status: 0, outcome: 'removed', answer: 'Later' },
-  );
+  assert.equal(confirmed.status, 0);
+  assert.partialDeepStrictEqual(parseJson(confirmed.stdout), {
+    outcome: 'removed',
+    condition: { answer: { text: 'Later' } },
+  });
   assert.deepEqual(inspect(home, alpha, item.id).conditions, []);
 });
 
@@ -243,7 +243,7 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
     '--dry-run',
   ]);
 
-  const result = JSON.parse(planned.stdout);
+  const result = conditionResult.parse(JSON.parse(planned.stdout));
   assert.deepEqual(
     {
       status: planned.status,
@@ -294,7 +294,7 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
     'it is fine',
   ]);
 
-  const error = JSON.parse(resolved.stderr);
+  const error = errorResult.parse(JSON.parse(resolved.stderr));
   assert.deepEqual(
     {
       status: resolved.status,
@@ -329,7 +329,7 @@ test('conditions remove of a condition that does not exist fails with condition_
   const removed = agentBacklog(home, alpha, ['conditions', 'remove', '4242']);
 
   assert.deepEqual(
-    { status: removed.status, stderr: JSON.parse(removed.stderr) },
+    { status: removed.status, stderr: parseJson(removed.stderr) },
     {
       status: 1,
       stderr: {
@@ -373,11 +373,11 @@ test('a second question on an item whose first is not answered names the open de
 
   assert.equal(second.status, 1, second.stdout);
   assert.equal(second.stdout, '');
-  const refusal = JSON.parse(second.stderr);
+  const refusal = errorResult.parse(JSON.parse(second.stderr));
   assert.equal(refusal.reason, 'decision_already_open');
   assert.deepEqual(refusal.data, { condition: open.id });
   assert.deepEqual(
-    refusal.next.map((next: { command: string }) => next.command),
+    refusal.next.map((next) => next.command),
     [`agent-backlog conditions resolve ${open.id} --message <TEXT>`],
   );
   assert.equal(inspect(home, alpha, item.id).conditions.length, 1);

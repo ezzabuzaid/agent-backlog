@@ -1,19 +1,28 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command, type Completed } from '@zukhruf/process';
 import { open } from '@zukhruf/sqlite-open';
 
-import type { Condition } from '@agent-backlog/backlog';
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { cliUnderTest } from '../testing/cli-under-test.ts';
+import {
+  type PrintedCondition,
+  conditionsResult,
+  doctorResult,
+  inspectedItemResult,
+  itemResult,
+  itemsResult,
+  parseJson,
+  sessionItemsResult,
+} from '../testing/cli-results.ts';
+import { cliUnderTest } from '../testing/tested-cli.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 const SCHEMA_READ_MARKER = fileURLToPath(
@@ -643,9 +652,10 @@ async function gitRepository(root: string, name: string) {
 }
 
 const ids = (stdout: string) =>
-  JSON.parse(stdout)
-    .items.map((item: { id: number }) => item.id)
-    .sort((a: number, b: number) => a - b);
+  itemsResult
+    .parse(JSON.parse(stdout))
+    .items.map((item) => item.id)
+    .sort((left, right) => left - right);
 
 test('a schema-4 backlog opens as schema 9 with its items, their ids and their search', async () => {
   await using folder = await new TemporaryFiles().directory(
@@ -675,14 +685,12 @@ test('a schema-4 backlog opens as schema 9 with its items, their ids and their s
   ]);
   assert.deepEqual(ids(found.stdout), [7]);
   const doctor = agentBacklog(home, alpha, ['doctor', '--json']);
-  const report = JSON.parse(doctor.stdout);
+  const report = doctorResult.parse(JSON.parse(doctor.stdout));
   assert.equal(report.ok, true, doctor.stdout);
   assert.deepEqual(
     report.checks
-      .filter((check: { label: string }) =>
-        ['Schema', 'Integrity'].includes(check.label),
-      )
-      .map((check: { detail: string }) => check.detail),
+      .filter((check) => ['Schema', 'Integrity'].includes(check.label))
+      .map((check) => check.detail),
     ['Version 9', 'PRAGMA integrity_check passed'],
   );
 });
@@ -721,7 +729,7 @@ test('a schema-6 backlog opens as schema 9 with its items and no session events,
   ]);
 
   assert.equal(opened.status, 0, opened.stderr || opened.stdout);
-  assert.deepEqual(JSON.parse(opened.stdout).items, []);
+  assert.deepEqual(itemsResult.parse(JSON.parse(opened.stdout)).items, []);
   const listed = agentBacklog(home, alpha, [
     'items',
     'list',
@@ -729,27 +737,22 @@ test('a schema-6 backlog opens as schema 9 with its items and no session events,
     '--json',
   ]);
   assert.deepEqual(
-    JSON.parse(listed.stdout)
-      .items.map((item: { id: number; title: string; status: string }) => [
-        item.id,
-        item.title,
-        item.status,
-      ])
-      .sort(([a]: [number], [b]: [number]) => a - b),
+    itemsResult
+      .parse(JSON.parse(listed.stdout))
+      .items.sort((left, right) => left.id - right.id)
+      .map((item) => [item.id, item.title, item.status]),
     [
       [3, 'stale session sign-out', 'open'],
       [7, 'zebra crossing timeout', 'done'],
     ],
   );
   const doctor = agentBacklog(home, alpha, ['doctor', '--json']);
-  const report = JSON.parse(doctor.stdout);
+  const report = doctorResult.parse(JSON.parse(doctor.stdout));
   assert.equal(report.ok, true, doctor.stdout);
   assert.deepEqual(
     report.checks
-      .filter((check: { label: string }) =>
-        ['Schema', 'Integrity'].includes(check.label),
-      )
-      .map((check: { detail: string }) => check.detail),
+      .filter((check) => ['Schema', 'Integrity'].includes(check.label))
+      .map((check) => check.detail),
     ['Version 9', 'PRAGMA integrity_check passed'],
   );
   const done = agentBacklog(
@@ -768,12 +771,12 @@ test('a schema-6 backlog opens as schema 9 with its items and no session events,
     '--json',
   ]);
   assert.deepEqual(
-    JSON.parse(written.stdout).items.map(
-      (item: { id: number; sessionEvents: { action: string }[] }) => [
+    sessionItemsResult
+      .parse(JSON.parse(written.stdout))
+      .items.map((item) => [
         item.id,
         item.sessionEvents.map((event) => event.action),
-      ],
-    ),
+      ]),
     [[3, ['done']]],
   );
 });
@@ -823,7 +826,11 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
   // Each write after the migration comes after every old item, in commit
   // order, so a cursor saved at the last old item misses none of them.
   assert.deepEqual(later.map(shape), [
-    [JSON.parse(added.stdout).item.id, 'filed after the migration', 'open'],
+    [
+      itemResult.parse(JSON.parse(added.stdout)).item.id,
+      'filed after the migration',
+      'open',
+    ],
     [3, 'stale session sign-out', 'done'],
     ['deleted', 7],
   ]);
@@ -841,7 +848,7 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
   await mkdir(reads);
   // Another session holds the write lock, as a session does while it
   // migrates, so every CLI read schema 4 before it waits for the lock.
-  const runs: Promise<{ stdout: string }>[] = [];
+  const runs: Promise<Completed>[] = [];
   {
     using holder = open(join(directory, 'backlog.sqlite'));
     holder.exec('BEGIN IMMEDIATE');
@@ -849,18 +856,20 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
     // 4, its last statement before it waits for the lock: its busy timeout
     // starts then. Under load the CLIs start slowly, and a fixed wait spent
     // their timeouts. A CLI that exits first ends the wait too.
-    const allRead = Promise.withResolvers<void>();
+    const allRead: PromiseWithResolvers<void> = Promise.withResolvers();
     using watching = new DisposableStack();
     watching.adopt(
       watch(reads, () => {
         if (readdirSync(reads).length === runs.length) allRead.resolve();
       }),
-      (watcher) => watcher.close(),
+      (watcher) => {
+        watcher.close();
+      },
     );
 
     runs.push(
       ...Array.from({ length: 4 }, () =>
-        promisify(execFile)(
+        new Command(
           process.execPath,
           [
             '--no-warnings',
@@ -875,21 +884,19 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
           {
             cwd: alpha,
             env: { ...cliEnvironment(home), SCHEMA_READS: reads },
-            encoding: 'utf8',
+            clock: globalThis,
           },
-        ),
+        ).run(),
       ),
     );
     // A CLI's failure shows in the assertion below.
     await Promise.allSettled([Promise.race([allRead.promise, ...runs])]);
     holder.exec('ROLLBACK');
   }
-  const settled = await Promise.allSettled(runs);
+  const completed = await Promise.all(runs);
 
   assert.deepEqual(
-    settled.map((run) =>
-      run.status === 'fulfilled' ? ids(run.value.stdout) : String(run.reason),
-    ),
+    completed.map((run) => (run.exitCode === 0 ? ids(run.stdout) : run)),
     Array.from({ length: 4 }, () => [3, 7]),
   );
 });
@@ -966,25 +973,21 @@ test('a schema-7 backlog opens as schema 9 with one id for each condition across
   ]);
 
   assert.equal(listed.status, 0, listed.stderr || listed.stdout);
-  const doctor = JSON.parse(
-    agentBacklog(home, alpha, ['doctor', '--json']).stdout,
+  const doctor = doctorResult.parse(
+    JSON.parse(agentBacklog(home, alpha, ['doctor', '--json']).stdout),
   );
   assert.equal(doctor.ok, true, JSON.stringify(doctor));
   assert.deepEqual(
     doctor.checks
-      .filter((check: { label: string }) =>
-        ['Schema', 'Integrity'].includes(check.label),
-      )
-      .map((check: { detail: string }) => check.detail),
+      .filter((check) => ['Schema', 'Integrity'].includes(check.label))
+      .map((check) => check.detail),
     ['Version 9', 'PRAGMA integrity_check passed'],
   );
   assert.deepEqual(
-    JSON.parse(listed.stdout)
-      .items.map((item: { id: number; readiness: string }) => [
-        item.id,
-        item.readiness,
-      ])
-      .sort(([a]: [number], [b]: [number]) => a - b),
+    itemsResult
+      .parse(JSON.parse(listed.stdout))
+      .items.sort((left, right) => left.id - right.id)
+      .map((item) => [item.id, item.readiness]),
     [
       [1, 'ready'],
       [2, 'waiting'],
@@ -993,14 +996,16 @@ test('a schema-7 backlog opens as schema 9 with one id for each condition across
       [5, 'waiting'],
     ],
   );
-  const conditions: Condition[] = [2, 3, 4, 5].flatMap(
+  const conditions = [2, 3, 4, 5].flatMap(
     (id) =>
-      JSON.parse(
-        agentBacklog(home, alpha, ['items', 'inspect', String(id), '--json'])
-          .stdout,
+      inspectedItemResult.parse(
+        JSON.parse(
+          agentBacklog(home, alpha, ['items', 'inspect', String(id), '--json'])
+            .stdout,
+        ),
       ).item.conditions,
   );
-  const shape = (condition: Condition) => {
+  const shape = (condition: PrintedCondition) => {
     const { id, kind, itemId, createdAtMs } = condition;
     switch (condition.kind) {
       case 'blocked-by':
@@ -1066,33 +1071,29 @@ test('a schema-7 backlog opens as schema 9 with one id for each condition across
       [47, 'decision', 4, 1300, 'Which clock?', null],
     ],
   );
-  const decisions = JSON.parse(
-    agentBacklog(home, alpha, [
-      'conditions',
-      'list',
-      '--kind',
-      'decision',
-      '--state',
-      'not-met',
-      '--all',
-      '--json',
-    ]).stdout,
+  const decisions = conditionsResult.parse(
+    JSON.parse(
+      agentBacklog(home, alpha, [
+        'conditions',
+        'list',
+        '--kind',
+        'decision',
+        '--state',
+        'not-met',
+        '--all',
+        '--json',
+      ]).stdout,
+    ),
   ).conditions;
   assert.deepEqual(
-    decisions.map((decision: { id: number; itemId: number }) => [
-      decision.id,
-      decision.itemId,
-    ]),
+    decisions.map((decision) => [decision.id, decision.itemId]),
     [[47, 4]],
   );
-  const ready = JSON.parse(
-    agentBacklog(home, alpha, ['ready', '--all', '--json']).stdout,
+  const ready = itemsResult.parse(
+    JSON.parse(agentBacklog(home, alpha, ['ready', '--all', '--json']).stdout),
   ).items;
   assert.deepEqual(
-    ready.map((entry: { id: number; newlyReady: boolean }) => [
-      entry.id,
-      entry.newlyReady,
-    ]),
+    ready.map((entry) => [entry.id, entry.newlyReady]),
     [
       [3, true],
       [1, false],
@@ -1139,15 +1140,17 @@ test('after a schema-7 backlog opens, an until condition is met by its new id, i
   assert.notEqual(metByOldId.status, 0, metByOldId.stdout);
   assert.match(metByOldId.stderr, /40/);
   assert.equal(met.status, 0, met.stderr || met.stdout);
-  const shown = JSON.parse(
-    agentBacklog(home, alpha, ['items', 'inspect', '5', '--json']).stdout,
-  ).item;
-  assert.deepEqual(
-    [shown.id, shown.readiness, shown.conditions[0].met.note],
-    [5, 'ready', 'v2 is out'],
+  const { item: shown } = inspectedItemResult.parse(
+    JSON.parse(
+      agentBacklog(home, alpha, ['items', 'inspect', '5', '--json']).stdout,
+    ),
   );
+  assert.deepEqual([shown.id, shown.readiness], [5, 'ready']);
+  assert.partialDeepStrictEqual(shown.conditions[0], {
+    met: { note: 'v2 is out' },
+  });
   assert.equal(added.status, 0, added.stderr || added.stdout);
-  assert.equal(JSON.parse(added.stdout).item.id, 10);
+  assert.equal(itemResult.parse(JSON.parse(added.stdout)).item.id, 10);
 });
 
 test('an item added after the greatest item is removed does not take its id', async () => {
@@ -1157,20 +1160,18 @@ test('an item added after the greatest item is removed does not take its id', as
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
   const add = (title: string): number => {
-    const { item }: { item: { id: number } } = JSON.parse(
-      agentBacklog(home, alpha, [
-        'items',
-        'create',
-        '--title',
-        title,
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ]).stdout,
-    );
-    return item.id;
+    const added = agentBacklog(home, alpha, [
+      'items',
+      'create',
+      '--title',
+      title,
+      '--kind',
+      'debt',
+      '--work-type',
+      'internal',
+      '--json',
+    ]);
+    return itemResult.parse(JSON.parse(added.stdout)).item.id;
   };
   add('first');
   const removed = add('removed');
@@ -1194,23 +1195,20 @@ test('a condition added after the greatest condition is removed with its item do
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
   const addWaiting = (title: string) => {
-    const { item }: { item: { id: number; conditions: { id: number }[] } } =
-      JSON.parse(
-        agentBacklog(home, alpha, [
-          'items',
-          'create',
-          '--title',
-          title,
-          '--kind',
-          'debt',
-          '--work-type',
-          'internal',
-          '--event',
-          'a third copy appears',
-          '--json',
-        ]).stdout,
-      );
-    return item;
+    const added = agentBacklog(home, alpha, [
+      'items',
+      'create',
+      '--title',
+      title,
+      '--kind',
+      'debt',
+      '--work-type',
+      'internal',
+      '--event',
+      'a third copy appears',
+      '--json',
+    ]);
+    return inspectedItemResult.parse(JSON.parse(added.stdout)).item;
   };
   const removed = addWaiting('removed');
   agentBacklog(home, alpha, [
@@ -1274,17 +1272,13 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
 
   assert.equal(opened.status, 0, opened.stderr || opened.stdout);
   const events = (stdout: string) =>
-    JSON.parse(stdout)
-      .items.map(
-        (item: {
-          id: number;
-          sessionEvents: { action: string; atMs: number }[];
-        }) => [
-          item.id,
-          item.sessionEvents.map((event) => [event.action, event.atMs]),
-        ],
-      )
-      .sort(([a]: [number], [b]: [number]) => a - b);
+    sessionItemsResult
+      .parse(JSON.parse(stdout))
+      .items.sort((left, right) => left.id - right.id)
+      .map((item) => [
+        item.id,
+        item.sessionEvents.map((event) => [event.action, event.atMs]),
+      ]);
   assert.deepEqual(events(opened.stdout), [
     [1, [['add', 200]]],
     [
@@ -1295,16 +1289,14 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
       ],
     ],
   ]);
-  const doctor = JSON.parse(
-    agentBacklog(home, alpha, ['doctor', '--json']).stdout,
+  const doctor = doctorResult.parse(
+    JSON.parse(agentBacklog(home, alpha, ['doctor', '--json']).stdout),
   );
   assert.equal(doctor.ok, true, JSON.stringify(doctor));
   assert.deepEqual(
     doctor.checks
-      .filter((check: { label: string }) =>
-        ['Schema', 'Integrity'].includes(check.label),
-      )
-      .map((check: { detail: string }) => check.detail),
+      .filter((check) => ['Schema', 'Integrity'].includes(check.label))
+      .map((check) => check.detail),
     ['Version 9', 'PRAGMA integrity_check passed'],
   );
   const store = new BacklogRepository(directory);
@@ -1341,7 +1333,7 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
            FROM condition_tombstones`,
         )
         .all()
-        .map((row) => ({ ...row, content: JSON.parse(String(row.content)) })),
+        .map((row) => ({ ...row, content: parseJson(String(row.content)) })),
       [
         {
           condition_id: 5,
@@ -1363,12 +1355,10 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
     '--json',
   ]);
   assert.deepEqual(
-    JSON.parse(listed.stdout)
-      .items.map((item: { id: number; readiness: string }) => [
-        item.id,
-        item.readiness,
-      ])
-      .sort(([a]: [number], [b]: [number]) => a - b),
+    itemsResult
+      .parse(JSON.parse(listed.stdout))
+      .items.sort((left, right) => left.id - right.id)
+      .map((item) => [item.id, item.readiness]),
     [
       [1, 'ready'],
       [2, 'ready'],

@@ -37,7 +37,6 @@ import { runChecks } from '@agent-backlog/readiness';
 
 import {
   type CommandNode,
-  type GlobalOptions,
   type Renamed,
   backlogCommand,
   commandGroup,
@@ -77,6 +76,7 @@ import { DEFAULT_PORT, serve } from './serve.ts';
 import {
   collect,
   itemIds,
+  nonBlank,
   parseConditionId,
   parseConditionKind,
   parseConditionState,
@@ -107,7 +107,7 @@ const MUTATION_RESULT = (noun: string, outcomes: string) =>
   `{ "${noun}": {...}, "outcome": ${outcomes}, "next": [{ "command", "argv" }] }`;
 
 function itemFilters<Args extends unknown[], Opts extends OptionValues>(
-  command: Command<Args, Opts, GlobalOptions>,
+  command: Command<Args, Opts>,
 ) {
   return command
     .option('--kind <KIND>', 'Item kind', parseKind)
@@ -116,7 +116,7 @@ function itemFilters<Args extends unknown[], Opts extends OptionValues>(
 }
 
 function itemSearch<Args extends unknown[], Opts extends OptionValues>(
-  command: Command<Args, Opts, GlobalOptions>,
+  command: Command<Args, Opts>,
 ) {
   return command
     .option('-q, --query <TEXT>', 'Items containing every word')
@@ -127,7 +127,7 @@ function itemSearch<Args extends unknown[], Opts extends OptionValues>(
 }
 
 function conditionOptions<Args extends unknown[], Opts extends OptionValues>(
-  command: Command<Args, Opts, GlobalOptions>,
+  command: Command<Args, Opts>,
 ) {
   const none: string[] = [];
   const noIds: number[] = [];
@@ -298,10 +298,7 @@ export const COMMANDS: readonly CommandNode[] = [
         async run(invocation) {
           const { options, prompts, views, context } = invocation;
           prompts.requireInputs([
-            [
-              ['--title', '<TEXT>'],
-              options.title?.trim() ? options.title : undefined,
-            ],
+            [['--title', '<TEXT>'], nonBlank(options.title)],
             [['--kind', '<KIND>'], options.kind],
             [['--work-type', '<TYPE>'], options.workType],
           ]);
@@ -357,9 +354,10 @@ export const COMMANDS: readonly CommandNode[] = [
           const [id] = operands;
           const existing = await repository.get(id);
           const input: UpdateBacklogItem = {
-            repositoryId: options.repository
-              ? (await repository.getRepository(options.repository)).id
-              : undefined,
+            repositoryId: await optionalRepositoryId(
+              repository,
+              options.repository,
+            ),
             title: options.title,
             description: options.description,
             kind: options.kind,
@@ -821,9 +819,10 @@ export const COMMANDS: readonly CommandNode[] = [
     async run(invocation) {
       const { options, prompts, repository } = invocation;
       prompts.requireTerminal(['items', 'list']);
-      const repositoryId = options.repository
-        ? (await repository.getRepository(options.repository)).id
-        : undefined;
+      const repositoryId = await optionalRepositoryId(
+        repository,
+        options.repository,
+      );
       const searched = new SearchedItems(options);
       await exploreBacklog(
         repository,
@@ -851,6 +850,15 @@ export const COMMANDS: readonly CommandNode[] = [
   }),
 ];
 
+/** The repository that `--repository` names; none without it or with "". */
+async function optionalRepositoryId(
+  repository: Backlog,
+  selector: string | undefined,
+): Promise<number | undefined> {
+  if (selector === undefined || selector === '') return undefined;
+  return (await repository.getRepository(selector)).id;
+}
+
 /** The write as an event of the session that runs the CLI, if one does. */
 function writtenBy(
   { session }: Session,
@@ -864,7 +872,7 @@ function inspectItem(id: number): NextCommand {
 }
 
 /** A list result: no page follows, since every list is whole. */
-function list<Noun extends string, Value>(noun: Noun, values: Value[]) {
+function list<Value>(noun: string, values: Value[]) {
   return { [noun]: values, pagination: { next: null } };
 }
 

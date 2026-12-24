@@ -10,13 +10,8 @@ export async function exploreBacklog(
   repository: Backlog,
   matching: () => Promise<BacklogItem[]>,
 ): Promise<void> {
-  while (true) {
-    const items = await matching();
-    if (items.length === 0) {
-      clack.log.info('No backlog items match these filters.');
-      return;
-    }
-
+  let items = await matching();
+  while (items.length > 0) {
     const selectedId = await selectItem(items);
     if (selectedId === null || selectedId === EXIT_ID) return;
 
@@ -31,7 +26,9 @@ export async function exploreBacklog(
         item.status === 'open' ? 'done' : 'open',
       );
     }
+    items = await matching();
   }
+  clack.log.info('No backlog items match these filters.');
 }
 
 async function selectItem(items: BacklogItem[]): Promise<number | null> {

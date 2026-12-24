@@ -1,21 +1,28 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
-import {
-  type IncomingMessage,
-  type ServerResponse,
-  createServer,
-} from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { TcpEndpoint } from '@zukhruf/net';
+import { HttpServer } from '@zukhruf/net/http';
 import { open } from '@zukhruf/sqlite-open';
+import z from 'zod';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-import { cliUnderTest } from '../testing/cli-under-test.ts';
+import {
+  type ListedItem,
+  addedConditionsResult,
+  conditionResult,
+  conditionsResult,
+  doctorResult,
+  inspectedItemResult,
+  itemsResult,
+  parseJson,
+} from '../testing/cli-results.ts';
+import { cliUnderTest } from '../testing/tested-cli.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 
@@ -60,10 +67,10 @@ async function agentBacklog(
     status: child.exitCode,
     stdout,
     stderr,
-    json: () => JSON.parse(stdout),
+    json: () => parseJson(stdout),
     // The item of a read one or a mutation, and the items of a list.
-    item: () => JSON.parse(stdout).item,
-    items: () => JSON.parse(stdout).items,
+    item: () => inspectedItemResult.parse(JSON.parse(stdout)).item,
+    items: () => itemsResult.parse(JSON.parse(stdout)).items,
   };
 }
 
@@ -106,44 +113,34 @@ async function fakeRegistry(
   packages: Record<string, string[] | 500>,
 ): Promise<Registry> {
   const requests: string[] = [];
-  const server = createServer(
-    (request: IncomingMessage, response: ServerResponse) => {
-      const name = decodeURIComponent((request.url ?? '/').slice(1));
-      requests.push(name);
-      const versions = packages[name];
-      if (versions === 500) {
-        response.writeHead(500).end('registry failure');
-        return;
-      }
-      if (versions === undefined) {
-        response
-          .writeHead(404, { 'content-type': 'application/json' })
-          .end('{"error":"Not found"}');
-        return;
-      }
-      response.writeHead(200, { 'content-type': 'application/json' }).end(
-        JSON.stringify({
-          name,
-          'dist-tags': { latest: versions.at(-1) },
-          versions: Object.fromEntries(
-            versions.map((version) => [version, { name, version }]),
-          ),
-        }),
-      );
-    },
-  );
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  assert.ok(address !== null && typeof address === 'object');
-  const { port } = address;
+  const server = await new HttpServer((request, response) => {
+    const name = decodeURIComponent((request.url ?? '/').slice(1));
+    requests.push(name);
+    const versions = packages[name];
+    if (versions === 500) {
+      response.writeHead(500).end('registry failure');
+      return;
+    }
+    if (versions === undefined) {
+      response
+        .writeHead(404, { 'content-type': 'application/json' })
+        .end('{"error":"Not found"}');
+      return;
+    }
+    response.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        name,
+        'dist-tags': { latest: versions.at(-1) },
+        versions: Object.fromEntries(
+          versions.map((version) => [version, { name, version }]),
+        ),
+      }),
+    );
+  }).serve(new TcpEndpoint());
   return {
-    url: `http://127.0.0.1:${port}/`,
+    url: `${server.origin}/`,
     requests,
-    close: async () => {
-      server.close();
-      await once(server, 'close');
-    },
+    close: () => server[Symbol.asyncDispose](),
   };
 }
 
@@ -172,7 +169,7 @@ async function register(root: string, directory: string) {
   assert.equal(created.status, 0, created.stderr);
 }
 
-function readyIds(entries: { id: number; readiness: string }[]) {
+function readyIds(entries: ListedItem[]) {
   return entries
     .filter((entry) => entry.readiness === 'ready')
     .map((entry) => entry.id);
@@ -199,7 +196,7 @@ test('an item with no conditions is ready, and an item blocked by an open item w
 
   assert.equal(blocked.readiness, 'waiting');
   assert.deepEqual(
-    before.map((entry: { id: number }) => entry.id),
+    before.map((entry) => entry.id),
     [blocker.id],
   );
   assert.deepEqual(readyIds(after), [blocked.id]);
@@ -316,17 +313,19 @@ test('a published condition is met when npm has a version in the range, and not 
     ).item();
 
     assert.equal(inRange.readiness, 'ready');
-    assert.equal(inRange.conditions[0].state, 'met');
-    assert.match(inRange.conditions[0].check.detail, /1\.2\.0/);
+    const [satisfied] = inRange.conditions;
+    assert.equal(satisfied?.state, 'met');
+    assert.equal(satisfied.kind, 'published');
+    assert.match(satisfied.check?.detail ?? '', /1\.2\.0/);
     assert.equal(aboveRange.readiness, 'waiting');
-    assert.equal(aboveRange.conditions[0].state, 'not-met');
+    assert.equal(aboveRange.conditions[0]?.state, 'not-met');
     assert.equal(missing.readiness, 'waiting');
-    assert.equal(missing.conditions[0].state, 'not-met');
+    assert.equal(missing.conditions[0]?.state, 'not-met');
     const entries = (
       await agentBacklog(root, repo, ['ready'], registry)
     ).items();
     assert.deepEqual(
-      entries.map((entry: { id: number }) => entry.id),
+      entries.map((entry) => entry.id),
       [inRange.id],
     );
   } finally {
@@ -359,15 +358,18 @@ test('a published check that npm cannot answer is unknown, ready shows it apart,
     ).items();
 
     assert.equal(item.readiness, 'unknown');
-    assert.equal(item.conditions[0].state, 'unknown');
+    assert.equal(item.conditions[0]?.state, 'unknown');
     assert.deepEqual(
-      entries.map((entry: { id: number; readiness: string }) => [
-        entry.id,
-        entry.readiness,
-      ]),
+      entries.map((entry) => [entry.id, entry.readiness]),
       [[item.id, 'unknown']],
     );
-    assert.equal(entries[0].unknownConditions[0].packageName, '@fake/broken');
+    assert.deepEqual(
+      z
+        .array(z.looseObject({ packageName: z.string() }))
+        .parse(entries[0]?.unknownConditions)
+        .map((condition) => condition.packageName),
+      ['@fake/broken'],
+    );
     assert.equal(requestsAfterAdd, 1);
     assert.equal(
       registry.requests.filter((name) => name === '@fake/broken').length,
@@ -414,7 +416,7 @@ test('a clean condition waits while a matching file is changed or new, ignores f
   ).item();
 
   assert.equal(changed.readiness, 'waiting');
-  assert.equal(changed.conditions[0].state, 'not-met');
+  assert.equal(changed.conditions[0]?.state, 'not-met');
   assert.equal(untracked.readiness, 'waiting');
   assert.equal(unrelated.readiness, 'ready');
   assert.equal(afterCommit.readiness, 'ready');
@@ -435,7 +437,7 @@ test('a clean condition on a repository whose checkout is gone is unknown, not m
   ).item();
 
   assert.equal(item.readiness, 'unknown');
-  assert.equal(item.conditions[0].state, 'unknown');
+  assert.equal(item.conditions[0]?.state, 'unknown');
 });
 
 test('an until condition waits until someone marks it met, and keeps the note', async () => {
@@ -451,25 +453,29 @@ test('an until condition waits until someone marks it met, and keeps the note', 
       add('extract', '--event', 'a third copy appears'),
     )
   ).item();
+  const [event] = item.conditions;
+  assert.ok(event);
 
-  const resolved = (
-    await agentBacklog(root, repo, [
-      'conditions',
-      'resolve',
-      String(item.conditions[0].id),
-      '--message',
-      'packages/x is the third copy',
-    ])
-  ).json();
+  const resolved = await agentBacklog(root, repo, [
+    'conditions',
+    'resolve',
+    String(event.id),
+    '--message',
+    'packages/x is the third copy',
+  ]);
   const met = (
     await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
   ).item();
 
   assert.equal(item.readiness, 'waiting');
-  assert.equal(resolved.outcome, 'resolved');
-  assert.equal(resolved.condition.met.note, 'packages/x is the third copy');
+  assert.partialDeepStrictEqual(resolved.json(), {
+    outcome: 'resolved',
+    condition: { met: { note: 'packages/x is the third copy' } },
+  });
   assert.equal(met.readiness, 'ready');
-  assert.equal(met.conditions[0].met.note, 'packages/x is the third copy');
+  assert.partialDeepStrictEqual(met.conditions[0], {
+    met: { note: 'packages/x is the third copy' },
+  });
 });
 
 test('an until condition marked met a second time is refused and keeps the first note', async () => {
@@ -481,7 +487,9 @@ test('an until condition marked met a second time is refused and keeps the first
   const item = (
     await agentBacklog(root, repo, add('extract', '--event', 'a third copy'))
   ).item();
-  const conditionId = item.conditions[0].id;
+  const [event] = item.conditions;
+  assert.ok(event);
+  const conditionId = event.id;
   await agentBacklog(root, repo, [
     'conditions',
     'resolve',
@@ -490,15 +498,13 @@ test('an until condition marked met a second time is refused and keeps the first
     'first',
   ]);
 
-  const same = (
-    await agentBacklog(root, repo, [
-      'conditions',
-      'resolve',
-      String(conditionId),
-      '--message',
-      'first',
-    ])
-  ).json();
+  const same = await agentBacklog(root, repo, [
+    'conditions',
+    'resolve',
+    String(conditionId),
+    '--message',
+    'first',
+  ]);
   const again = await agentBacklog(root, repo, [
     'conditions',
     'resolve',
@@ -507,10 +513,10 @@ test('an until condition marked met a second time is refused and keeps the first
     'second',
   ]);
 
-  assert.equal(same.outcome, 'unchanged');
+  assert.partialDeepStrictEqual(same.json(), { outcome: 'unchanged' });
   assert.equal(again.status, 1);
   assert.equal(again.stdout, '');
-  assert.deepEqual(JSON.parse(again.stderr), {
+  assert.deepEqual(parseJson(again.stderr), {
     status: 'error',
     reason: 'condition_already_met',
     message: `Until condition #${conditionId} is already met.`,
@@ -520,7 +526,9 @@ test('an until condition marked met a second time is refused and keeps the first
   const shown = (
     await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
   ).item();
-  assert.equal(shown.conditions[0].met.note, 'first');
+  assert.partialDeepStrictEqual(shown.conditions[0], {
+    met: { note: 'first' },
+  });
 });
 
 test('a blocked-by condition on an item that does not exist is refused as not found and stores nothing', async () => {
@@ -569,41 +577,46 @@ test('a decision waits among the open decisions until the user answers, and the 
     'not-met',
   ];
 
-  const asked = (
-    await agentBacklog(root, repo, [
-      'conditions',
-      'add',
-      String(item.id),
-      '--question',
-      'Make ContextEngine take a clock now?',
-    ])
-  ).json();
-  const queue = (await agentBacklog(root, repo, openDecisions)).json()
-    .conditions;
+  const asked = addedConditionsResult.parse(
+    (
+      await agentBacklog(root, repo, [
+        'conditions',
+        'add',
+        String(item.id),
+        '--question',
+        'Make ContextEngine take a clock now?',
+      ])
+    ).json(),
+  );
+  const [question] = asked.conditions;
+  assert.ok(question);
+  const queue = conditionsResult.parse(
+    (await agentBacklog(root, repo, openDecisions)).json(),
+  ).conditions;
   await agentBacklog(root, repo, [
     'conditions',
     'resolve',
-    String(asked.conditions[0].id),
+    String(question.id),
     '--message',
     answer,
   ]);
   const decided = (
     await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
   ).item();
-  const queueAfter = (await agentBacklog(root, repo, openDecisions)).json()
-    .conditions;
+  const queueAfter = conditionsResult.parse(
+    (await agentBacklog(root, repo, openDecisions)).json(),
+  ).conditions;
 
   assert.equal(asked.outcome, 'added');
   assert.equal(asked.item.readiness, 'waiting');
   assert.deepEqual(
-    queue.map((decision: { itemId: number; question: string }) => [
-      decision.itemId,
-      decision.question,
-    ]),
+    queue.map((decision) => [decision.itemId, decision.question]),
     [[item.id, 'Make ContextEngine take a clock now?']],
   );
   assert.equal(decided.readiness, 'ready');
-  assert.equal(decided.conditions[0].answer.text, answer);
+  assert.partialDeepStrictEqual(decided.conditions[0], {
+    answer: { text: answer },
+  });
   assert.deepEqual(queueAfter, []);
 });
 
@@ -617,15 +630,19 @@ test('ready marks the items that became ready since the last ready', async () =>
   const held = (
     await agentBacklog(root, repo, add('held', '--event', 'the release ships'))
   ).item();
-  const newly = (entries: { id: number; newlyReady: boolean }[]) =>
-    entries.filter((entry) => entry.newlyReady).map((entry) => entry.id);
+  const [release] = held.conditions;
+  assert.ok(release);
+  const newly = (entries: ListedItem[]) =>
+    entries
+      .filter((entry) => entry.newlyReady === true)
+      .map((entry) => entry.id);
 
   const first = (await agentBacklog(root, repo, ['ready'])).items();
   const second = (await agentBacklog(root, repo, ['ready'])).items();
   await agentBacklog(root, repo, [
     'conditions',
     'resolve',
-    String(held.conditions[0].id),
+    String(release.id),
     '--message',
     'shipped',
   ]);
@@ -634,7 +651,10 @@ test('ready marks the items that became ready since the last ready', async () =>
   assert.deepEqual(newly(first), [free.id]);
   assert.deepEqual(newly(second), []);
   assert.deepEqual(newly(third), [held.id]);
-  assert.deepEqual(readyIds(third).sort(), [free.id, held.id].sort());
+  assert.deepEqual(
+    readyIds(third).sort((left, right) => left - right),
+    [free.id, held.id].sort((left, right) => left - right),
+  );
 });
 
 test('items list shows the readiness of every item and hides none, done items included', async () => {
@@ -654,14 +674,8 @@ test('items list shows the readiness of every item and hides none, done items in
 
   assert.deepEqual(
     items
-      .map((item: { id: number; readiness: string }) => [
-        item.id,
-        item.readiness,
-      ])
-      .sort(
-        ([first]: [number, string], [second]: [number, string]) =>
-          first - second,
-      ),
+      .toSorted((left, right) => left.id - right.id)
+      .map((item) => [item.id, item.readiness]),
     [
       [done.id, 'done'],
       [waiting.id, 'waiting'],
@@ -738,39 +752,30 @@ test('doctor reports a missing package, an unreadable checkout, a condition not 
 
     const report = await agentBacklog(root, repo, ['doctor'], registry);
 
-    const checks = Object.fromEntries(
-      report
-        .json()
-        .checks.map(
-          (check: { label: string; status: string; detail: string }) => [
-            check.label,
-            check,
-          ],
-        ),
-    );
-    assert.equal(checks['Published conditions'].status, 'warn');
+    const { checks } = doctorResult.parse(report.json());
+    const namedCheck = (label: string) => {
+      const found = checks.find((check) => check.label === label);
+      assert.ok(found, `doctor has no check "${label}"`);
+      return found;
+    };
+    const publishedCheck = namedCheck('Published conditions');
+    const cleanCheck = namedCheck('Clean conditions');
+    const waitCheck = namedCheck('Long waits');
+    const proseCheck = namedCheck('Trigger prose');
+    assert.equal(publishedCheck.status, 'warn');
     assert.match(
-      checks['Published conditions'].detail,
+      publishedCheck.detail,
       new RegExp(`@fake/missing.*#${missing.id}\\b`),
     );
-    assert.doesNotMatch(checks['Published conditions'].detail, /@fake\/pkg/);
-    assert.equal(checks['Clean conditions'].status, 'warn');
+    assert.doesNotMatch(publishedCheck.detail, /@fake\/pkg/);
+    assert.equal(cleanCheck.status, 'warn');
+    assert.match(cleanCheck.detail, new RegExp(`#${cleanGone.id} names gone`));
+    assert.equal(waitCheck.status, 'warn');
+    assert.match(waitCheck.detail, new RegExp(`#${old.id} \\(until\\)`));
+    assert.doesNotMatch(waitCheck.detail, new RegExp(`#${missing.id}\\b`));
+    assert.equal(proseCheck.status, 'warn');
     assert.match(
-      checks['Clean conditions'].detail,
-      new RegExp(`#${cleanGone.id} names gone`),
-    );
-    assert.equal(checks['Long waits'].status, 'warn');
-    assert.match(
-      checks['Long waits'].detail,
-      new RegExp(`#${old.id} \\(until\\)`),
-    );
-    assert.doesNotMatch(
-      checks['Long waits'].detail,
-      new RegExp(`#${missing.id}\\b`),
-    );
-    assert.equal(checks['Trigger prose'].status, 'warn');
-    assert.match(
-      checks['Trigger prose'].detail,
+      proseCheck.detail,
       new RegExp(`1 open item says .*: #${prose.id}$`),
     );
   } finally {
@@ -801,20 +806,24 @@ test('removing a met published condition leaves readiness to the conditions that
       )
     ).item();
     const published = item.conditions.find(
-      (condition: { kind: string }) => condition.kind === 'published',
+      (condition) => condition.kind === 'published',
     );
+    assert.ok(published);
     const event = item.conditions.find(
-      (condition: { kind: string }) => condition.kind === 'until',
+      (condition) => condition.kind === 'until',
     );
+    assert.ok(event);
 
-    const removed = (
-      await agentBacklog(
-        root,
-        repo,
-        ['conditions', 'remove', String(published.id)],
-        registry,
-      )
-    ).json();
+    const removed = conditionResult.parse(
+      (
+        await agentBacklog(
+          root,
+          repo,
+          ['conditions', 'remove', String(published.id)],
+          registry,
+        )
+      ).json(),
+    );
     const stillWaiting = (
       await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
     ).item();
@@ -849,9 +858,7 @@ test('removing a met published condition leaves readiness to the conditions that
     assert.deepEqual(
       {
         readiness: stillWaiting.readiness,
-        kinds: stillWaiting.conditions.map(
-          (condition: { kind: string }) => condition.kind,
-        ),
+        kinds: stillWaiting.conditions.map((condition) => condition.kind),
       },
       { readiness: 'waiting', kinds: ['until'] },
     );

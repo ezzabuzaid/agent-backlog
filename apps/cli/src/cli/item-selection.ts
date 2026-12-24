@@ -9,6 +9,7 @@ import type {
 } from '@agent-backlog/backlog';
 
 import { invalidArguments } from './errors.ts';
+import { nonBlank } from './values.ts';
 
 export const SIMILAR_LIMIT = 10;
 
@@ -44,9 +45,9 @@ export class SearchedItems {
   /** Throws when the options name the items in two ways. */
   select(): SearchSelection {
     const { item, limit } = this.#options;
-    const words = this.#options.query?.trim();
-    const similar = this.#options.similar?.trim();
-    if (words && similar) {
+    const words = nonBlank(this.#options.query);
+    const similar = nonBlank(this.#options.similar);
+    if (words !== undefined && similar !== undefined) {
       throw invalidArguments(
         'Use either --query or --similar, not both.',
         '--query',
@@ -54,17 +55,17 @@ export class SearchedItems {
       );
     }
     if (item !== undefined) {
-      if (words || similar) {
+      if (words !== undefined || similar !== undefined) {
         throw invalidArguments(
           'Use either --item or a search, not both.',
           '--item',
-          words ? '--query' : '--similar',
+          words === undefined ? '--similar' : '--query',
         );
       }
       return { kind: 'ids', ids: item };
     }
-    if (words) return { kind: 'keywords', words };
-    if (similar) {
+    if (words !== undefined) return { kind: 'keywords', words };
+    if (similar !== undefined) {
       return { kind: 'similar', text: similar, limit: limit ?? SIMILAR_LIMIT };
     }
     return { kind: 'filters' };

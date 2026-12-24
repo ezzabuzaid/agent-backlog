@@ -61,10 +61,7 @@ export function rootCommand() {
     .option('--no-color', 'No color in the output');
 }
 
-export type GlobalOptions = ReturnType<ReturnType<typeof rootCommand>['opts']>;
-
-/** A command before it declares its operands and options. */
-type Bare = Command<[], Record<never, never>, GlobalOptions>;
+type GlobalOptions = ReturnType<ReturnType<typeof rootCommand>['opts']>;
 
 /**
  * The highest consent a command's effect can need (vercel.com/design/cli,
@@ -92,6 +89,8 @@ export type ContextName = keyof Contexts;
 /** The words of one run, after the bin. */
 interface Run {
   readonly argv: readonly string[];
+  /** The options of every command, once commander parsed the words. */
+  readonly globals: () => GlobalOptions;
   /** The command lines of the old grammar and the paths that replaced them. */
   readonly renamed: Renamed;
 }
@@ -107,9 +106,8 @@ export interface CommandNode {
 
 interface Invocation<Args extends unknown[], Opts extends OptionValues> {
   readonly operands: Args;
-  readonly options: ReturnType<
-    Command<Args, Opts, GlobalOptions>['optsWithGlobals']
-  >;
+  /** The options that the command declares, not those of every command. */
+  readonly options: Opts;
   readonly modes: Modes;
   readonly prompts: Prompts;
   /** The Claude Code session that runs the CLI; none outside Claude Code. */
@@ -117,7 +115,7 @@ interface Invocation<Args extends unknown[], Opts extends OptionValues> {
   /** The words of the run after the bin, for a next command. */
   readonly argv: readonly string[];
   /** Asks the consent of the request's tier, or `--yes` gives it. */
-  confirm(request: Confirmation): Promise<void>;
+  readonly confirm: (request: Confirmation) => Promise<void>;
 }
 
 interface BacklogInvocation<
@@ -143,7 +141,7 @@ interface CommandSpec<Args extends unknown[], Opts extends OptionValues> {
   /** Run when its group is given without a command, as `items` runs `items list`. */
   readonly isDefault?: true;
   /** Its operands and its own options; another command's option is unknown here. */
-  declare(command: Bare): Command<Args, Opts, GlobalOptions>;
+  declare(command: Command): Command<Args, Opts>;
 }
 
 interface BacklogCommandSpec<
@@ -205,7 +203,12 @@ export function standaloneCommand<
   Args extends unknown[],
   Opts extends OptionValues,
 >(spec: StandaloneCommandSpec<Args, Opts>): CommandNode {
-  return leaf(spec, 'none', () => {}, spec.run);
+  return leaf(
+    spec,
+    'none',
+    () => {},
+    (invocation) => spec.run(invocation),
+  );
 }
 
 /**
@@ -334,8 +337,9 @@ function leaf<Args extends unknown[], Opts extends OptionValues>(
     summary: spec.summary,
     inMenu: true,
     attach(parent, run) {
-      const bare: Bare = new Command(spec.name);
-      const command = spec.declare(bare.description(spec.summary));
+      const command = spec.declare(
+        new Command(spec.name).description(spec.summary),
+      );
       addContextOptions(command);
       if (spec.consent !== 'ordinary') {
         command.option('-y, --yes', 'Confirm without a prompt');
@@ -348,20 +352,21 @@ function leaf<Args extends unknown[], Opts extends OptionValues>(
         isDefault: spec.isDefault === true,
       });
       command.action(async () => {
-        const options = command.optsWithGlobals();
-        if (!options.color) process.env.NO_COLOR = '1';
-        const modes = resolveModes(options);
+        const globals = run.globals();
+        if (!globals.color) process.env.NO_COLOR = '1';
+        const modes = resolveModes(globals);
         const prompts = new Prompts(modes.interactive, run.argv);
         const yes = command.getOptionValue('yes') === true;
         const { consent } = spec;
+        const session = process.env.CLAUDE_CODE_SESSION_ID;
         await execute(
           {
             operands: command.processedArgs,
-            options,
+            options: command.opts(),
             modes,
             prompts,
             argv: run.argv,
-            session: process.env.CLAUDE_CODE_SESSION_ID || undefined,
+            session: session === '' ? undefined : session,
             confirm: async (request) => {
               if (rank(request.tier) > rank(consent)) {
                 throw new Error(
@@ -400,7 +405,6 @@ export async function runProgram(
   },
   argv: readonly string[],
 ): Promise<void> {
-  const run: Run = { argv, renamed: program.renamed };
   // The machine help is one JSON document, so the prose stays out of it.
   const root = rootCommand().addHelpText('after', () =>
     argv.includes('--json') ? '' : program.helpText,
@@ -409,6 +413,11 @@ export async function runProgram(
     'help [command]',
     'Help for a command; with --json, every command as data',
   );
+  const run: Run = {
+    argv,
+    globals: () => root.opts(),
+    renamed: program.renamed,
+  };
   owned(root, run);
   for (const node of program.commands) node.attach(root, run);
   root.action(async () => {
@@ -439,7 +448,9 @@ export async function runProgram(
 function owned(command: CommandUnknownOpts, run: Run) {
   command
     .configureOutput({
-      writeOut: (text) => process.stdout.write(text),
+      writeOut: (text) => {
+        process.stdout.write(text);
+      },
       writeErr: () => {},
       outputError: () => {},
     })
@@ -647,8 +658,8 @@ function unknownCommand(
 function commandPath(command: CommandUnknownOpts): string[] {
   const path: string[] = [];
   for (
-    let current: CommandUnknownOpts | null = command;
-    current?.parent;
+    let current = command;
+    current.parent !== null;
     current = current.parent
   ) {
     path.unshift(current.name());
@@ -666,8 +677,9 @@ function openBacklog(access: 'read-write' | 'read-only'): {
   search: ItemSearch;
   views: BacklogViews;
 } & Disposable {
-  if (process.env.AGENT_BACKLOG_URL) {
-    const remote = new RemoteBacklog(process.env.AGENT_BACKLOG_URL);
+  const url = process.env.AGENT_BACKLOG_URL;
+  if (url !== undefined && url !== '') {
+    const remote = new RemoteBacklog(url);
     return {
       repository: remote,
       search: remote.search,

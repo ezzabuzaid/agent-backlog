@@ -231,7 +231,8 @@ function formatItem(item: BacklogItem): string {
   ];
 
   if (item.description) lines.push('', item.description);
-  if (item.source) lines.push('', `Source: ${item.source}`);
+  if (item.source !== null && item.source !== '')
+    lines.push('', `Source: ${item.source}`);
 
   return lines.join('\n');
 }

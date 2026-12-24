@@ -6,8 +6,14 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import z from 'zod';
 
-import { cliUnderTest } from '../testing/cli-under-test.ts';
+import {
+  errorResult,
+  itemResult,
+  itemsResult,
+} from '../testing/cli-results.ts';
+import { cliUnderTest } from '../testing/tested-cli.ts';
 
 const CLI = cliUnderTest(import.meta.url);
 
@@ -48,7 +54,7 @@ function add(home: string, cwd: string, title: string) {
     '--json',
   ]);
   assert.equal(added.status, 0, added.stdout);
-  return JSON.parse(added.stdout).item.id;
+  return itemResult.parse(JSON.parse(added.stdout)).item.id;
 }
 
 test('items list --query lists the items of the search index with their filters', async () => {
@@ -82,15 +88,16 @@ test('items list --query lists the items of the search index with their filters'
 
   assert.equal(everywhere.status, 0, everywhere.stdout);
   assert.deepEqual(
-    JSON.parse(everywhere.stdout)
-      .items.map((item: { id: number }) => item.id)
-      .sort(),
-    [inAlpha, inBeta].sort(),
+    itemsResult
+      .parse(JSON.parse(everywhere.stdout))
+      .items.map((item) => item.id)
+      .sort((left, right) => left - right),
+    [inAlpha, inBeta].sort((left, right) => left - right),
   );
   assert.deepEqual(
-    JSON.parse(inRepository.stdout).items.map(
-      (item: { id: number }) => item.id,
-    ),
+    itemsResult
+      .parse(JSON.parse(inRepository.stdout))
+      .items.map((item) => item.id),
     [inBeta],
   );
 });
@@ -114,7 +121,10 @@ test('items list --similar with no embedding server fails and names AGENT_BACKLO
 
   assert.equal(similar.status, 2);
   assert.equal(similar.stdout, '');
-  assert.equal(JSON.parse(similar.stderr).reason, 'embedding_server_required');
+  assert.equal(
+    errorResult.parse(JSON.parse(similar.stderr)).reason,
+    'embedding_server_required',
+  );
   assert.match(
     similar.stderr,
     /--similar needs AGENT_BACKLOG_EMBEDDING_URL: the OpenAI-compatible base URL, such as http:\/\/127\.0\.0\.1:8080\/v1, of a llama\.cpp server that serves Qwen\/Qwen3-Embedding-0\.6B-GGUF:Q8_0 with --embeddings --pooling last\./,
@@ -157,7 +167,10 @@ test('items list refuses --query with --similar and --limit below 1, and -n alon
   assert.equal(both.status, 2);
   assert.match(both.stderr, /Use either --query or --similar, not both\./);
   assert.equal(limitAlone.status, 0, limitAlone.stderr);
-  assert.equal(JSON.parse(limitAlone.stdout).items.length, 1);
+  assert.equal(
+    itemsResult.parse(JSON.parse(limitAlone.stdout)).items.length,
+    1,
+  );
   assert.equal(zero.status, 2);
   assert.match(zero.stderr, /--limit takes a positive whole number; got "0"\./);
 });
@@ -185,7 +198,7 @@ test('items list --query lists the best match first', async () => {
   ]);
 
   assert.deepEqual(
-    JSON.parse(found.stdout).items.map((item: { id: number }) => item.id),
+    itemsResult.parse(JSON.parse(found.stdout)).items.map((item) => item.id),
     [best, medium, worst],
   );
 });
@@ -223,18 +236,17 @@ test('items list --item lists the items of the ids in any repository and status,
   ]);
 
   assert.equal(listed.status, 0, listed.stderr);
-  const items: { id: number }[] = JSON.parse(listed.stdout).items;
+  const { items } = itemsResult.parse(JSON.parse(listed.stdout));
   assert.deepEqual(
-    items.map((item) => item.id).sort(),
-    [inAlpha, inBeta].sort(),
+    items.map((item) => item.id).sort((left, right) => left - right),
+    [inAlpha, inBeta].sort((left, right) => left - right),
   );
   assert.deepEqual(
     items.toSorted((left, right) => left.id - right.id),
-    JSON.parse(everything.stdout)
-      .items.filter((item: { id: number }) => item.id !== unasked)
-      .toSorted(
-        (left: { id: number }, right: { id: number }) => left.id - right.id,
-      ),
+    itemsResult
+      .parse(JSON.parse(everything.stdout))
+      .items.filter((item) => item.id !== unasked)
+      .toSorted((left, right) => left.id - right.id),
   );
 });
 
@@ -254,13 +266,13 @@ test('items list --item with an existing and a missing ID exits 0 and lists only
     '--json',
   ]);
 
-  const result = JSON.parse(listed.stdout);
+  const result = itemsResult.parse(JSON.parse(listed.stdout));
   assert.deepEqual(
     {
       status: listed.status,
       stderr: listed.stderr,
-      keys: Object.keys(result),
-      ids: result.items.map((item: { id: number }) => item.id),
+      keys: Object.keys(z.looseObject({}).parse(JSON.parse(listed.stdout))),
+      ids: result.items.map((item) => item.id),
       pagination: result.pagination,
     },
     {
@@ -312,14 +324,15 @@ test('items list --item keeps only the ids within --repository and --status', as
   ]);
 
   assert.deepEqual(
-    JSON.parse(inBeta.stdout).items.map((item: { id: number }) => item.id),
+    itemsResult.parse(JSON.parse(inBeta.stdout)).items.map((item) => item.id),
     [openInBeta],
   );
   assert.deepEqual(
-    JSON.parse(open.stdout)
-      .items.map((item: { id: number }) => item.id)
-      .sort(),
-    [openInAlpha, openInBeta].sort(),
+    itemsResult
+      .parse(JSON.parse(open.stdout))
+      .items.map((item) => item.id)
+      .sort((left, right) => left - right),
+    [openInAlpha, openInBeta].sort((left, right) => left - right),
   );
 });
 
@@ -363,43 +376,31 @@ test('items list --item with an id that is no positive whole number, a search or
     '--json',
   ]);
 
-  for (const [run, message, fields] of [
+  assert.deepEqual(
+    [notAnId, zero, withSearch, withSession],
     [
-      notAnId,
-      '--item takes positive item IDs separated by commas; got "12,#13".',
-      ['--item'],
-    ],
-    [
-      zero,
-      '--item takes positive item IDs separated by commas; got "0".',
-      ['--item'],
-    ],
-    [
-      withSearch,
-      'Use either --item or a search, not both.',
-      ['--item', '--query'],
-    ],
-    [
-      withSession,
-      'Use either --session or --item, not both.',
-      ['--session', '--item'],
-    ],
-  ] as const) {
-    assert.deepEqual(
-      { status: run.status, stdout: run.stdout, stderr: run.stderr },
-      {
-        status: 2,
-        stdout: '',
-        stderr: `${JSON.stringify({
-          status: 'error',
-          reason: 'invalid_arguments',
-          message,
-          data: { fields },
-          next: [],
-        })}\n`,
-      },
-    );
-  }
+      [
+        '--item takes positive item IDs separated by commas; got "12,#13".',
+        ['--item'],
+      ],
+      [
+        '--item takes positive item IDs separated by commas; got "0".',
+        ['--item'],
+      ],
+      ['Use either --item or a search, not both.', ['--item', '--query']],
+      ['Use either --session or --item, not both.', ['--session', '--item']],
+    ].map(([message, fields]) => ({
+      status: 2,
+      stdout: '',
+      stderr: `${JSON.stringify({
+        status: 'error',
+        reason: 'invalid_arguments',
+        message,
+        data: { fields },
+        next: [],
+      })}\n`,
+    })),
+  );
 });
 
 test('items list --json exits quietly with 141 when its reader closes the pipe early', async () => {
@@ -420,9 +421,11 @@ test('items list --json exits quietly with 141 when its reader closes the pipe e
   );
   child.stdout.destroy();
   let stderr = '';
-  child.stderr.setEncoding('utf8').on('data', (chunk) => (stderr += chunk));
-  const [code] = await once(child, 'close');
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    stderr += chunk;
+  });
+  const closed: unknown[] = await once(child, 'close');
 
-  assert.equal(code, 141);
+  assert.equal(closed[0], 141);
   assert.equal(stderr, '');
 });

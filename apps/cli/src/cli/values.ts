@@ -14,6 +14,12 @@ import {
 
 import { invalidArguments } from './errors.ts';
 
+/** The text without its outer whitespace; none when nothing else is in it. */
+export function nonBlank(text: string | undefined): string | undefined {
+  const trimmed = text?.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
 // The parsers of operand and option values: each gives the typed value or
 // fails with invalid_arguments before the command does any work.
 
