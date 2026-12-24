@@ -1,6 +1,6 @@
 # Code copied from memory-curator
 
-`indexCollection` runs its elt pipeline inside a `SingleFlight` over a `SocketStore` of `@zukhruf/single-flight`, so callers that index one file at once share one load (#8142). memory-curator already does this for its index of memories. This project keeps its own copy of the wiring, and does not share it with memory-curator.
+`buildIndex`, which `indexCollection` (words) and `indexVectors` (meaning) call, runs its elt pipeline inside a `SingleFlight` over a `SocketStore` of `@zukhruf/single-flight`, so callers that index one file at once share one load (#8142). memory-curator already does this for its index of memories. This project keeps its own copy of the wiring, and does not share it with memory-curator.
 
 The reason is the Rule of Three. It counts places, not packages. This is the second place, so the wiring is copied, and it is extracted only when a third place needs it. Until then, mirror every fix in both copies and name both files in the commit.
 
@@ -8,7 +8,7 @@ The source is in the agent-plugin repository, `apps/personal/skills/memory-curat
 
 ## What was copied
 
-| memory-curator (`MemoryIndex`)                                                      | This project (`indexCollection`)       |
+| memory-curator (`MemoryIndex`)                                                      | This project (`buildIndex`)            |
 | ----------------------------------------------------------------------------------- | -------------------------------------- |
 | `refresh`: a `SocketStore` for each call, disposed when its flight ends             | the same                               |
 | `refresh`: the folder `flights` beside the index file                               | `flights` in `output/cache/elt/`       |
