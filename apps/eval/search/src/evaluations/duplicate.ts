@@ -5,14 +5,20 @@ import sameWork from '../judges/same-work-haiku.ts';
 import { pairMeasures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
+import { anyWordWindowsGrid } from '../systems/any-word-windows-bm25-grid.ts';
 import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
+import anyWordWindowsSum from '../systems/any-word-windows-sum.ts';
+import anyWordWindowsTokenizers from '../systems/any-word-windows-tokenizers.ts';
 import anyWordWindowsTrigram from '../systems/any-word-windows-trigram.ts';
 import anyWordWindows from '../systems/any-word-windows.ts';
 import anyWord from '../systems/any-word.ts';
 import { anyWordGrid } from '../systems/bm25-grid.ts';
 import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
+import everyWordFirstWindowsWeight2 from '../systems/every-word-first-windows-weight-2.ts';
+import everyWordFirstWindows from '../systems/every-word-first-windows.ts';
 import merged from '../systems/merged.ts';
+import mixTitlePhrase from '../systems/mix-title-phrase.ts';
 import phraseBoost from '../systems/phrase-boost.ts';
 import searchPorter from '../systems/search-porter.ts';
 import searchTrigram from '../systems/search-trigram.ts';
@@ -79,7 +85,13 @@ export default {
     'title-weight-3': titleWeight3,
     'title-weight-5': titleWeight5,
     'title-weight-10': titleWeight10,
+    'mix-title-phrase': mixTitlePhrase,
+    'every-word-first-windows': everyWordFirstWindows,
+    'every-word-first-windows-weight-2': everyWordFirstWindowsWeight2,
+    'any-word-windows-tokenizers': anyWordWindowsTokenizers,
+    'any-word-windows-sum': anyWordWindowsSum,
     ...anyWordGrid,
+    ...anyWordWindowsGrid,
   },
   depth: 100,
   pool: { depth: 10 },

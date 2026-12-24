@@ -5,13 +5,18 @@ import umbrela from '../judges/umbrela-haiku.ts';
 import { gradedMeasures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
+import { anyWordWindowsGrid } from '../systems/any-word-windows-bm25-grid.ts';
 import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
+import anyWordWindowsSum from '../systems/any-word-windows-sum.ts';
+import anyWordWindowsTokenizers from '../systems/any-word-windows-tokenizers.ts';
 import anyWordWindowsTrigram from '../systems/any-word-windows-trigram.ts';
 import anyWordWindows from '../systems/any-word-windows.ts';
 import anyWord from '../systems/any-word.ts';
 import { everyWordGrid } from '../systems/bm25-grid.ts';
 import commonTerms001 from '../systems/common-terms-0.01.ts';
 import commonTerms005 from '../systems/common-terms-0.05.ts';
+import everyWordFirstWindowsWeight2 from '../systems/every-word-first-windows-weight-2.ts';
+import everyWordFirstWindows from '../systems/every-word-first-windows.ts';
 import merged from '../systems/merged.ts';
 import mixTitlePhrase from '../systems/mix-title-phrase.ts';
 import phraseBoost from '../systems/phrase-boost.ts';
@@ -48,7 +53,8 @@ import titleWeight10 from '../systems/title-weight-10.ts';
 // deep, as the CLI does, so its R@100 is its R@10.
 //
 // The search-k1-*-b-* systems are search with BM25's k1 and b set
-// (systems/bm25-grid.ts).
+// (systems/bm25-grid.ts), and the any-word-windows-k1-*-b-* systems are
+// any-word-windows with them set (systems/any-word-windows-bm25-grid.ts).
 export default {
   collection: lookup,
   systems: {
@@ -86,7 +92,12 @@ export default {
     'title-weight-5': titleWeight5,
     'title-weight-10': titleWeight10,
     'mix-title-phrase': mixTitlePhrase,
+    'every-word-first-windows': everyWordFirstWindows,
+    'every-word-first-windows-weight-2': everyWordFirstWindowsWeight2,
+    'any-word-windows-tokenizers': anyWordWindowsTokenizers,
+    'any-word-windows-sum': anyWordWindowsSum,
     ...everyWordGrid,
+    ...anyWordWindowsGrid,
   },
   depth: 100,
   pool: { depth: 10 },
