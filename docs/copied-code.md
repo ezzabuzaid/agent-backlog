@@ -10,8 +10,6 @@ Source: `packages/search/src/keywords-only-warning.ts`. Copy: agent-plugin `apps
 
 The same parts: `KeywordsOnlyWarning`. The different parts: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` here), and since fc3b589 (#7495) its comment's no-vector clause: here 'no item has a vector yet', in google-tasks 'some tasks have no vector yet', because google-tasks still answers by words while any task lacks a vector (agent-plugin #7596 brings it to agent-backlog's rule). Backlog #5704 holds the trigger, a third consumer.
 
-The OpenRouter embedding model and its key reader left agent-backlog when `--similar` moved to a llama.cpp server, so agent-plugin `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts` has no copy here any more.
-
 The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `apps/personal/cli/google-tasks` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
 
 ## C5: the query side of a Qwen3 search
@@ -87,3 +85,19 @@ Source: `packages/backlog-remote/src/operations.ts` (`repositorySummary`, which 
 The same parts: every field of an item and of a repository, with its type, its `nullable()` (`source`, `completedAtMs` and `lastItemUpdateMs`) and its enum (`BACKLOG_KINDS`, `WORK_TYPES` and `BACKLOG_STATUSES` from `@agent-backlog/backlog`, and the four readiness values, which both files write out). Both strip an unknown field and do not refuse it. The different parts: the copy writes the fields inline, its item has the `readiness` of `evaluatedItem` but not its `conditions`, and it adds `databasePath`.
 
 The copy exists because the strict lint rules ban a type assertion on fetched JSON, and `@agent-backlog/backlog-remote` exports only `RemoteBacklog`, `serveBacklog` and `ServerNotAnsweringError`: to export the schemas for this one host would shape the package by its first consumer. The compiler does not catch a missed mirror of a new readiness value or a new `null`: a schema narrower than its `z.ZodType<BacklogResponse>` compiles, and then one such item makes the whole page fail to load. Interim rule: mirror every change of those schemas in both files and name both files in the commit. Backlog #10114 holds the trigger, a third consumer.
+
+## C22: one host and a request budget for an OpenRouter embedding model
+
+Source: agent-plugin `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts`. Copy: `apps/eval/search/src/indexing/embedding-model.ts`, made 2026-12-24 in b178312 (#8281). agent-plugin's `docs/copied-code.md` holds the same entry as C23.
+
+The same parts: both wrap `textEmbeddingModel` of `@openrouter/ai-sdk-provider` with `wrapEmbeddingModel`, and both hold two facts about OpenRouter. Hosts give different vectors for one text, so one pinned host makes them all, with no fallback. OpenRouter refuses a request whose texts together pass the model's context, so each request stays under it.
+
+The different parts:
+
+- The model and the host: `perplexity/pplx-embed-v1-0.6b` at `perplexity` here, `qwen/qwen3-embedding-8b` at `deepinfra` in google-tasks.
+- The pin: `only` with `zdr: true` here, `order` with `allow_fallbacks: false` and no `zdr` in google-tasks, whose model id also names the host.
+- The budget: at most 16 texts a request here (`overrideMaxEmbeddingsPerCall`), because each text is cut or a window; 72,000 characters a request in google-tasks, which also halves a request that OpenRouter still refuses.
+- The dimensions: google-tasks sends `dimensions`; the copy sends none.
+- The key: `OPENROUTER_API_KEY` alone here, that or the OS keyring in google-tasks.
+
+Interim rule: mirror every change of the two facts in both files and name both files in the commit. Backlog #10147 holds the trigger, a third consumer.
