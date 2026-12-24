@@ -346,7 +346,9 @@ export class BacklogRepository implements Backlog {
   /**
    * Points a registered repository at the Git common directory of its moved or
    * re-cloned checkout, keeping its id and items. The first command in the new
-   * checkout registers an empty repository there; the move deletes it.
+   * checkout registers an empty repository there; the move deletes it. An item
+   * filed there keeps its filed repository: both rows stand for one repository,
+   * so the filed row takes the id that stays.
    */
   moveRepository(selector: string, target: GitRepository): RepositorySummary {
     return transaction(
@@ -357,6 +359,11 @@ export class BacklogRepository implements Backlog {
           target.gitCommonDirectory,
         );
         if (occupant && occupant.id !== moving.id) {
+          this.#database
+            .prepare(
+              'UPDATE filed_items SET repository_id = ? WHERE repository_id = ?',
+            )
+            .run(moving.id, occupant.id);
           this.#deleteEmptyRepository(occupant);
         }
         this.#database

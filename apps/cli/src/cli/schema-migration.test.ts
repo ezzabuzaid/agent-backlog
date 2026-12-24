@@ -592,6 +592,39 @@ const SCHEMA_8_SQL = `
   PRAGMA user_version = 8;
 `;
 
+// The schema-9 SQL: schema 8 with the tombstones of removed conditions and
+// their event action, as schema.ts held them before schema 10 (git history of
+// src/database/schema.ts), written directly for the same reason as schema 4.
+const SCHEMA_9_SQL = `
+  ${SCHEMA_8_SQL}
+
+  DROP TABLE item_events;
+  CREATE TABLE item_events (
+    item_id INTEGER NOT NULL,
+    session TEXT NOT NULL CHECK (length(trim(session)) > 0),
+    action TEXT NOT NULL CHECK (
+      action IN (
+        'add', 'update', 'wait', 'met', 'ask', 'decide', 'done', 'reopen',
+        'remove', 'remove-condition'
+      )
+    ),
+    at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+  CREATE INDEX item_events_session_idx ON item_events (session);
+  CREATE TABLE condition_tombstones (
+    condition_id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (
+      kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')
+    ),
+    content TEXT NOT NULL CHECK (json_type(content) = 'object'),
+    created_at_ms INTEGER NOT NULL,
+    removed_at_ms INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER))
+  ) STRICT;
+
+  PRAGMA user_version = 9;
+`;
+
 // A schema-4 backlog in WAL mode, as the live file is, with two items whose
 // ids have gaps, as deletes leave them: #3 and #7, #7 done.
 async function schema4Backlog(home: string) {
@@ -656,7 +689,7 @@ const ids = (stdout: string) =>
     .items.map((item) => item.id)
     .sort((left, right) => left - right);
 
-test('a schema-4 backlog opens as schema 9 with its items, their ids and their search', async () => {
+test('a schema-4 backlog opens as schema 10 with its items, their ids and their search', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -690,7 +723,7 @@ test('a schema-4 backlog opens as schema 9 with its items, their ids and their s
     report.checks
       .filter((check) => ['Schema', 'Integrity'].includes(check.label))
       .map((check) => check.detail),
-    ['Version 9', 'PRAGMA integrity_check passed'],
+    ['Version 10', 'PRAGMA integrity_check passed'],
   );
 });
 
@@ -711,7 +744,7 @@ async function schema6Backlog(home: string) {
   `);
 }
 
-test('a schema-6 backlog opens as schema 9 with its items and no session events, and records the writes of a session after', async () => {
+test('a schema-6 backlog opens as schema 10 with its items and no session events, and records the writes of a session after', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -752,7 +785,7 @@ test('a schema-6 backlog opens as schema 9 with its items and no session events,
     report.checks
       .filter((check) => ['Schema', 'Integrity'].includes(check.label))
       .map((check) => check.detail),
-    ['Version 9', 'PRAGMA integrity_check passed'],
+    ['Version 10', 'PRAGMA integrity_check passed'],
   );
   const done = agentBacklog(
     home,
@@ -956,7 +989,7 @@ async function schema7Backlog(home: string, gitCommonDirectory: string) {
   `);
 }
 
-test('a schema-7 backlog opens as schema 9 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
+test('a schema-7 backlog opens as schema 10 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -980,7 +1013,7 @@ test('a schema-7 backlog opens as schema 9 with one id for each condition across
     doctor.checks
       .filter((check) => ['Schema', 'Integrity'].includes(check.label))
       .map((check) => check.detail),
-    ['Version 9', 'PRAGMA integrity_check passed'],
+    ['Version 10', 'PRAGMA integrity_check passed'],
   );
   assert.deepEqual(
     itemsResult
@@ -1252,7 +1285,7 @@ async function schema8Backlog(home: string, gitCommonDirectory: string) {
   return directory;
 }
 
-test('a schema-8 backlog opens as schema 9 with its session events in their order, and a condition removed after it leaves its event and frees its item', async () => {
+test('a schema-8 backlog opens as schema 10 with its session events in their order, and a condition removed after it leaves its event and frees its item', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-migration-',
   );
@@ -1296,7 +1329,7 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
     doctor.checks
       .filter((check) => ['Schema', 'Integrity'].includes(check.label))
       .map((check) => check.detail),
-    ['Version 9', 'PRAGMA integrity_check passed'],
+    ['Version 10', 'PRAGMA integrity_check passed'],
   );
   const store = new BacklogRepository(directory);
   try {
@@ -1361,6 +1394,90 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
     [
       [1, 'ready'],
       [2, 'ready'],
+    ],
+  );
+});
+
+// A schema-9 backlog with one item, #1.
+async function schema9Backlog(home: string, gitCommonDirectory: string) {
+  const directory = join(home, '.agent-backlog');
+  await mkdir(directory);
+  // An owner's open sets the write-ahead log.
+  using database = open(join(directory, 'backlog.sqlite'));
+  database.exec(SCHEMA_9_SQL);
+  database
+    .prepare(
+      `INSERT INTO repositories (id, name, git_common_directory)
+       VALUES (1, 'alpha', ?)`,
+    )
+    .run(gitCommonDirectory);
+  database.exec(`
+    INSERT INTO backlog_items (id, repository_id, title, kind, work_type)
+    VALUES (1, 1, 'filed long ago', 'debt', 'internal');
+  `);
+  return directory;
+}
+
+test('a schema-9 backlog opens as schema 10 with no filed text for its items, also after an update, and with the filed text of an item filed after', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-migration-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const directory = await schema9Backlog(home, join(alpha, '.git'));
+
+  const updated = agentBacklog(home, alpha, [
+    'items',
+    'update',
+    '1',
+    '--title',
+    'edited after the migration',
+    '--json',
+  ]);
+  const added = agentBacklog(home, alpha, [
+    'items',
+    'create',
+    '--title',
+    'filed after the migration',
+    '--kind',
+    'debt',
+    '--work-type',
+    'internal',
+    '--json',
+  ]);
+
+  assert.equal(updated.status, 0, updated.stderr || updated.stdout);
+  assert.equal(added.status, 0, added.stderr || added.stdout);
+  const doctor = doctorResult.parse(
+    JSON.parse(agentBacklog(home, alpha, ['doctor', '--json']).stdout),
+  );
+  assert.equal(doctor.ok, true, JSON.stringify(doctor));
+  assert.deepEqual(
+    doctor.checks
+      .filter((check) => ['Schema', 'Integrity'].includes(check.label))
+      .map((check) => check.detail),
+    ['Version 10', 'PRAGMA integrity_check passed'],
+  );
+  const listed = agentBacklog(home, alpha, ['items', 'list', '--json']);
+  assert.deepEqual(
+    itemsResult
+      .parse(JSON.parse(listed.stdout))
+      .items.map((item) => item.title)
+      .sort(),
+    ['edited after the migration', 'filed after the migration'],
+  );
+  // No command shows the filed text, so the test reads the file.
+  using database = open(join(directory, 'backlog.sqlite'), { readOnly: true });
+  assert.deepEqual(
+    database
+      .prepare('SELECT item_id, title FROM filed_items')
+      .all()
+      .map((row) => ({ ...row })),
+    [
+      {
+        item_id: itemResult.parse(JSON.parse(added.stdout)).item.id,
+        title: 'filed after the migration',
+      },
     ],
   );
 });

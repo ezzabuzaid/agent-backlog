@@ -25,8 +25,15 @@ a completion time.
 **Complete**: to mark an item done (`items complete`). **Reopen**: to mark a
 done item open again (`items reopen`).
 
-**Delete**: to destroy an item with its conditions (`items delete`). Its session
-events stay. No later item gets its ID.
+**File**: to put a new item in the backlog (`items create`).
+
+**Filed text**: the title and the description that an item was filed with. The
+tool keeps them, with the repository that the item was filed in, and an update
+of the item does not change them (ADR 0005). An item with no filed text was
+filed before the tool kept it: its filed text is not recorded.
+
+**Delete**: to destroy an item with its conditions and its filed text
+(`items delete`). Its session events stay. No later item gets its ID.
 
 ## Readiness
 

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const REPOSITORIES_SQL = `
   CREATE TABLE repositories (
@@ -354,6 +354,54 @@ const CONDITION_TOMBSTONES_SQL = `
   ) STRICT;
 `;
 
+/**
+ * The repository, title and description that an item was filed with (ADR
+ * 0005). A trigger writes the row, so no code path can file an item without
+ * it. An item with no row was filed before schema 10: its first text is not
+ * recorded. An update may change only `repository_id`, as `repos relink`
+ * merges two rows of one real repository (moveRepository).
+ *
+ * A delete trigger, and not ON DELETE CASCADE, takes the row with its item: a
+ * DROP TABLE deletes by foreign key and fires no trigger, so a step that makes
+ * backlog_items again and forgets the filed rows fails instead of losing them.
+ * Such a step carries the filed rows over and makes the insert trigger again
+ * only after the items are back, or the trigger records the text of that day
+ * for an item that has no row.
+ */
+const FILED_ITEMS_SQL = `
+  CREATE TABLE filed_items (
+    item_id INTEGER PRIMARY KEY
+      REFERENCES backlog_items(id)
+      ON DELETE RESTRICT,
+    repository_id INTEGER NOT NULL
+      REFERENCES repositories(id)
+      ON DELETE RESTRICT,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TRIGGER backlog_items_filed
+  AFTER INSERT ON backlog_items
+  BEGIN
+    INSERT INTO filed_items (item_id, repository_id, title, description)
+    VALUES (NEW.id, NEW.repository_id, NEW.title, NEW.description);
+  END;
+
+  CREATE TRIGGER backlog_items_filed_delete
+  BEFORE DELETE ON backlog_items
+  BEGIN
+    DELETE FROM filed_items WHERE item_id = OLD.id;
+  END;
+
+  CREATE TRIGGER filed_items_update
+  BEFORE UPDATE ON filed_items
+  WHEN (OLD.item_id, OLD.title, OLD.description)
+    IS NOT (NEW.item_id, NEW.title, NEW.description)
+  BEGIN
+    SELECT RAISE(ABORT, 'an update cannot change the item or the text of a filed item');
+  END;
+`;
+
 export const SCHEMA_SQL = [
   REPOSITORIES_SQL,
   BACKLOG_ITEMS_SQL,
@@ -364,6 +412,7 @@ export const SCHEMA_SQL = [
   READINESS_SQL,
   ITEM_EVENTS_SQL,
   CONDITION_TOMBSTONES_SQL,
+  FILED_ITEMS_SQL,
 ].join('\n');
 
 const ITEM_COLUMNS = `id, repository_id, title, description, kind, work_type,
@@ -591,4 +640,5 @@ export const SCHEMA_UPGRADES: ReadonlyMap<number, string> = new Map([
   [6, ITEM_EVENTS_SQL],
   [7, SCHEMA_7_TO_8_SQL],
   [8, SCHEMA_8_TO_9_SQL],
+  [9, FILED_ITEMS_SQL],
 ]);

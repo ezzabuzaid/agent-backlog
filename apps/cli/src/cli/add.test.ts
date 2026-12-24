@@ -375,6 +375,295 @@ test('repos relink to a re-cloned folder that never ran a command keeps the item
   );
 });
 
+const databaseFile = (root: string) =>
+  join(root, '.agent-backlog', 'backlog.sqlite');
+
+// No command shows the text an item was filed with, so the tests read the file.
+function filedItems(root: string) {
+  using database = open(databaseFile(root), { readOnly: true });
+  return database
+    .prepare(
+      `SELECT item_id, repository_id, title, description FROM filed_items
+       ORDER BY item_id`,
+    )
+    .all()
+    .map((row) => ({ ...row }));
+}
+
+test('repos relink to a re-cloned folder whose item was moved out keeps the text the item was filed with, under the repository that stays, and leaves the items filed elsewhere', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  register(root, alpha);
+  const beta = await gitRepository(root, 'beta');
+  const elsewhere = itemResult.parse(
+    JSON.parse(
+      agentBacklog(root, beta, [
+        'items',
+        'create',
+        '--title',
+        'filed in beta',
+        '--kind',
+        'debt',
+        '--work-type',
+        'internal',
+        '--json',
+      ]).stdout,
+    ),
+  ).item;
+  const clone = await gitRepository(root, 'alpha-clone');
+  const added = agentBacklog(root, clone, [
+    'items',
+    'create',
+    '--title',
+    'filed in the clone',
+    '--description',
+    'seen after the clone',
+    '--kind',
+    'debt',
+    '--work-type',
+    'internal',
+    '--json',
+  ]);
+  const { id } = itemResult.parse(JSON.parse(added.stdout)).item;
+  const moved = agentBacklog(root, clone, [
+    'items',
+    'update',
+    String(id),
+    '--repository',
+    'alpha',
+    '--json',
+  ]);
+  const { repositoryId: kept } = itemResult.parse(
+    JSON.parse(moved.stdout),
+  ).item;
+
+  const result = agentBacklog(root, clone, [
+    'repos',
+    'relink',
+    'alpha',
+    '--path',
+    clone,
+    '--yes',
+    '--json',
+  ]);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    relinkResult.parse(JSON.parse(result.stdout)).repository.id,
+    kept,
+  );
+  assert.deepEqual(filedItems(root), [
+    {
+      item_id: elsewhere.id,
+      repository_id: elsewhere.repositoryId,
+      title: 'filed in beta',
+      description: '',
+    },
+    {
+      item_id: id,
+      repository_id: kept,
+      title: 'filed in the clone',
+      description: 'seen after the clone',
+    },
+  ]);
+});
+
+test('an item keeps the title, description and repository it was filed with after each of them is updated', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  const beta = await gitRepository(root, 'beta');
+  register(root, alpha);
+  const added = agentBacklog(root, beta, [
+    'items',
+    'create',
+    '--title',
+    'login fails',
+    '--description',
+    'the first words',
+    '--kind',
+    'defect',
+    '--work-type',
+    'unplanned',
+    '--json',
+  ]);
+  const { id, repositoryId } = itemResult.parse(JSON.parse(added.stdout)).item;
+
+  const updated = agentBacklog(root, beta, [
+    'items',
+    'update',
+    String(id),
+    '--title',
+    'login fails after a token refresh',
+    '--description',
+    'the words after the diagnosis',
+    '--repository',
+    'alpha',
+    '--json',
+  ]);
+
+  assert.equal(updated.status, 0, updated.stderr);
+  const { item } = itemResult.parse(JSON.parse(updated.stdout));
+  assert.deepEqual(
+    [item.title, item.repositoryName],
+    ['login fails after a token refresh', 'alpha'],
+  );
+  assert.deepEqual(filedItems(root), [
+    {
+      item_id: id,
+      repository_id: repositoryId,
+      title: 'login fails',
+      description: 'the first words',
+    },
+  ]);
+});
+
+test('the database refuses an update of the item or the text of a filed item, the delete of a repository that an item was filed in, and a drop of the items while one has its filed text', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const alpha = await gitRepository(root, 'alpha');
+  const beta = await gitRepository(root, 'beta');
+  register(root, alpha);
+  const added = agentBacklog(root, beta, [
+    'items',
+    'create',
+    '--title',
+    'filed once',
+    '--kind',
+    'debt',
+    '--work-type',
+    'internal',
+    '--json',
+  ]);
+  const { id, repositoryId } = itemResult.parse(JSON.parse(added.stdout)).item;
+  agentBacklog(root, beta, [
+    'items',
+    'update',
+    String(id),
+    '--repository',
+    'alpha',
+    '--json',
+  ]);
+  const filed = filedItems(root);
+
+  // No command makes these writes, so the test makes them on the file.
+  using database = open(databaseFile(root));
+  const refused =
+    /an update cannot change the item or the text of a filed item/;
+  assert.throws(() => {
+    database.exec(`UPDATE filed_items SET title = 'rewritten'`);
+  }, refused);
+  assert.throws(() => {
+    database.exec(`UPDATE filed_items SET description = 'rewritten'`);
+  }, refused);
+  assert.throws(() => {
+    database.exec('UPDATE filed_items SET item_id = item_id + 1');
+  }, refused);
+  assert.throws(() => {
+    database.exec('UPDATE filed_items SET rowid = rowid + 1');
+  }, refused);
+  assert.throws(() => {
+    database.exec('DROP TABLE backlog_items');
+  }, /FOREIGN KEY constraint failed/);
+  assert.throws(() => {
+    database.prepare('DELETE FROM repositories WHERE id = ?').run(repositoryId);
+  }, /FOREIGN KEY constraint failed/);
+  assert.deepEqual(filedItems(root), filed);
+});
+
+test('items delete also deletes the text the item was filed with', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const beta = await gitRepository(root, 'beta');
+  const [stays, goes] = ['stays', 'goes'].map(
+    (title) =>
+      itemResult.parse(
+        JSON.parse(
+          agentBacklog(root, beta, [
+            'items',
+            'create',
+            '--title',
+            title,
+            '--kind',
+            'debt',
+            '--work-type',
+            'internal',
+            '--json',
+          ]).stdout,
+        ),
+      ).item.id,
+  );
+
+  const deleted = agentBacklog(root, beta, [
+    'items',
+    'delete',
+    String(goes),
+    '--yes',
+    '--json',
+  ]);
+
+  assert.equal(deleted.status, 0, deleted.stderr);
+  assert.deepEqual(
+    filedItems(root).map((row) => [row['item_id'], row['title']]),
+    [[stays, 'stays']],
+  );
+});
+
+test('an items delete that is refused, as another item waits on the item, keeps the text the item was filed with', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const beta = await gitRepository(root, 'beta');
+  const create = (title: string, ...options: string[]) =>
+    itemResult.parse(
+      JSON.parse(
+        agentBacklog(root, beta, [
+          'items',
+          'create',
+          '--title',
+          title,
+          '--kind',
+          'debt',
+          '--work-type',
+          'internal',
+          ...options,
+          '--json',
+        ]).stdout,
+      ),
+    ).item.id;
+  const blocking = create('comes first');
+  create('comes second', '--blocked-by', String(blocking));
+  const filed = filedItems(root);
+
+  const refused = agentBacklog(root, beta, [
+    'items',
+    'delete',
+    String(blocking),
+    '--yes',
+    '--json',
+  ]);
+
+  assert.equal(
+    errorResult.parse(JSON.parse(refused.stderr)).reason,
+    'item_has_dependents',
+  );
+  assert.deepEqual(
+    filed.map((row) => row['title']),
+    ['comes first', 'comes second'],
+  );
+  assert.deepEqual(filedItems(root), filed);
+});
+
 test('repos relink refuses a folder whose repository holds items, and changes nothing', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-cli-',
