@@ -3,7 +3,7 @@ import {
   GroupRoles,
   Split,
   Subset,
-} from '@agent-backlog/datasets';
+} from '@capricious/datasets';
 
 import duplicateGroups from '../../silver/duplicate-groups.ts';
 import corpus from './corpus.ts';

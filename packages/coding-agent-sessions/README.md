@@ -4,7 +4,7 @@ An [elt](https://github.com/ezzabuzaid/elt) source that copies the sessions of a
 
 The package is the bronze source of the agent-backlog search dataset. The standing guide is [docs/dataset-framework.md](../../docs/dataset-framework.md). The package moves to [littlebit](https://github.com/ezzabuzaid/littlebit) when littlebit publishes its packages to npm (the ruling of 2026-12-18 in docs/dataset-framework.md, #9370).
 
-The words in these documents have one meaning each. See the glossary in [CONTEXT.md](./CONTEXT.md). The words bronze, silver and gold have the meanings of the glossary in [packages/datasets/GLOSSARY.md](../datasets/GLOSSARY.md).
+The words in these documents have one meaning each. See the glossary in [CONTEXT.md](./CONTEXT.md). The words bronze, silver and gold have the meanings of the glossary of [`@capricious/datasets`](https://github.com/ezzabuzaid/capricious/blob/main/packages/datasets/GLOSSARY.md).
 
 ## Use it
 
@@ -165,7 +165,7 @@ A session that holds no step yet has no rows. A session that the agent removes d
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A source of streams, copied incrementally | Airbyte's source and streams, with the [Incremental Sync - Append + Deduped](https://docs.airbyte.com/platform/using-airbyte/core-concepts/sync-modes/incremental-append-deduped) sync mode |
 | A step, a trajectory                      | ATIF, Harbor's Agent Trajectory Interchange Format ([harbor src/harbor/models/trajectories](https://github.com/harbor-framework/harbor/tree/main/src/harbor/models/trajectories))           |
-| Bronze                                    | Databricks bronze, Kedro raw ([packages/datasets/GLOSSARY.md](../datasets/GLOSSARY.md))                                                                                                     |
+| Bronze                                    | Databricks bronze, Kedro raw ([the glossary of `@capricious/datasets`](https://github.com/ezzabuzaid/capricious/blob/main/packages/datasets/GLOSSARY.md))                                   |
 
 ## API
 

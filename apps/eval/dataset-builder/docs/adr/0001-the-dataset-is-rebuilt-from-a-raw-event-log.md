@@ -22,6 +22,8 @@ Amended on 2026-12-23: one rule is left in code, the reader of agent-backlog sea
 
 Amended on 2026-12-24: the framework moves to capricious as `@capricious/datasets` (#10134), not to littlebit. Until npm has the package, it stays in this repo's `packages/datasets` (#10139). The Claude Code source, `coding-agent-sessions`, keeps littlebit (#9370). See docs/dataset-framework.md, ruling of 2026-12-24.
 
+Amended on 2026-12-25: that move is done. `@capricious/datasets` is on npm (capricious 5b4d412), this project installs it, and this repo's `packages/datasets` is deleted (#10139). The packages/datasets ADRs named above keep their numbers in [capricious `packages/datasets/docs/adr`](https://github.com/ezzabuzaid/capricious/tree/main/packages/datasets/docs/adr).
+
 ## Context
 
 The search eval scores systems on the private dataset `ezzabuzaid/agent-backlog-search`, pinned at a commit. Scores are compared across weeks and graded by a paid judge, so a published query set must not change under them.
