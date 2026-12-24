@@ -4,7 +4,9 @@ import { InvalidDeclaration } from './invalid-declaration.ts';
 export type Releases = 'all' | 'closed' | 'newest' | readonly string[];
 
 // The split names Hugging Face datasets accepts (datasets/naming.py:29).
-const splitName = /^\w+(\.\w+)*$/;
+const splitName = /^\w+(?:\.\w+)*$/;
+
+const splitRoles: ReadonlySet<string> = new Set<Role>(['dev', 'test']);
 
 export class Split {
   readonly name: string;
@@ -31,9 +33,9 @@ export class Split {
       throw new InvalidDeclaration(
         `Split ${name} has the name that Hugging Face keeps for all splits together.`,
       );
-    if (role !== 'dev' && role !== 'test')
+    if (!splitRoles.has(role))
       throw new InvalidDeclaration(
-        `Split ${name} has role ${String(role)}; a role is dev or test.`,
+        `Split ${name} has role ${role}; a role is dev or test.`,
       );
     if (typeof releases !== 'string') {
       if (releases.length === 0)

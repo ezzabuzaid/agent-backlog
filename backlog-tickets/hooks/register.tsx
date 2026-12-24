@@ -340,7 +340,7 @@ export const register: Register = (on) => {
   // `$.ui.ask` rejects when the person dismisses the dialog: the view then stays as it is.
   on('command.run', { command: 'ticket-view' }, async ($, e) => {
     const current = viewSetting.resolve(await $.store.get(viewSetting.key));
-    const typed = (e.args ?? '').trim();
+    const typed = e.args.trim();
     const chosen = viewSetting.accepts(typed)
       ? typed
       : await choose($, current);

@@ -27,16 +27,16 @@ test('one group has one role, however often and from whichever declaration it is
   const roles = groupRoles(options);
   const again = groupRoles(options);
 
-  for (const group of groupNames('session', 40))
-    assert.equal(
+  const groupsOfManyRoles = groupNames('session', 40).filter(
+    (group) =>
       new Set([
         roles.assignRole(group),
         roles.assignRole(group),
         again.assignRole(group),
-      ]).size,
-      1,
-      `group ${group} has more than one role`,
-    );
+      ]).size !== 1,
+  );
+
+  assert.deepEqual(groupsOfManyRoles, []);
 });
 
 test('a role is dev when the first sha256 byte of salt:group is below the dev share of 256, else test', () => {

@@ -8,9 +8,9 @@ import type { Split } from './split.ts';
 // (datasets/builder.py:128, naming.py:31); the name also becomes the configs
 // `<subset>-corpus` and the folder `qrels/<subset>/` of HfDatasetLayout, so
 // only characters safe in a config name, a glob and a path segment pass.
-const configName = /^[A-Za-z0-9_-]+$/;
+const configName = /^[\w-]+$/;
 
-const featureName = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const featureName = /^[a-z_]\w*$/i;
 // HfDatasetLayout reads a column id as the id of the row and drops its value.
 const reservedNames: ReadonlySet<string> = new Set([
   '_id',

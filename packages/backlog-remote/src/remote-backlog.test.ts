@@ -216,12 +216,14 @@ test('every operation answers over HTTP as the store answers it', async () => {
     await remote.conditions.openDecisions(registered.id),
     store.conditions.openDecisions(registered.id),
   );
-  assert.equal(
-    await remote.conditions.answer(created.id, 'Per connection', {
-      session: 'session-a',
-      action: 'decide',
-    }),
-    undefined,
+  assert.deepEqual(
+    await Promise.all([
+      remote.conditions.answer(created.id, 'Per connection', {
+        session: 'session-a',
+        action: 'decide',
+      }),
+    ]),
+    [undefined],
   );
 
   const conditions = await remote.conditions.list([created.id]);
@@ -231,7 +233,8 @@ test('every operation answers over HTTP as the store answers it', async () => {
   const published = conditions.find(
     (condition) => condition.kind === 'published',
   );
-  assert.ok(until && published);
+  assert.ok(until);
+  assert.ok(published);
 
   assert.equal(
     await remote.conditions.markMet(until.id, 'packages/x is the third copy', {
@@ -258,7 +261,8 @@ test('every operation answers over HTTP as the store answers it', async () => {
   );
   const before = store.conditions.nowMs();
   const now = await remote.conditions.nowMs();
-  assert.ok(before <= now && now <= store.conditions.nowMs());
+  assert.ok(before <= now);
+  assert.ok(now <= store.conditions.nowMs());
 
   assert.deepEqual(await remote.get(created.id), store.get(created.id));
   assert.deepEqual(await remote.list(), store.list());
@@ -510,7 +514,7 @@ test('a write whose connection was refused is sent again when the server listens
       return Number(new URL(serving.origin).port);
     })();
     const remote = new RemoteBacklog(`http://127.0.0.1:${port}`);
-    const refused = Promise.withResolvers<void>();
+    const refused: PromiseWithResolvers<void> = Promise.withResolvers();
     const onConnectError = (message: unknown) => {
       const { connectParams } = connectErrorMessage.parse(message);
       if (connectParams.port === String(port)) refused.resolve();
@@ -700,7 +704,8 @@ test('an item whose only unmet condition is removed is ready, and newly ready', 
       [{ kind: 'until', text: 'a third consumer' }],
     );
     const [until] = store.conditions.list([item.id]);
-    assert.ok(until?.kind === 'until' && until.met === null);
+    assert.equal(until?.kind, 'until');
+    assert.equal(until.met, null);
     const waitingMarks = store.conditions.markReady([item.id], []);
 
     store.conditions.remove(until.id);
@@ -869,16 +874,22 @@ test('a snapshot answers the items of filters, IDs, words, meaning or a session 
   ];
 
   const answers = [];
+  const answerPosts = [];
+  const localAnswers = [];
   for (const query of queries) {
     const sent = posts.length;
-    const answer = await remote.views.snapshot(query);
-    assert.deepEqual(posts.slice(sent), ['/backlog/views/snapshot']);
-    assert.deepEqual(answer, await views.snapshot(query));
-    answers.push(answer);
+    answers.push(await remote.views.snapshot(query));
+    answerPosts.push(posts.slice(sent));
+    localAnswers.push(await views.snapshot(query));
   }
+  assert.deepEqual(
+    answerPosts,
+    queries.map(() => ['/backlog/views/snapshot']),
+  );
+  assert.deepEqual(answers, localAnswers);
 
   const [checkout, repository, ids, keywords, similar, session] = answers;
-  assert.ok(checkout?.scope === 'resolved');
+  assert.equal(checkout?.scope, 'resolved');
   assert.deepEqual(
     checkout.items.map((item) => [item.id, item.readiness]),
     [
@@ -890,25 +901,27 @@ test('a snapshot answers the items of filters, IDs, words, meaning or a session 
     checkout.items[1]?.conditions.map((condition) => condition.kind),
     ['decision'],
   );
-  assert.ok(repository?.scope === 'resolved');
+  assert.equal(repository?.scope, 'resolved');
   assert.deepEqual(
     repository.items.map((item) => item.id),
     [other.id],
   );
-  assert.ok(ids?.scope === 'resolved');
+  assert.equal(ids?.scope, 'resolved');
   assert.deepEqual(
     ids.items.map((item) => item.id).toSorted((a, b) => a - b),
     [cache.id, other.id],
   );
-  assert.ok(keywords?.scope === 'resolved');
+  assert.equal(keywords?.scope, 'resolved');
   assert.deepEqual(
     keywords.items.map((item) => item.id),
     [other.id, plain.id, cache.id],
   );
-  assert.ok(similar?.scope === 'resolved' && similar.select === 'similar');
+  assert.equal(similar?.scope, 'resolved');
+  assert.equal(similar.select, 'similar');
   assert.equal(similar.items.length, 2);
   assert.equal(similar.warning?.code, 'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY');
-  assert.ok(session?.scope === 'resolved' && session.select === 'session');
+  assert.equal(session?.scope, 'resolved');
+  assert.equal(session.select, 'session');
   assert.deepEqual(
     session.items.map((item) => [
       item.id,
@@ -954,7 +967,7 @@ test('a stale check is answered for the caller to run, and once saved the next s
     filters: {},
   };
   const stale = await remote.views.snapshot(query);
-  assert.ok(stale.scope === 'resolved');
+  assert.equal(stale.scope, 'resolved');
   const [published] = stale.staleChecks;
   assert.ok(published);
   assert.equal(stale.items[0]?.readiness, 'unknown');
@@ -969,13 +982,13 @@ test('a stale check is answered for the caller to run, and once saved the next s
     '/backlog/views/saveChecks',
     '/backlog/views/snapshot',
   ]);
-  assert.ok(fresh.scope === 'resolved');
+  assert.equal(fresh.scope, 'resolved');
   assert.deepEqual(saved, fresh.items);
   assert.deepEqual(fresh, await views.snapshot(query));
   assert.deepEqual(fresh.staleChecks, []);
   assert.equal(fresh.items[0]?.readiness, 'ready');
   assert.deepEqual(
-    fresh.items[0]?.conditions.map((condition) =>
+    fresh.items[0].conditions.map((condition) =>
       condition.kind === 'published'
         ? [condition.state, condition.check?.detail]
         : [],
@@ -1153,7 +1166,7 @@ async function readyRun(views: BacklogViews, store: BacklogRepository) {
   };
 
   const asked = await views.ready(scope);
-  assert.ok(asked.kind === 'checks-needed');
+  assert.equal(asked.kind, 'checks-needed');
   const checks: RanCheck[] = asked.staleChecks.map((condition) => ({
     condition,
     result:

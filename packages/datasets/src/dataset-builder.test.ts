@@ -35,6 +35,7 @@ import {
   Split,
   Subset,
 } from './index.ts';
+import { lockFile } from './release/release-lock.ts';
 
 type DocumentRow = { _id: string; title: string | null; text: string };
 type QueryRow = {
@@ -273,7 +274,8 @@ async function readQueries(folder: string, subset: string, split: string) {
 async function readSides(folder: string, subset: string) {
   const dev = await readQueries(folder, subset, 'dev');
   const held = await readQueries(folder, subset, 'test');
-  assert.ok(dev.size > 0 && held.size > 0);
+  assert.ok(dev.size > 0);
+  assert.ok(held.size > 0);
   assert.ok(dev.values().every(({ role }) => role === 'dev'));
   assert.ok(held.values().every(({ role }) => role === 'test'));
   return {
@@ -304,10 +306,13 @@ async function hashFiles(folder: string): Promise<Record<string, string>> {
     .sort();
   return Object.fromEntries(
     await Promise.all(
-      files.map(async (file) => [
-        file.slice(folder.length + 1),
-        hash('sha256', await readFile(file)),
-      ]),
+      files.map(
+        async (file) =>
+          [
+            file.slice(folder.length + 1),
+            hash('sha256', await readFile(file)),
+          ] as const,
+      ),
     ),
   );
 }
@@ -523,7 +528,8 @@ test('the queries of one group are on one side', async () => {
     );
   const dev = await readGroups('dev');
   const held = await readGroups('test');
-  assert.ok(dev.size > 0 && held.size > 0);
+  assert.ok(dev.size > 0);
+  assert.ok(held.size > 0);
   assert.equal(dev.size + held.size, 8);
   assert.ok(dev.isDisjointFrom(held));
 });
@@ -608,7 +614,8 @@ test('a kept query that no split takes is counted as no_split', async () => {
   const lock = await builder.build();
 
   const held = lock.splits['keyword']?.['test'] ?? 0;
-  assert.ok(held > 0 && held < 12);
+  assert.ok(held > 0);
+  assert.ok(held < 12);
   assert.deepEqual(lock.funnel, {
     gold_keyword: { no_split: 12 - held, 'too short': 1 },
   });
@@ -762,8 +769,10 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
 
   const lock = await builder.build();
 
-  const stored: ReturnType<typeof lock.toJSON> = JSON.parse(
-    await readFile(join(options.output, 'release.lock.json'), 'utf8'),
+  const stored = lockFile.parse(
+    JSON.parse(
+      await readFile(join(options.output, 'release.lock.json'), 'utf8'),
+    ),
   );
   assert.deepEqual(stored, Object.fromEntries(Object.entries(lock)));
   const answer = destination.reading();
@@ -785,8 +794,10 @@ test('the lock on the disk names the point, the rules, and the rows and sha256 o
     Object.keys(stored.tables).sort(),
     Object.keys(files).filter((path) => path.endsWith('.parquet')),
   );
-  for (const [path, { sha256 }] of Object.entries(stored.tables))
-    assert.equal(sha256, files[path]);
+  assert.deepEqual(
+    Object.entries(stored.tables).map(([path, { sha256 }]) => [path, sha256]),
+    Object.keys(stored.tables).map((path) => [path, files[path]]),
+  );
   assert.equal(stored.tables['corpus.parquet']?.rows, 2);
   assert.equal(
     stored.tables['queries/keyword/dev.parquet']?.rows,
@@ -1185,13 +1196,13 @@ test('gold views of two warehouses are refused with InvalidDeclaration, which na
     () => new DatasetBuilder({ ...options, subsets: [subset] }),
     (error) => {
       assert.ok(error instanceof InvalidDeclaration);
-      for (const words of [
-        'gold_corpus',
-        destination.path,
-        'gold_keyword',
-        other.path,
-      ])
-        assert.ok(error.message.includes(words), `no ${words} in the message`);
+      const { message } = error;
+      assert.deepEqual(
+        ['gold_corpus', destination.path, 'gold_keyword', other.path].filter(
+          (words) => !message.includes(words),
+        ),
+        [],
+      );
       return true;
     },
   );

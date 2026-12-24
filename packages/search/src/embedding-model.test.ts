@@ -88,10 +88,12 @@ test('the index asks the server for Qwen3-Embedding-0.6B, and the stored vectors
       warning: undefined,
     });
     const requests = await Promise.all(
-      server.requests.map(async (request) => ({
-        url: request.url,
-        model: JSON.parse(await request.text()).model,
-      })),
+      server.requests.map(async (request) => {
+        const body: unknown = JSON.parse(await request.text());
+        assert.ok(body instanceof Object);
+        assert.ok('model' in body);
+        return { url: request.url, model: body.model };
+      }),
     );
     // One call embeds the item in the pass, one embeds the query.
     assert.deepEqual(requests, [

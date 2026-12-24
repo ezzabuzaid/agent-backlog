@@ -228,22 +228,22 @@ async function hashFiles(folder: string): Promise<Record<string, string>> {
     .sort();
   return Object.fromEntries(
     await Promise.all(
-      files.map(async (file) => [
-        file.slice(folder.length + 1),
-        hash('sha256', await readFile(file)),
-      ]),
+      files.map(
+        async (file) =>
+          [
+            file.slice(folder.length + 1),
+            hash('sha256', await readFile(file)),
+          ] as const,
+      ),
     ),
   );
 }
 
 async function expectRefusal(builder: DatasetBuilder): Promise<ReleaseRefused> {
-  try {
-    await builder.build();
-  } catch (error) {
-    assert.ok(error instanceof ReleaseRefused, String(error));
-    return error;
-  }
-  return assert.fail('The build is not refused.');
+  const [outcome] = await Promise.allSettled([builder.build()]);
+  assert.equal(outcome.status, 'rejected', 'The build is not refused.');
+  assert.ok(outcome.reason instanceof ReleaseRefused, String(outcome.reason));
+  return outcome.reason;
 }
 
 async function countNearDuplicates(rows: Rows): Promise<number | undefined> {

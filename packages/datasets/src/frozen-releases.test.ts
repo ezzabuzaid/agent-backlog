@@ -4,13 +4,14 @@ import { hash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { SQLiteDestination, View } from '@eltjs/elt-sqlite';
 import { HfDatasetLayout, type QueryFormat } from '@zukhruf/evals/ranking';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
+import z from 'zod';
 
 import { GroupRoles, ReleaseLock } from './index.ts';
+import { lockFile } from './release/release-lock.ts';
 import type {
   Declaration,
   LockFile,
@@ -19,12 +20,26 @@ import type {
   SubsetRows,
 } from './testing/build-declaration.ts';
 
+const outcomeFile = z.union([
+  z.strictObject({ locks: z.array(lockFile) }),
+  z.strictObject({
+    error: z.strictObject({
+      name: z.string(),
+      message: z.string(),
+      failures: z.array(
+        z.strictObject({ check: z.string(), rows: z.array(z.string()) }),
+      ),
+    }),
+  }),
+]);
+
 async function run(
   path: string,
   declaration: Declaration,
   outputs: readonly string[] = [join(path, 'output')],
 ): Promise<Outcome> {
-  const { stdout } = await promisify(execFile)(
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  execFile(
     process.execPath,
     [
       '--conditions=@agent-backlog/source',
@@ -40,15 +55,19 @@ async function run(
         HF_HUB_CACHE: join(path, 'cache'),
       },
     },
+    (error, stdout) => {
+      if (error === null) resolve(stdout);
+      else reject(error);
+    },
   );
-  return JSON.parse(stdout);
+  return outcomeFile.parse(JSON.parse(await promise));
 }
 
 async function build(path: string, declaration: Declaration) {
   const outcome = await run(path, declaration);
   assert.ok('locks' in outcome, JSON.stringify(outcome));
   const [lock] = outcome.locks;
-  assert.ok(lock !== undefined);
+  assert.ok(lock);
   return lock;
 }
 
@@ -507,7 +526,8 @@ test('a feature that is no longer declared is left out of the next release', asy
 
   const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
   assert.deepEqual(Object.keys(dev), ['q1']);
-  assert.ok(dev['q1'] !== undefined && !('project' in dev['q1']));
+  assert.ok(dev['q1']);
+  assert.ok(!('project' in dev['q1']));
 });
 
 test('a new subset beside a frozen one builds, and the frozen queries stay as they were', async () => {
@@ -702,10 +722,10 @@ test('a record with a wrong name, commit, digest or field, or that is not JSON, 
     return await fail(scratch.path, keyword([q1, q2]));
   };
   const renamed = join(scratch.path, 'releases', '2020-01-01.json');
-  const withoutFunnel: ReleaseLock = Reflect.construct(ReleaseLock, [
+  const withoutFunnel: unknown = Reflect.construct(ReleaseLock, [
     { ...lock, funnel: undefined },
   ]);
-  const withMinimum: ReleaseLock = Reflect.construct(ReleaseLock, [
+  const withMinimum: unknown = Reflect.construct(ReleaseLock, [
     { ...lock, splits: { keyword: { dev: { queries: 10, minimum: 5 } } } },
   ]);
 
@@ -879,6 +899,7 @@ test('a frozen query keeps its features, null included, whatever the View says o
   const dev = await readSplit(join(scratch.path, 'output'), 'keyword', 'dev');
   assert.deepEqual(dev, await readSplit(folder, 'keyword', 'dev'));
   assert.equal(dev['q1']?.['project'], 'zukhruf');
-  assert.equal(dev['q1']?.['automated'], false);
-  assert.ok(dev['q3'] !== undefined && !('project' in dev['q3']));
+  assert.equal(dev['q1']['automated'], false);
+  assert.ok(dev['q3']);
+  assert.ok(!('project' in dev['q3']));
 });

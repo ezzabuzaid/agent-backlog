@@ -77,3 +77,11 @@ Source: zukhruf `docs/writing-package-docs.md` (as of 9f0d4534). Copies: elt `do
 The same parts: the whole guide. The different parts: here, each relative link to a zukhruf package, tool or ADR is a GitHub link to zukhruf, so it resolves; the rules still name `@zukhruf/*` and zukhruf examples.
 
 This is the third copy (strike 3). Ezz chose it on 2026-12-20 over extracting the guide to one home now, and filed the extraction for later (elt #5620). Interim rule: mirror every fix in all three copies and name the three files in the commit.
+
+## C21: the schema of an item and of a repository in the server's answer
+
+Source: `packages/backlog-remote/src/operations.ts` (`repositorySummary`, which extends `gitRepository`; `backlogItem`; and the `readiness` of `evaluatedItem`). Copy: `apps/explorer/src/app/api.ts` (the `items` and `repositories` of `backlogResponse`), made 2026-12-24 for #10090, which parses the answer of `/api/backlog`.
+
+The same parts: every field of an item and of a repository, with its type, its `nullable()` (`source`, `completedAtMs` and `lastItemUpdateMs`) and its enum (`BACKLOG_KINDS`, `WORK_TYPES` and `BACKLOG_STATUSES` from `@agent-backlog/backlog`, and the four readiness values, which both files write out). Both strip an unknown field and do not refuse it. The different parts: the copy writes the fields inline, its item has the `readiness` of `evaluatedItem` but not its `conditions`, and it adds `databasePath`.
+
+The copy exists because the strict lint rules ban a type assertion on fetched JSON, and `@agent-backlog/backlog-remote` exports only `RemoteBacklog`, `serveBacklog` and `ServerNotAnsweringError`: to export the schemas for this one host would shape the package by its first consumer. The compiler does not catch a missed mirror of a new readiness value or a new `null`: a schema narrower than its `z.ZodType<BacklogResponse>` compiles, and then one such item makes the whole page fail to load. Interim rule: mirror every change of those schemas in both files and name both files in the commit. Backlog #10114 holds the trigger, a third consumer.

@@ -49,7 +49,7 @@ export async function serveBacklogApi(server: ViteDevServer): Promise<void> {
 }
 
 function openBacklog(server: ViteDevServer): Backlog {
-  if (process.env.AGENT_BACKLOG_URL) {
+  if (process.env.AGENT_BACKLOG_URL !== undefined) {
     return new RemoteBacklog(process.env.AGENT_BACKLOG_URL);
   }
   const store = new BacklogRepository(getBacklogDirectory());

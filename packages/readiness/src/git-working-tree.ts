@@ -1,10 +1,7 @@
 import { execFile } from 'node:child_process';
 import { dirname } from 'node:path';
-import { promisify } from 'node:util';
 
 import type { CheckResult } from './npm-registry.ts';
-
-const run = promisify(execFile);
 
 /** Reads the uncommitted files of a repository's main checkout. */
 export class GitWorkingTree {
@@ -15,9 +12,10 @@ export class GitWorkingTree {
   ): Promise<CheckResult> {
     const checkout = dirname(gitCommonDirectory);
     try {
+      const { promise, resolve, reject } = Promise.withResolvers<string>();
       // --git-dir keeps git from walking up to a parent repository when the
       // checkout lost its .git folder.
-      const { stdout } = await run(
+      execFile(
         'git',
         [
           '--git-dir',
@@ -30,8 +28,12 @@ export class GitWorkingTree {
           `:(glob)${glob}`,
         ],
         { cwd: checkout, encoding: 'utf8' },
+        (error, stdout) => {
+          if (error === null) resolve(stdout);
+          else reject(error);
+        },
       );
-      const files = stdout.split('\n').filter(Boolean);
+      const files = (await promise).split('\n').filter(Boolean);
       return files.length === 0
         ? { state: 'met', detail: `No uncommitted file matches ${glob}` }
         : {

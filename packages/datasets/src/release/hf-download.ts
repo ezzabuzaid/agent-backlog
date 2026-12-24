@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import { DirFileSystem } from '@zukhruf/fs';
 
@@ -10,16 +9,25 @@ export async function hfDownload(
   revision: string,
   include: readonly [string, ...string[]],
 ): Promise<DirFileSystem> {
-  const { stdout } = await promisify(execFile)('hf', [
-    'download',
-    repo,
-    '--repo-type',
-    'dataset',
-    '--revision',
-    revision,
-    ...include.flatMap((glob) => ['--include', glob]),
-    '--format',
-    'quiet',
-  ]);
-  return new DirFileSystem(stdout.trim());
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  execFile(
+    'hf',
+    [
+      'download',
+      repo,
+      '--repo-type',
+      'dataset',
+      '--revision',
+      revision,
+      ...include.flatMap((glob) => ['--include', glob]),
+      '--format',
+      'quiet',
+    ],
+    (error, stdout) => {
+      if (error === null) resolve(stdout);
+      else reject(error);
+    },
+  );
+  const folder = await promise;
+  return new DirFileSystem(folder.trim());
 }

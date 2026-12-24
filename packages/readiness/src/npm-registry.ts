@@ -1,9 +1,6 @@
 import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 
 import type { ConditionState } from '@agent-backlog/backlog';
-
-const run = promisify(execFile);
 
 // npm retries a failed request with a backoff of its own, so an offline check
 // can take long; past this bound the answer is unknown.
@@ -48,10 +45,17 @@ export class NpmRegistry {
     | { kind: 'failed'; result: CheckResult }
   > {
     try {
-      const { stdout } = await run('npm', ['view', spec, field, '--json'], {
-        encoding: 'utf8',
-        timeout: NPM_TIMEOUT_MS,
-      });
+      const { promise, resolve, reject } = Promise.withResolvers<string>();
+      execFile(
+        'npm',
+        ['view', spec, field, '--json'],
+        { encoding: 'utf8', timeout: NPM_TIMEOUT_MS },
+        (error, output) => {
+          if (error === null) resolve(output);
+          else reject(Object.assign(error, { stdout: output }));
+        },
+      );
+      const stdout = await promise;
       return { kind: 'found', value: stdout.trim() ? JSON.parse(stdout) : [] };
     } catch (error) {
       const failure = readNpmError(error);

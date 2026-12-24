@@ -182,6 +182,6 @@ test('the written file holds all the content and the digest', async () => {
 
   await lock.write(path);
 
-  const stored = JSON.parse(await readFile(path, 'utf8'));
+  const stored: unknown = JSON.parse(await readFile(path, 'utf8'));
   assert.deepEqual(stored, { ...content, digest: lock.digest });
 });

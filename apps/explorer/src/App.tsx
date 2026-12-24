@@ -352,7 +352,8 @@ function StatusToggle() {
       className="bg-background/70 rounded-lg p-0.5"
       onValueChange={(value) => {
         // Base UI hands back the pressed values; a re-click empties it.
-        if (value[0]) view.setStatus(toStatusFilter(value[0]));
+        const [pressed] = value;
+        if (pressed !== undefined) view.setStatus(toStatusFilter(pressed));
       }}
     >
       <ToggleGroupItem value="open" aria-label="Show open items">
@@ -531,7 +532,9 @@ function SelectedItem({ item }: { item: ItemWithReadiness }) {
           label="Work type"
           value={workTypeMetadata[item.workType].label}
         />
-        {item.source ? <DetailRow label="Source" value={item.source} /> : null}
+        {item.source !== null && item.source !== '' ? (
+          <DetailRow label="Source" value={item.source} />
+        ) : null}
         <DetailRow label="Created" value={formatTimestamp(item.createdAtMs)} />
         <DetailRow label="Updated" value={formatTimestamp(item.updatedAtMs)} />
       </dl>
@@ -557,7 +560,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 function DatabasePath({ path }: { path?: string }) {
-  if (!path) return null;
+  if (path === undefined) return null;
 
   return (
     <footer className="text-muted-foreground flex items-center gap-2 px-6 pb-4 font-mono text-[11px] sm:px-7">

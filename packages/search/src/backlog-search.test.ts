@@ -55,8 +55,8 @@ function conceptModel() {
 // and `calls` counts them.
 function gatedModel() {
   const model = conceptModel();
-  const gate = Promise.withResolvers<void>();
-  const called = Promise.withResolvers<void>();
+  const gate: PromiseWithResolvers<void> = Promise.withResolvers();
+  const called: PromiseWithResolvers<void> = Promise.withResolvers();
   const answer = model.doEmbed;
   let calls = 0;
   model.doEmbed = async (options) => {
@@ -191,12 +191,14 @@ test('a search keeps the repository and kind filters of the listing', async () =
         await search.keywords('docker', {
           repositoryId: alphaDefect.repositoryId,
         })
-      ).sort(),
-      [alphaDefect.id, alphaDebt.id].sort(),
+      ).sort((a, b) => a - b),
+      [alphaDefect.id, alphaDebt.id].sort((a, b) => a - b),
     );
     assert.deepEqual(
-      (await search.keywords('docker', { kind: 'defect' })).sort(),
-      [alphaDefect.id, beta.id].sort(),
+      (await search.keywords('docker', { kind: 'defect' })).sort(
+        (a, b) => a - b,
+      ),
+      [alphaDefect.id, beta.id].sort((a, b) => a - b),
     );
     assert.deepEqual(
       await search.keywords('docker', { workType: 'internal' }),
@@ -257,10 +259,10 @@ test('a removed item is no longer found', async () => {
       model: conceptModel(),
       clock: globalThis,
     });
-    assert.deepEqual((await search.keywords('reaper', {})).sort(), [
-      kept.id,
-      removed.id,
-    ]);
+    assert.deepEqual(
+      (await search.keywords('reaper', {})).sort((a, b) => a - b),
+      [kept.id, removed.id],
+    );
 
     backlog.remove(removed.id);
 
@@ -426,10 +428,16 @@ test('the operator words of FTS5 are plain words of a search', async () => {
     assert.deepEqual(await search.keywords('stale OR token', {}), []);
     assert.deepEqual(await search.keywords('NOT stale', {}), [negated.id]);
     // A prefix star and a start caret are punctuation, so they match the word.
-    const stale = (await search.keywords('stale', {})).sort();
+    const stale = (await search.keywords('stale', {})).sort((a, b) => a - b);
     assert.equal(stale.length, 3);
-    assert.deepEqual((await search.keywords('stale*', {})).sort(), stale);
-    assert.deepEqual((await search.keywords('^stale', {})).sort(), stale);
+    assert.deepEqual(
+      (await search.keywords('stale*', {})).sort((a, b) => a - b),
+      stale,
+    );
+    assert.deepEqual(
+      (await search.keywords('^stale', {})).sort((a, b) => a - b),
+      stale,
+    );
   } finally {
     backlog.close();
   }
@@ -586,14 +594,8 @@ test('similar lists the items that hold a word, with a warning, when the model r
 
     assert.equal(found.found, 'by words');
     assert.deepEqual(found.ids, [table.id]);
-    assert.equal(
-      found.found === 'by words' && found.warning.code,
-      'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY',
-    );
-    assert.match(
-      String(found.found === 'by words' && found.warning.message),
-      /Invalid API Key/,
-    );
+    assert.equal(found.warning.code, 'AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY');
+    assert.match(found.warning.message, /Invalid API Key/);
     // A keyword search does not need the model.
     assert.deepEqual(await search.keywords('user', {}), [table.id]);
   } finally {

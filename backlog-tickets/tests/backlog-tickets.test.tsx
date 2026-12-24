@@ -93,7 +93,7 @@ const backlog = (argv: readonly string[]) => {
     ...ran,
     exitCode: 1,
     stdout: '',
-    stderr: `no such ticket #${rest[0]}`,
+    stderr: `no such ticket: ${argv.join(' ')}`,
   };
 };
 

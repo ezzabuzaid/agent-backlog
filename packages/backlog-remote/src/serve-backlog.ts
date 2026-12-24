@@ -66,7 +66,11 @@ export function serveBacklog(
       }
       if (request.method !== 'POST') {
         response.setHeader('Allow', 'POST');
-        refuse(response, 405, `${pathname} takes POST, not ${request.method}.`);
+        refuse(
+          response,
+          405,
+          `${pathname} takes POST, not ${String(request.method)}.`,
+        );
         return;
       }
       const parameters = OPERATIONS[path].params.safeParse(

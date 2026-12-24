@@ -1,7 +1,6 @@
 // Builds the dataset of a declaration, given as JSON in the first argument, and
 // prints the locks or the error. It is a program of its own because `hf` takes
 // its cache and its offline mode from the environment.
-import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -14,7 +13,9 @@ import {
 } from '@eltjs/elt-sqlite';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { open } from '@zukhruf/sqlite-open';
+import z from 'zod';
 
+import { featureType } from '../declaration/query-features.ts';
 import {
   DatasetBuilder,
   GroupRoles,
@@ -24,25 +25,50 @@ import {
   Subset,
 } from '../index.ts';
 
-export type QueryRow = {
-  id: string;
-  group: string;
-  text: string;
-  at: string;
-  reason: string | null;
-  features?: Readonly<Record<string, string | number | null>>;
-};
-export type SubsetRows = {
-  queries: readonly QueryRow[];
-  features?: Subset['features'];
-  answers?: readonly (readonly [query: string, document: string])[];
-  splits: readonly Pick<Split, 'name' | 'role' | 'releases'>[];
-};
-export type Declaration = {
-  salt: string;
-  documents: Readonly<Record<string, string>>;
-  subsets: Readonly<Record<string, SubsetRows>>;
-};
+const queryRow = z.strictObject({
+  id: z.string(),
+  group: z.string(),
+  text: z.string(),
+  at: z.string(),
+  reason: z.string().nullable(),
+  features: z
+    .record(z.string(), z.union([z.string(), z.number(), z.null()]))
+    .optional(),
+});
+const subsetRows = z.strictObject({
+  queries: z.array(queryRow).readonly(),
+  features: z.record(z.string(), featureType).optional(),
+  answers: z
+    .array(z.tuple([z.string(), z.string()]).readonly())
+    .readonly()
+    .optional(),
+  splits: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        role: z.enum(['dev', 'test']),
+        releases: z.union([
+          z.literal(['all', 'closed', 'newest']),
+          z.array(z.string()).readonly(),
+        ]),
+      }),
+    )
+    .readonly(),
+});
+const declarationFile = z.strictObject({
+  salt: z.string(),
+  documents: z.record(z.string(), z.string()),
+  subsets: z.record(z.string(), subsetRows),
+});
+const request = z.strictObject({
+  path: z.string(),
+  outputs: z.array(z.string()),
+  declaration: declarationFile,
+});
+
+export type QueryRow = z.infer<typeof queryRow>;
+export type SubsetRows = z.infer<typeof subsetRows>;
+export type Declaration = z.infer<typeof declarationFile>;
 export type LockFile = ReturnType<ReleaseLock['toJSON']>;
 export type Outcome =
   | { locks: LockFile[] }
@@ -78,13 +104,15 @@ async function builderOver(
       ).values(),
     ],
     ...Object.fromEntries(
-      Object.entries(subsets).flatMap(([name, { queries, answers = [] }]) => [
-        [`${name}_queries`, queries],
-        [
-          `${name}_answers`,
-          answers.map(([query, document]) => ({ query, document })),
+      Object.entries(subsets).flatMap(
+        ([name, { queries, answers = [] }]): [string, readonly unknown[]][] => [
+          [`${name}_queries`, queries],
+          [
+            `${name}_answers`,
+            answers.map(([query, document]) => ({ query, document })),
+          ],
         ],
-      ]),
+      ),
     ),
   };
   const source = new IterableSource({
@@ -210,7 +238,7 @@ async function buildHere(
       ),
     };
   } catch (error) {
-    assert.ok(Error.isError(error));
+    if (!Error.isError(error)) throw error;
     const { name, message } = error;
     const failures = error instanceof ReleaseRefused ? error.failures : [];
     return { error: { name, message, failures } };
@@ -220,8 +248,9 @@ async function buildHere(
 const {
   positionals: [asked],
 } = parseArgs({ allowPositionals: true });
-assert.ok(asked !== undefined, 'The declaration to build is missing.');
-const { path, outputs, declaration } = JSON.parse(asked);
+if (asked === undefined)
+  throw new Error('The declaration to build is missing.');
+const { path, outputs, declaration } = request.parse(JSON.parse(asked));
 process.stdout.write(
   JSON.stringify(await buildHere(path, outputs, declaration)),
 );

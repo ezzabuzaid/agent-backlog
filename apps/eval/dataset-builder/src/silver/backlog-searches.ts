@@ -65,8 +65,10 @@ const output = {
   },
 } as const;
 
+const place = {} as const;
+
 type Output = typeof output;
-type Place = Record<never, never>;
+type Place = typeof place;
 type Part = RuleValues<Output>;
 
 const reads = [
@@ -109,7 +111,7 @@ class AgentBacklogSearches extends UniformTableRule<
       'The tool call, as the JSON array [session_id, trajectory_id, tool_call_id] of the key of bronze tool_calls.',
   };
   readonly output = output;
-  readonly place = {};
+  readonly place = place;
   readonly batch = 500;
   readonly concurrency = 1;
   readonly reads = reads;
