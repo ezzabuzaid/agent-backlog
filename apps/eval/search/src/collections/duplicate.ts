@@ -3,9 +3,10 @@ import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 
 import { duplicates } from './agent-backlog.ts';
 
-// Each query is an item's title, and the item is in the corpus, so score drops
-// it. dev is where the systems are compared and a change is picked; test is
-// held out by decisions/duplicate-confirm.ts.
+// Each query is an item's title, and the item is in the corpus, so the run
+// leaves it out at retrieval and score drops it. dev is where the systems are
+// compared and a change is picked; test is held out by
+// decisions/duplicate-confirm.ts.
 export default new CollectionLoader(
   duplicates,
   (split) => new HfDatasetLayout({ subset: 'duplicate', split }),
