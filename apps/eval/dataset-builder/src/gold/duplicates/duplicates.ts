@@ -7,6 +7,8 @@ import {
 
 import duplicateGroups from '../../silver/duplicate-groups.ts';
 import corpus from './corpus.ts';
+import mergedLaterQrels from './merged-later-qrels.ts';
+import mergedLaterQueries from './merged-later-queries.ts';
 import qrels from './qrels.ts';
 import queries from './queries.ts';
 
@@ -23,6 +25,16 @@ export default new DatasetBuilder({
       corpus,
       queries,
       qrels,
+      splits: [
+        new Split({ name: 'dev', role: 'dev' }),
+        new Split({ name: 'test', role: 'test' }),
+      ],
+    }),
+    new Subset({
+      name: 'merged-later',
+      corpus,
+      queries: mergedLaterQueries,
+      qrels: mergedLaterQrels,
       splits: [
         new Split({ name: 'dev', role: 'dev' }),
         new Split({ name: 'test', role: 'test' }),

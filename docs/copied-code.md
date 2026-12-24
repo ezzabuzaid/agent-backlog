@@ -111,3 +111,11 @@ Source: `apps/eval/dataset-builder/eslint.config.mjs`, the blocks whose messages
 The same parts: the selectors, globs and messages of those blocks, the list of elt's classes that declare a dataset, and the version of `eslint-plugin-boundaries`. The different part: the two blocks on tests stay here only, since they hold another ruling.
 
 Interim rule: until zukhruf #9642 closes, make each change of a layout block in both configs and name both files in the commit. #9642 makes the layout a rule of `@zukhruf/eslint`; then both copies go.
+
+## C24: the queries and the answers of a subset of the known duplicate pairs
+
+Source: `apps/eval/dataset-builder/src/gold/duplicates/queries.ts` and `qrels.ts`, the views of the subset `duplicate`. Copies: `merged-later-queries.ts` and `merged-later-qrels.ts` in the same folder, the views of the subset `merged-later`, made 2026-12-25 for #9550.
+
+The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed, `kept` and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `note_kind`, `taken_over` in place of `same_work`, the name of the view, and the descriptions that name the subset or the kind.
+
+The copies exist because each subset needs its own queries and qrels: `Subset` takes views and no filter, and a draft stops on a query with no answer in its subset. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10338 holds the trigger, a third consumer.

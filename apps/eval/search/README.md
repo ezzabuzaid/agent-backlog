@@ -113,4 +113,4 @@ Run a system with `--workers 4`. Each worker thread builds its own system, and t
 
 ## Why duplicate queries are titles
 
-An item's description holds its close notes, written after it was filed, that name or describe the item it duplicates ("merged into #4515", "folded into", "subsumed by", "replaced by", "covered by"). The title is what a person filing the duplicate would search with, as BEIR's CQADupStack asks with a duplicate's title.
+An item's description holds its close notes, written after it was filed, that name or describe the item it duplicates ("duplicate of #682", "same as"). The title is what a person filing the duplicate would search with, as BEIR's CQADupStack asks with a duplicate's title.

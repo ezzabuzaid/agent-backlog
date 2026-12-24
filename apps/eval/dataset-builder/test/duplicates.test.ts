@@ -9,11 +9,23 @@ import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-const notesThatCount = [
+const notesOfTheSameWork = [
   'closed: duplicate of #1.',
   'closed: dup of #1.',
   'closed: same as #1.',
   'The same as #1.',
+  'Closed (UI triage 2026-11-19): duplicate of #1 (search by title)',
+  'CLOSED AS A DUPLICATE of #1',
+  'DUPLICATE OF #1',
+  '2026-12-10 DONE as a duplicate of #1: the same file',
+  'Closed in the triage of 2026-11-19 as a duplicate of #1.',
+  'The search reads titles only. Duplicate of #1.',
+  'The search reads titles only; same as #1',
+  "(same as #8's rule) same as #1",
+  'Same as #1. Duplicate of #8.',
+];
+
+const notesOfATakeover = [
   'closed: superseded by #1.',
   'closed: merged into #1.',
   'closed: folded into #1.',
@@ -23,18 +35,9 @@ const notesThatCount = [
   'closed: replaced by #1.',
   'closed: covered by #1.',
   'closed: covered in #1.',
-  'Closed (UI triage 2026-11-19): duplicate of #1 (search by title)',
-  'CLOSED AS A DUPLICATE of #1',
-  'DUPLICATE OF #1',
   '2026-11-27: closed, folded into #1 (Ezz)',
   'DONE 2026-11-29: folded into #1 step 4',
-  '2026-12-10 DONE as a duplicate of #1: the same file',
-  'Closed in the triage of 2026-11-19 as a duplicate of #1.',
-  'The search reads titles only. Duplicate of #1.',
-  'The search reads titles only; same as #1',
   'The search reads titles only\n\n  Superseded by #1',
-  "(same as #8's rule) same as #1",
-  'Same as #1. Duplicate of #8.',
 ];
 
 const notesThatDoNot = [
@@ -94,6 +97,12 @@ const items = {
   20: { title: 'Find it, like #1', description: 'duplicate of #1' },
   21: { title: 'Find it, as #10 does', description: 'duplicate of #1' },
   22: { title: 'Cut the output', description: 'duplicate of #6' },
+  23: { title: 'Tag an item', description: 'duplicate of #24' },
+  24: { title: 'Label an item', description: 'folded into #23' },
+  25: { title: 'Copy the backlog', description: 'duplicate of #26' },
+  26: { title: 'Export the backlog', description: 'folded into #9' },
+  27: { title: 'Joins a removed item', description: 'folded into #18' },
+  28: { title: 'Find it, after #1', description: 'folded into #1' },
 };
 
 test('the published duplicates', async (t) => {
@@ -111,7 +120,11 @@ test('the published duplicates', async (t) => {
   try {
     for (const item of [
       ...Object.values(items),
-      ...itemsWithNotes([...notesThatCount, ...notesThatDoNot]),
+      ...itemsWithNotes([
+        ...notesOfTheSameWork,
+        ...notesOfATakeover,
+        ...notesThatDoNot,
+      ]),
     ])
       filed.push(
         store.create(
@@ -143,10 +156,16 @@ test('the published duplicates', async (t) => {
 
   const folder = join(home.path, 'output/agent-backlog-duplicates');
   const splits = await Promise.all(
-    ['dev', 'test'].map(async (split) => ({
+    [
+      { subset: 'duplicate', split: 'dev' },
+      { subset: 'duplicate', split: 'test' },
+      { subset: 'merged-later', split: 'dev' },
+      { subset: 'merged-later', split: 'test' },
+    ].map(async ({ subset, split }) => ({
+      subset,
       split,
       ...(await new HfDatasetLayout({
-        subset: 'duplicate',
+        subset,
         split,
         queries: {
           fields: [],
@@ -160,20 +179,23 @@ test('the published duplicates', async (t) => {
     [...side.queries].map(([id, query]) => ({
       ...query,
       id: Number(id),
+      subset: side.subset,
       split: side.split,
       answers: Object.fromEntries(side.qrels.case(id).expected),
     })),
   );
 
   await t.test(
-    'an item with a note that counts asks for the earlier item, and the pairs that share an item are one group, on one side',
+    'a note of the same work makes a pair of duplicate with grade 1: the later item asks for the earlier one',
     () => {
       assert.deepEqual(
         Object.fromEntries(
-          queries.map(({ text, answers, group, split }) => [
-            text,
-            { answers, group, split },
-          ]),
+          queries
+            .filter(({ subset }) => subset === 'duplicate')
+            .map(({ text, answers, group, split }) => [
+              text,
+              { answers, group, split },
+            ]),
         ),
         {
           'Order the results': { answers: { 2: 1 }, group: '2', split: 'dev' },
@@ -198,14 +220,75 @@ test('the published duplicates', async (t) => {
             group: '1',
             split: 'test',
           },
+          'Label an item': {
+            answers: { 23: 1 },
+            group: '23',
+            split: 'dev',
+          },
+          'Export the backlog': {
+            answers: { 25: 1 },
+            group: '9',
+            split: 'dev',
+          },
           ...Object.fromEntries(
-            itemsWithNotes(notesThatCount).map(({ title }) => [
+            itemsWithNotes(notesOfTheSameWork).map(({ title }) => [
               title,
               { answers: { 1: 1 }, group: '1', split: 'test' },
             ]),
           ),
         },
       );
+    },
+  );
+
+  await t.test(
+    'a note that an earlier item took over the work makes a pair of merged-later with grade 1',
+    () => {
+      assert.deepEqual(
+        Object.fromEntries(
+          queries
+            .filter(({ subset }) => subset === 'merged-later')
+            .map(({ text, answers, group, split }) => [
+              text,
+              { answers, group, split },
+            ]),
+        ),
+        {
+          'Export the backlog': { answers: { 9: 1 }, group: '9', split: 'dev' },
+          ...Object.fromEntries(
+            itemsWithNotes(notesOfATakeover).map(({ title }) => [
+              title,
+              { answers: { 1: 1 }, group: '1', split: 'test' },
+            ]),
+          ),
+        },
+      );
+    },
+  );
+
+  await t.test('no pair is in both subsets', () => {
+    const pairs = queries.flatMap(({ id, answers }) =>
+      Object.keys(answers).map((answer) => `${id} asks for ${answer}`),
+    );
+    assert.deepEqual(pairs, [...new Set(pairs)]);
+  });
+
+  await t.test(
+    'no item is in dev and in test, over both subsets, as the one that asks or the one that answers',
+    () => {
+      const sides = Map.groupBy(
+        queries.flatMap(({ id, answers, split }) =>
+          [String(id), ...Object.keys(answers)].map((item) => ({
+            item,
+            split,
+          })),
+        ),
+        ({ item }) => item,
+      );
+      const onTwoSides = [...sides].filter(
+        ([, places]) => new Set(places.map(({ split }) => split)).size > 1,
+      );
+      assert.deepEqual(onTwoSides, []);
     },
   );
 
@@ -233,6 +316,11 @@ test('the published duplicates', async (t) => {
             answer_not_earlier: 1,
             query_names_answer: 2,
           },
+          gold_duplicates_merged_later_queries: {
+            answer_missing: 1,
+            answer_not_earlier: 1,
+            query_names_answer: 1,
+          },
         },
       });
     },
@@ -253,6 +341,8 @@ test('the published duplicates', async (t) => {
         [5, { title: 'Trim the output', text: '' }],
         [6, { title: 'Shorten the output', text: 'Short.' }],
         [14, { title: 'Open an item', text: '' }],
+        [23, { title: 'Tag an item', text: '' }],
+        [25, { title: 'Copy the backlog', text: '' }],
       ]);
       assert.deepEqual(
         new Map(await Array.fromAsync(corpus)),

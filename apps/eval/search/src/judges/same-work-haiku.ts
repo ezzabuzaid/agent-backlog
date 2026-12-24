@@ -3,10 +3,10 @@ import type { Judge } from '@capricious/cli';
 
 import umbrelaHaiku from './umbrela-haiku.ts';
 
-// The judge of the duplicates. A person's pair holds a 1 when the ticket found
-// is the same work or already covers it, so the judge answers on that scale. A
-// judge run spends the usage limits of the Claude plans and needs Ezz's go each
-// time (AGENTS.md).
+// The judge of the duplicates. Each known pair is a 1 that an agent or the owner
+// recorded when closing a ticket, so the judge answers on that scale. A judge
+// run spends the usage limits of the Claude plans and needs Ezz's go each time
+// (AGENTS.md).
 export default {
   ...umbrelaHaiku,
   prompt: new RubricJudge({

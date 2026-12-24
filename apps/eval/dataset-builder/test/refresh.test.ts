@@ -147,6 +147,8 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'gold_duplicates_corpus: 1 rows',
     'gold_duplicates_queries: 0 rows',
     'gold_duplicates_qrels: 0 rows',
+    'gold_duplicates_merged_later_queries: 0 rows',
+    'gold_duplicates_merged_later_qrels: 0 rows',
   ];
   assert.deepEqual(first, [
     'sessions: 1 rows (1 written, 0 deleted)',
