@@ -18,14 +18,16 @@ import {
 import { z } from 'zod';
 
 import { indexVectors } from '../indexing/collection-index.ts';
+import { settings } from '../startup.ts';
 
 const RERANK_INSTRUCTION =
   'Instruction: Given a backlog search query, retrieve backlog items that describe the same work\nQuery: ';
 
-// similar-reranked with the backlog task before the query: Voyage reranks with
-// "instructions appended or prepended to the query" (its docs say so of
-// rerank-2.5; rerank-3-lite is its drop-in upgrade), as the backlog
-// instruction lifted Qwen3-Reranker from MRR@10 0.456 to 0.549 (#7982).
+// similar-reranked with the backlog task before the query, which lifted
+// Qwen3-Reranker from MRR@10 0.456 to 0.549 (#7982). Cohere says that Rerank 5
+// "doesn't support instructions that change how relevance is judged"
+// (https://docs.cohere.com/docs/rerank), so to cohere/rerank-5-fast the task is
+// only more text in the query.
 export default async function similarRerankedBacklog(
   collection: Topics,
   scope: AsyncDisposableStack,
@@ -62,11 +64,14 @@ export default async function similarRerankedBacklog(
   });
   // OpenRouter's /rerank takes and gives Cohere's shape, so the AI SDK's Cohere
   // provider is its client. The provider sends no OpenRouter field, so its
-  // fetch adds data_collection 'deny': OpenRouter refuses the call when no host
-  // of the model keeps from training on prompts.
+  // fetch adds them. The backlog's text is private: `only` pins the host to
+  // Cohere, and `zdr` requires zero data retention. A host with Safety
+  // Retention, which may keep prompts to prevent abuse, is excluded only when
+  // the account's privacy setting is "ZDR only"
+  // (https://openrouter.ai/docs/guides/routing/provider-selection).
   const reranker = createCohere({
     baseURL: 'https://openrouter.ai/api/v1',
-    apiKey: process.env.OPENROUTER_API_KEY,
+    apiKey: settings.OPENROUTER_API_KEY,
     fetch: async (url, init) => {
       const request = z
         .looseObject({})
@@ -75,7 +80,7 @@ export default async function similarRerankedBacklog(
         ...init,
         body: JSON.stringify({
           ...request,
-          provider: { data_collection: 'deny' },
+          provider: { only: ['cohere'], zdr: true },
         }),
       });
     },
@@ -84,11 +89,12 @@ export default async function similarRerankedBacklog(
     retriever: similarWindow100,
     // The instruction joins the query before the cache, so the cache keys a
     // score by the query the service ranks with, and similar-reranked, which
-    // sends the query as it is, reads none of these scores. The service's
-    // scores drift between identical calls, so the first score of each query
-    // and document is kept and a re-run reads it (#8124).
+    // sends the query as it is, reads none of these scores.
+    // The first score of each query and document is kept, so a re-run reads it
+    // and pays nothing. Scores drift between identical calls on rerank-3-lite
+    // (#8124); on cohere/rerank-5-fast nobody has measured it.
     model: wrapRerankingModel({
-      model: reranker.reranking('mongodb/rerank-3-lite'),
+      model: reranker.reranking('cohere/rerank-5-fast'),
       middleware: [
         rerankingInstructionMiddleware({ instruction: RERANK_INSTRUCTION }),
         rerankingCacheMiddleware({ store: modelCache }),

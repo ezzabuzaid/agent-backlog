@@ -2,7 +2,7 @@ import type { Comparison } from '@capricious/cli';
 
 import evaluation from '../evaluations/duplicate-hosted-rerank.ts';
 
-// Does Voyage rerank-3-lite over the top 100 rank the duplicate higher than
+// Does cohere/rerank-5-fast over the top 100 rank the duplicate higher than
 // `similar` does, with the query as it is and with the backlog task before it?
 // On the Mac mini, Qwen3-Reranker-0.6B with the backlog task reached MRR@10
 // 0.549 against 0.514 of a `similar` that embedded with Qwen3-Embedding-0.6B
