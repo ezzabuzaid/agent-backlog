@@ -137,3 +137,19 @@ The same parts: the columns and the SQL, which renames the columns of a pairs ta
 It is no third copy of C24: there a query is a backlog item with its title, and the view joins, groups and dates the pairs of `silver_duplicate_pairs`; here a query is one pair, and its table holds every column already.
 
 The copies exist because `Subset` takes a view of its own for each subset and no filter. Interim rule: mirror every fix in both copies and name both files in the commit. The trigger is the next subset, `worked-twice`, a third consumer.
+
+## C27: the printed lines of a release lock
+
+Source: `apps/eval/dataset-builder/src/draft.ts`, the lines that a build prints of its `ReleaseLock` (the splits, the left-out counts, the checks, the digest). Copy: the draft script of the dataset project of a private repo, the one that holds the copy of C23, taken on 2026-12-25.
+
+The same parts: which fields of the lock are printed and in which order, and that a refused build prints the name of each failing check and exits with a failure. The different part: the datasets that each script builds.
+
+The copies exist because each project has its own draft script over `@capricious/datasets`, which prints nothing. Interim rule: make each change of those lines in both scripts. The trigger is a third project that prints a lock; then the lines belong in the package.
+
+## C28: the `stage` target of a dataset project
+
+Source: `apps/eval/dataset-builder/project.json`, the target `stage`: the address of the local hub, its token, `HF_HUB_DISABLE_XET` and `HUGGINGFACE_CO_STAGING` at 0. Copy: the target `stage` of the same private repo's dataset project.
+
+The same parts: the four variables and their values, and the upload with the `hf` CLI. The different part: the source starts the hub from `compose.dev.yml`; the copy only checks that the hub answers, since one hub serves both repositories.
+
+Interim rule: a change of the port, the token or a pinned variable goes into both targets. `docker compose down -v` here also deletes the draft of the copy, which only its own `stage` uploads again.

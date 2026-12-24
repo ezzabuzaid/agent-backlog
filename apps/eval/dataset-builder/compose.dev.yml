@@ -1,5 +1,6 @@
 # A local Hugging Face Hub where a draft is tried before its upload to the real
-# one. Its volume holds only what the `stage` target can upload again.
+# one. Its volume holds only what a `stage` target can upload again: this
+# project's, and that of a private repo that tries its own draft on the same hub.
 name: dataset-hub
 
 services:
