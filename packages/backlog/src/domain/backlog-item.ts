@@ -6,11 +6,23 @@ export const WORK_TYPES = [
   'unplanned',
 ] as const;
 export const BACKLOG_STATUSES = ['open', 'done'] as const;
+export const COMPLETED_INTO_KINDS = ['duplicate', 'merged'] as const;
 export const STATS_WINDOW_DAYS = 30;
 
 export type BacklogKind = (typeof BACKLOG_KINDS)[number];
 export type WorkType = (typeof WORK_TYPES)[number];
 export type BacklogStatus = (typeof BACKLOG_STATUSES)[number];
+export type CompletedIntoKind = (typeof COMPLETED_INTO_KINDS)[number];
+
+/** The item that another item is completed into, and why (ADR 0006). */
+export interface CompletedIntoInput {
+  readonly kind: CompletedIntoKind;
+  readonly itemId: number;
+}
+
+export interface CompletedInto extends CompletedIntoInput {
+  readonly itemTitle: string;
+}
 
 export interface BacklogItem {
   id: number;
@@ -26,6 +38,8 @@ export interface BacklogItem {
   createdAtMs: number;
   updatedAtMs: number;
   completedAtMs: number | null;
+  /** Absent when the item was completed into none. */
+  completedInto?: CompletedInto;
 }
 
 export interface GitRepository {
@@ -85,6 +99,12 @@ export function isBacklogKind(value: unknown): value is BacklogKind {
 
 export function isWorkType(value: unknown): value is WorkType {
   return WORK_TYPES.some((workType) => workType === value);
+}
+
+export function isCompletedIntoKind(
+  value: unknown,
+): value is CompletedIntoKind {
+  return COMPLETED_INTO_KINDS.some((kind) => kind === value);
 }
 
 export function isBacklogStatus(value: unknown): value is BacklogStatus {

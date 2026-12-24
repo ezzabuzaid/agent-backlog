@@ -3,6 +3,7 @@ import {
   BacklogItemNotFoundError,
   BlockedByCycleError,
   BlockingItemRemovalError,
+  CompletedIntoItemRemovalError,
   ConditionAlreadyMetError,
   ConditionNotFoundError,
   NoOpenDecisionError,
@@ -45,7 +46,9 @@ interface ReasonData {
   item_not_found: NoData;
   condition_not_found: NoData;
   repository_not_found: NoData;
-  item_has_dependents: { conditions: { id: number; itemId: number }[] };
+  item_has_dependents:
+    | { conditions: { id: number; itemId: number }[] }
+    | { completedItems: number[] };
   repository_not_empty: {
     repository: { id: number; name: string; gitCommonDirectory: string };
     itemCount: number;
@@ -218,6 +221,16 @@ export function toCliError(error: unknown): CliError {
       },
       next: error.conditions.map(({ id }) =>
         nextCommand(['conditions', 'remove', String(id)]),
+      ),
+    });
+  }
+  if (error instanceof CompletedIntoItemRemovalError) {
+    return new CliError({
+      ...known,
+      reason: 'item_has_dependents',
+      data: { completedItems: [...error.completedItemIds] },
+      next: error.completedItemIds.map((id) =>
+        nextCommand(['items', 'inspect', String(id)]),
       ),
     });
   }

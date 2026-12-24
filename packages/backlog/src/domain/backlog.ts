@@ -3,6 +3,7 @@ import type {
   BacklogItem,
   BacklogStats,
   BacklogStatus,
+  CompletedIntoInput,
   GitRepository,
   RepositorySummary,
   UpdateBacklogItem,
@@ -29,7 +30,8 @@ export type MaybePromise<T> = T | Promise<T>;
  * The operations of the backlog that its commands run. Each takes and gives
  * plain JSON values, so a backlog on another machine can answer them. Each
  * write takes the session that makes it, as `by`, and records its event in
- * the same transaction.
+ * the same transaction. `complete` and `reopen` take the session alone, as only
+ * the backlog knows whether the write changes the item, and so its action.
  */
 export interface Backlog {
   readonly conditions: BacklogConditions;
@@ -57,6 +59,19 @@ export interface Backlog {
     status: BacklogStatus,
     by?: SessionWrite,
   ): MaybePromise<BacklogItem>;
+  /**
+   * Marks an item done and, with `into`, links it to the item it ended in. On
+   * an item that is done already, `into` writes or replaces the link and keeps
+   * the completion time; without `into`, the item keeps the link it has. Only
+   * `reopen` removes a link, and the completion time goes with it.
+   */
+  complete(
+    id: number,
+    into?: CompletedIntoInput,
+    session?: string,
+  ): MaybePromise<BacklogItem>;
+  /** Marks a done item open again and deletes its link to another item. */
+  reopen(id: number, session?: string): MaybePromise<BacklogItem>;
   remove(id: number, by?: SessionWrite): MaybePromise<BacklogItem>;
 
   get(id: number): MaybePromise<BacklogItem>;

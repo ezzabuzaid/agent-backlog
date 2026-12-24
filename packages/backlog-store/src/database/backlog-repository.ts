@@ -18,10 +18,14 @@ import {
   type BacklogStats,
   type BacklogStatus,
   BlockingItemRemovalError,
+  type CompletedInto,
+  type CompletedIntoInput,
+  CompletedIntoItemRemovalError,
   type ConditionInput,
   type CreateBacklogItem,
   type DatabaseDiagnostics,
   type GitRepository,
+  type ItemAction,
   type ItemEvent,
   RepositoryNotEmptyError,
   RepositoryNotFoundError,
@@ -31,11 +35,13 @@ import {
   type WorkType,
   isBacklogKind,
   isBacklogStatus,
+  isCompletedIntoKind,
   isItemAction,
   isWorkType,
 } from '@agent-backlog/backlog';
 
 import { getBacklogDatabasePath } from '../config/backlog-directory.ts';
+import { CompletedIntoRepository } from './completed-into-repository.ts';
 import { ConditionRepository } from './condition-repository.ts';
 import {
   readNullableNumber,
@@ -67,6 +73,14 @@ export interface BacklogTombstone {
 
 export type BacklogChange = BacklogIndexRow | BacklogTombstone;
 
+/** The columns that toBacklogItem reads, from `backlog` and this join. */
+const ITEM_COLUMNS = `backlog.*, completed_into.kind AS into_kind,
+  completed_into.into_item_id, into_items.title AS into_item_title`;
+const COMPLETED_INTO_JOIN = `
+  LEFT JOIN completed_into ON completed_into.item_id = backlog.id
+  LEFT JOIN backlog_items AS into_items
+    ON into_items.id = completed_into.into_item_id`;
+
 interface BacklogRepositoryOptions {
   readOnly?: boolean;
 }
@@ -74,6 +88,7 @@ interface BacklogRepositoryOptions {
 export class BacklogRepository implements Backlog {
   readonly databasePath: string;
   readonly conditions: ConditionRepository;
+  readonly #completedInto: CompletedIntoRepository;
   readonly #database: DatabaseSync;
 
   constructor(directory: string, options: BacklogRepositoryOptions = {}) {
@@ -86,6 +101,7 @@ export class BacklogRepository implements Backlog {
       this.#migrate();
     }
     this.conditions = new ConditionRepository(this.#database);
+    this.#completedInto = new CompletedIntoRepository(this.#database);
   }
 
   close(): void {
@@ -200,7 +216,10 @@ export class BacklogRepository implements Backlog {
 
   get(id: number): BacklogItem {
     const row = this.#database
-      .prepare('SELECT * FROM backlog WHERE id = ?')
+      .prepare(
+        `SELECT ${ITEM_COLUMNS} FROM backlog ${COMPLETED_INTO_JOIN}
+         WHERE backlog.id = ?`,
+      )
       .get(id);
 
     if (!row) throw new BacklogItemNotFoundError(id);
@@ -243,8 +262,9 @@ export class BacklogRepository implements Backlog {
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = this.#database
       .prepare(
-        `SELECT backlog.*
+        `SELECT ${ITEM_COLUMNS}
          FROM backlog
+         ${COMPLETED_INTO_JOIN}
          ${where}
          ORDER BY backlog.status = 'done', backlog.updated_at_ms DESC, backlog.id DESC`,
       )
@@ -261,9 +281,10 @@ export class BacklogRepository implements Backlog {
   items(ids: readonly number[]): BacklogItem[] {
     const rows = this.#database
       .prepare(
-        `SELECT backlog.*
+        `SELECT ${ITEM_COLUMNS}
          FROM json_each(?) AS wanted
          JOIN backlog ON backlog.id = wanted.value
+         ${COMPLETED_INTO_JOIN}
          ORDER BY wanted.key`,
       )
       .all(JSON.stringify(ids));
@@ -524,8 +545,49 @@ export class BacklogRepository implements Backlog {
     );
   }
 
+  complete(
+    id: number,
+    into?: CompletedIntoInput,
+    session?: string,
+  ): BacklogItem {
+    return transaction(
+      this.#database,
+      () => {
+        const completes = this.get(id).status === 'open';
+        if (completes) this.#setStatus(id, 'done');
+        const links =
+          into !== undefined && this.#completedInto.record(id, into);
+        if (completes || links) {
+          this.#recordAction(id, completes ? 'done' : 'update', session);
+        }
+        return this.get(id);
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  reopen(id: number, session?: string): BacklogItem {
+    return transaction(
+      this.#database,
+      () => {
+        const item = this.get(id);
+        if (item.status === 'open') return item;
+        const reopened = this.#setStatus(id, 'open');
+        this.#recordAction(id, 'reopen', session);
+        return reopened;
+      },
+      { mode: 'immediate' },
+    );
+  }
+
+  #recordAction(id: number, action: ItemAction, session?: string): void {
+    if (session === undefined) return;
+    recordSessionWrite(this.#database, id, { session, action });
+  }
+
   #setStatus(id: number, status: BacklogStatus): BacklogItem {
     this.get(id);
+    if (status === 'open') this.#completedInto.delete(id);
     this.#database
       .prepare(
         `UPDATE backlog_items
@@ -559,7 +621,14 @@ export class BacklogRepository implements Backlog {
       this.#database.prepare('DELETE FROM backlog_items WHERE id = ?').run(id);
     } catch (error) {
       if (sqliteResultCode(error)?.extendedCode === SQLITE_CONSTRAINT_TRIGGER) {
-        throw new BlockingItemRemovalError(id, this.#blockingConditions(id));
+        const conditions = this.#blockingConditions(id);
+        if (conditions.length > 0) {
+          throw new BlockingItemRemovalError(id, conditions);
+        }
+        const completedItemIds = this.#completedInto.itemsCompletedInto(id);
+        if (completedItemIds.length > 0) {
+          throw new CompletedIntoItemRemovalError(id, completedItemIds);
+        }
       }
       throw error;
     }
@@ -672,6 +741,7 @@ function toIndexRow(row: Record<string, unknown>): BacklogIndexRow {
 }
 
 function toBacklogItem(row: Record<string, unknown>): BacklogItem {
+  const completedInto = toCompletedInto(row);
   return {
     id: readNumber(row, 'id'),
     repositoryId: readNumber(row, 'repository_id'),
@@ -686,6 +756,22 @@ function toBacklogItem(row: Record<string, unknown>): BacklogItem {
     createdAtMs: readNumber(row, 'created_at_ms'),
     updatedAtMs: readNumber(row, 'updated_at_ms'),
     completedAtMs: readNullableNumber(row, 'completed_at_ms'),
+    ...(completedInto === undefined ? {} : { completedInto }),
+  };
+}
+
+function toCompletedInto(
+  row: Record<string, unknown>,
+): CompletedInto | undefined {
+  const kind = readNullableString(row, 'into_kind');
+  if (kind === null) return undefined;
+  if (!isCompletedIntoKind(kind)) {
+    throw new Error(`Unexpected kind of a completed item: ${kind}`);
+  }
+  return {
+    kind,
+    itemId: readNumber(row, 'into_item_id'),
+    itemTitle: readString(row, 'into_item_title'),
   };
 }
 

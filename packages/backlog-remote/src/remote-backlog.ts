@@ -13,6 +13,7 @@ import type {
   BacklogStatus,
   BacklogViews,
   CheckedCondition,
+  CompletedIntoInput,
   ConditionCheck,
   ConditionState,
   ConditionsAdded,
@@ -141,6 +142,22 @@ export class RemoteBacklog implements Backlog {
       status,
       by,
     ]);
+  }
+
+  complete(
+    id: number,
+    into?: CompletedIntoInput,
+    session?: string,
+  ): Promise<BacklogItem> {
+    return this.#call('complete', OPERATIONS.complete.answer, [
+      id,
+      into,
+      session,
+    ]);
+  }
+
+  reopen(id: number, session?: string): Promise<BacklogItem> {
+    return this.#call('reopen', OPERATIONS.reopen.answer, [id, session]);
   }
 
   remove(id: number, by?: SessionWrite): Promise<BacklogItem> {

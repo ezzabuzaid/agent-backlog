@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
 
+import { BacklogRepository } from '@agent-backlog/backlog-store';
+
 import {
   conditionsResult,
   errorResult,
@@ -1281,4 +1283,112 @@ test('a run stores the compiled code of its modules in the compile cache of its 
     recursive: true,
   });
   assert.ok(cached.length > 0);
+});
+
+test('items reopen opens an item that was completed into another, and a later items complete does not bring the link back', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  const beta = await gitRepository(root, 'beta');
+  const [stays = 0, ended = 0] = ['stays', 'filed twice'].map(
+    (title) =>
+      itemResult.parse(
+        JSON.parse(
+          agentBacklog(root, beta, [
+            'items',
+            'create',
+            '--title',
+            title,
+            '--kind',
+            'debt',
+            '--work-type',
+            'internal',
+            '--json',
+          ]).stdout,
+        ),
+      ).item.id,
+  );
+  {
+    // No command completes an item into another, so the store does it.
+    const store = new BacklogRepository(join(root, '.agent-backlog'));
+    try {
+      store.complete(ended, { kind: 'duplicate', itemId: stays });
+    } finally {
+      store.close();
+    }
+  }
+  const json = [String(ended), '--json'];
+
+  const linked = agentBacklog(root, beta, ['items', 'inspect', ...json]);
+  const reopened = agentBacklog(root, beta, ['items', 'reopen', ...json]);
+  const completed = agentBacklog(root, beta, ['items', 'complete', ...json]);
+
+  assert.deepEqual(
+    itemResult.parse(JSON.parse(linked.stdout)).item['completedInto'],
+    { kind: 'duplicate', itemId: stays, itemTitle: 'stays' },
+  );
+  assert.equal(reopened.status, 0, reopened.stderr);
+  assert.equal(completed.status, 0, completed.stderr);
+  assert.deepEqual(
+    [reopened, completed].map((run) => {
+      const { item, outcome } = itemResult.parse(JSON.parse(run.stdout));
+      return [outcome, item.status, 'completedInto' in item];
+    }),
+    [
+      ['reopened', 'open', false],
+      ['completed', 'done', false],
+    ],
+  );
+});
+
+test('the database refuses a link on an open item, the reopen of an item that has a link, and a drop of the items while a link is left', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-cli-',
+  );
+  const root = folder.path;
+  // The other item is the newer one: a drop deletes the older row first, and
+  // only the foreign key of that row's own link can refuse it then.
+  const [ended, stays, unfinished] = [1, 2, 3];
+  {
+    const store = new BacklogRepository(join(root, '.agent-backlog'));
+    try {
+      for (const title of ['ended', 'stays', 'unfinished']) {
+        store.create(
+          { name: 'beta', gitCommonDirectory: '/beta/.git' },
+          { title, kind: 'debt', workType: 'internal' },
+        );
+      }
+      store.complete(ended, { kind: 'merged', itemId: stays });
+    } finally {
+      store.close();
+    }
+  }
+
+  // No command makes these writes, so the test makes them on the file.
+  using database = open(databaseFile(root));
+  const refused = /FOREIGN KEY constraint failed/;
+  assert.throws(() => {
+    database.exec(
+      `INSERT INTO completed_into (item_id, kind, into_item_id)
+       VALUES (${unfinished}, 'merged', ${stays})`,
+    );
+  }, refused);
+  assert.throws(() => {
+    database.exec(
+      `UPDATE backlog_items SET completed_at_ms = NULL WHERE id = ${ended}`,
+    );
+  }, refused);
+  // A filed row refuses the drop too, and an item of schema 9 has none.
+  database.exec('DELETE FROM filed_items');
+  assert.throws(() => {
+    database.exec('DROP TABLE backlog_items');
+  }, refused);
+  assert.deepEqual(
+    database
+      .prepare('SELECT item_id, kind, into_item_id FROM completed_into')
+      .all()
+      .map((row) => ({ ...row })),
+    [{ item_id: ended, kind: 'merged', into_item_id: stays }],
+  );
 });

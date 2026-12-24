@@ -91,6 +91,42 @@ export class BlockedByCycleError extends Error {
   }
 }
 
+export class CompletedIntoItselfError extends Error {
+  constructor(id: number) {
+    super(`#${id} cannot be completed into itself.`);
+    this.name = 'CompletedIntoItselfError';
+  }
+}
+
+export class CompletedIntoCycleError extends Error {
+  /** The ids along the links, from the other item back to the item. */
+  readonly chain: readonly [number, ...number[], number];
+
+  /** `between` holds the ids that the links pass on the way back. */
+  constructor(itemId: number, intoItemId: number, between: readonly number[]) {
+    const way = between.map((id) => `#${id}, #${id} into `).join('');
+    super(
+      `#${itemId} cannot be completed into #${intoItemId}: #${intoItemId} was completed into ${way}#${itemId}.`,
+    );
+    this.name = 'CompletedIntoCycleError';
+    this.chain = [intoItemId, ...between, itemId];
+  }
+}
+
+/** Other items were completed into the item that a removal would delete. */
+export class CompletedIntoItemRemovalError extends Error {
+  readonly completedItemIds: readonly number[];
+
+  constructor(id: number, completedItemIds: readonly number[]) {
+    const completed = completedItemIds.map((itemId) => `#${itemId}`).join(', ');
+    super(
+      `#${id} cannot be deleted: ${completed} ${completedItemIds.length === 1 ? 'was' : 'were'} completed into it.`,
+    );
+    this.name = 'CompletedIntoItemRemovalError';
+    this.completedItemIds = completedItemIds;
+  }
+}
+
 /** No condition has the id, or none of the kind when the lookup names one. */
 export class ConditionNotFoundError extends Error {
   constructor(id: number, kind?: string) {

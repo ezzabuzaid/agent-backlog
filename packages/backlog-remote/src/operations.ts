@@ -11,6 +11,10 @@ import {
   type BacklogViews,
   BlockedByCycleError,
   BlockingItemRemovalError,
+  COMPLETED_INTO_KINDS,
+  CompletedIntoCycleError,
+  CompletedIntoItemRemovalError,
+  CompletedIntoItselfError,
   ConditionAlreadyMetError,
   ConditionNotFoundError,
   ITEM_ACTIONS,
@@ -62,6 +66,10 @@ const repositorySummary = gitRepository.extend({
   openDefectCount: z.number(),
   lastItemUpdateMs: z.number().nullable(),
 });
+const completedIntoInput = z.object({
+  kind: z.enum(COMPLETED_INTO_KINDS),
+  itemId: id,
+});
 const backlogItem = z.object({
   id,
   repositoryId: id,
@@ -76,6 +84,9 @@ const backlogItem = z.object({
   createdAtMs: z.number(),
   updatedAtMs: z.number(),
   completedAtMs: z.number().nullable(),
+  completedInto: completedIntoInput
+    .extend({ itemTitle: z.string() })
+    .optional(),
 });
 const backlogFilters = z.object({
   kind: kind.optional(),
@@ -248,6 +259,16 @@ export const OPERATIONS = {
   setStatus: {
     effect: 'write',
     params: z.tuple([id, status, by]),
+    answer: backlogItem,
+  },
+  complete: {
+    effect: 'write',
+    params: z.tuple([id, completedIntoInput.optional(), z.string().optional()]),
+    answer: backlogItem,
+  },
+  reopen: {
+    effect: 'write',
+    params: z.tuple([id, z.string().optional()]),
     answer: backlogItem,
   },
   remove: { effect: 'write', params: z.tuple([id, by]), answer: backlogItem },
@@ -484,6 +505,9 @@ export const backlogErrors = new ErrorCodec([
   BacklogItemNotFoundError,
   BlockedByCycleError,
   BlockingItemRemovalError,
+  CompletedIntoCycleError,
+  CompletedIntoItemRemovalError,
+  CompletedIntoItselfError,
   ConditionAlreadyMetError,
   ConditionNotFoundError,
   NoOpenDecisionError,

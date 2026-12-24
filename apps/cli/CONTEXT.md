@@ -25,6 +25,17 @@ a completion time.
 **Complete**: to mark an item done (`items complete`). **Reopen**: to mark a
 done item open again (`items reopen`).
 
+**Completed into**: a done item is completed into another item when its work
+ended there. The tool keeps this as a link with a kind, from the item to the
+other one (ADR 0006). A done item has at most one such link, and a reopen
+deletes it. The tool refuses a link that makes a cycle.
+
+**Duplicate**: the kind of a link between two items that were filed for the same
+problem or the same change.
+
+**Merged**: the kind of a link from an item that was a different request, whose
+work the other item took over.
+
 **File**: to put a new item in the backlog (`items create`).
 
 **Filed text**: the title and the description that an item was filed with. The
@@ -32,8 +43,10 @@ tool keeps them, with the repository that the item was filed in, and an update
 of the item does not change them (ADR 0005). An item with no filed text was
 filed before the tool kept it: its filed text is not recorded.
 
-**Delete**: to destroy an item with its conditions and its filed text
-(`items delete`). Its session events stay. No later item gets its ID.
+**Delete**: to destroy an item with its conditions, its filed text and its link
+to another item (`items delete`). Its session events stay. No later item gets
+its ID. The tool refuses to delete an item that another item waits on or was
+completed into.
 
 ## Readiness
 

@@ -6,12 +6,18 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
+import { open } from '@zukhruf/sqlite-open';
 import z from 'zod';
 
 import {
+  type Backlog,
   BacklogItemNotFoundError,
   type BacklogViews,
   BlockedByCycleError,
+  BlockingItemRemovalError,
+  CompletedIntoCycleError,
+  CompletedIntoItemRemovalError,
+  CompletedIntoItselfError,
   type ConditionInput,
   ConditionNotFoundError,
   ConditionedItem,
@@ -1225,4 +1231,246 @@ test('ready answers the stale checks without marking, then with their results ma
   } finally {
     localStore.close();
   }
+});
+
+/** The ids of items that are filed in the store, one for each title. */
+function filed(store: BacklogRepository, ...titles: string[]): number[] {
+  return titles.map(
+    (title) =>
+      store.create(text2sql, { title, kind: 'defect', workType: 'unplanned' })
+        .id,
+  );
+}
+
+test('completing an item into itself, a missing item or an item that ended in it is refused over HTTP, and leaves the item and its link as they were', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const [first = 0, second = 0, third = 0] = filed(store, 'a', 'b', 'c');
+  await remote.complete(first, { kind: 'duplicate', itemId: second });
+  await remote.complete(second, { kind: 'merged', itemId: third });
+  const before = store.list();
+  const by = 'session-mac';
+
+  await assert.rejects(
+    remote.complete(third, { kind: 'duplicate', itemId: third }, by),
+    {
+      constructor: CompletedIntoItselfError,
+      message: `#${third} cannot be completed into itself.`,
+    },
+  );
+  await assert.rejects(
+    remote.complete(third, { kind: 'duplicate', itemId: 404 }, by),
+    {
+      constructor: BacklogItemNotFoundError,
+      message: 'Backlog item #404 was not found.',
+    },
+  );
+  await assert.rejects(
+    remote.complete(404, { kind: 'duplicate', itemId: third }, by),
+    BacklogItemNotFoundError,
+  );
+  await assert.rejects(
+    remote.complete(second, { kind: 'duplicate', itemId: first }, by),
+    {
+      constructor: CompletedIntoCycleError,
+      message: `#${second} cannot be completed into #${first}: #${first} was completed into #${second}.`,
+      chain: [first, second],
+    },
+  );
+  await assert.rejects(
+    remote.complete(third, { kind: 'merged', itemId: first }, by),
+    {
+      constructor: CompletedIntoCycleError,
+      message: `#${third} cannot be completed into #${first}: #${first} was completed into #${second}, #${second} into #${third}.`,
+      chain: [first, second, third],
+    },
+  );
+
+  assert.deepEqual(store.list(), before);
+  assert.equal(store.get(third).status, 'open');
+  assert.deepEqual(store.sessionEvents(by), new Map());
+});
+
+test('an item completed into another carries the kind, the ID and the title of the other in every read, locally and over HTTP', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const [original = 0, ended = 0, plain = 0] = filed(
+    store,
+    'the original',
+    'filed twice',
+    'done alone',
+  );
+  const completedInto = {
+    kind: 'duplicate',
+    itemId: original,
+    itemTitle: 'the original',
+  };
+
+  const completed = await remote.complete(
+    ended,
+    { kind: 'duplicate', itemId: original },
+    'session-mac',
+  );
+  const alone = await remote.complete(plain, undefined, 'session-mac');
+  const linksRead = async (backlogReader: Backlog) =>
+    [
+      await backlogReader.get(ended),
+      ...(await backlogReader.items([ended])),
+      ...(await backlogReader.listIds([ended])),
+      ...(await backlogReader.list({ status: 'done' })),
+    ].map((item) => [item.id, item.completedInto]);
+
+  assert.equal(completed.status, 'done');
+  assert.deepEqual(completed.completedInto, completedInto);
+  assert.equal(alone.status, 'done');
+  assert.equal('completedInto' in alone, false);
+  const expected = [
+    [ended, completedInto],
+    [ended, completedInto],
+    [ended, completedInto],
+    [plain, undefined],
+    [ended, completedInto],
+  ];
+  assert.deepEqual(await linksRead(store), expected);
+  assert.deepEqual(await linksRead(remote), expected);
+  assert.deepEqual(
+    (await remote.views.item(ended)).item.completedInto,
+    completedInto,
+  );
+  assert.deepEqual(
+    [...store.sessionEvents('session-mac')].map(([id, events]) => [
+      id,
+      events.map((event) => event.action),
+    ]),
+    [
+      [ended, ['done']],
+      [plain, ['done']],
+    ],
+  );
+});
+
+test('a link given to a done item is written or replaced, keeps the completion time, gets the time of its own record, and records an update; the same link or none changes nothing', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const [first = 0, second = 0, ended = 0] = filed(store, 'a', 'b', 'c');
+  const by = 'session-mac';
+  const done = await remote.complete(ended, undefined, by);
+  const actions = () =>
+    store
+      .sessionEvents(by)
+      .get(ended)
+      ?.map((event) => event.action);
+  // No answer carries the time of a link, so the test reads it from the file.
+  using database = open(store.databasePath);
+  const recordedAtMs = () =>
+    database
+      .prepare('SELECT recorded_at_ms FROM completed_into WHERE item_id = ?')
+      .get(ended)?.['recorded_at_ms'];
+
+  const written = await remote.complete(
+    ended,
+    { kind: 'duplicate', itemId: first },
+    by,
+  );
+  // Two writes can share a millisecond, so the link gets a time long past.
+  const longPastMs = 1;
+  database
+    .prepare('UPDATE completed_into SET recorded_at_ms = ? WHERE item_id = ?')
+    .run(longPastMs, ended);
+  const again = await remote.complete(
+    ended,
+    { kind: 'duplicate', itemId: first },
+    by,
+  );
+  const withoutLink = await remote.complete(ended, undefined, by);
+  const afterNoChange = actions();
+  const timeAfterNoChange = recordedAtMs();
+  const otherKind = await remote.complete(
+    ended,
+    { kind: 'merged', itemId: first },
+    by,
+  );
+  const timeAfterReplace = recordedAtMs();
+  const otherItem = await remote.complete(
+    ended,
+    { kind: 'merged', itemId: second },
+    by,
+  );
+
+  const link = (kind: string, itemId: number, itemTitle: string) => ({
+    ...done,
+    completedInto: { kind, itemId, itemTitle },
+  });
+  assert.deepEqual(written, link('duplicate', first, 'a'));
+  assert.deepEqual(again, written);
+  assert.deepEqual(withoutLink, written);
+  assert.deepEqual(afterNoChange, ['done', 'update']);
+  assert.equal(timeAfterNoChange, longPastMs);
+  assert.deepEqual(otherKind, link('merged', first, 'a'));
+  assert.notEqual(timeAfterReplace, longPastMs);
+  assert.deepEqual(otherItem, link('merged', second, 'b'));
+  assert.deepEqual(actions(), ['done', 'update', 'update', 'update']);
+});
+
+test('a reopen deletes the link of the item, through reopen and through setStatus, and a second reopen records nothing', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const [original = 0, ended = 0] = filed(store, 'a', 'b');
+  const into = { kind: 'duplicate', itemId: original } as const;
+  await remote.complete(ended, into);
+
+  const reopened = await remote.reopen(ended, 'session-mac');
+  await remote.reopen(ended, 'session-mac');
+  const completedAgain = await remote.complete(ended);
+  await remote.complete(ended, into);
+  const byStatus = await remote.setStatus(ended, 'open', {
+    session: 'session-old',
+    action: 'reopen',
+  });
+
+  assert.deepEqual(
+    [reopened, byStatus].map((item) => [
+      item.status,
+      item.completedAtMs,
+      'completedInto' in item,
+    ]),
+    [
+      ['open', null, false],
+      ['open', null, false],
+    ],
+  );
+  assert.equal('completedInto' in completedAgain, false);
+  assert.deepEqual(
+    ['session-mac', 'session-old'].map((session) =>
+      store
+        .sessionEvents(session)
+        .get(ended)
+        ?.map((event) => event.action),
+    ),
+    [['reopen'], ['reopen']],
+  );
+});
+
+test('an item that others were completed into is not removed until they are gone, and one that others also wait on names its conditions first', async () => {
+  await using backlog = await servedBacklog();
+  const { store, remote } = backlog;
+  const [original = 0, ended = 0, waiting = 0] = filed(store, 'a', 'b', 'c');
+  await remote.complete(ended, { kind: 'merged', itemId: original });
+  store.conditions.add(waiting, [
+    { kind: 'blocked-by', blockingItemId: original },
+  ]);
+
+  await assert.rejects(remote.remove(original), BlockingItemRemovalError);
+  await remote.remove(waiting);
+  await assert.rejects(remote.remove(original), {
+    constructor: CompletedIntoItemRemovalError,
+    message: `#${original} cannot be deleted: #${ended} was completed into it.`,
+    completedItemIds: [ended],
+  });
+  assert.equal(store.get(ended).completedInto?.itemId, original);
+  await remote.remove(ended);
+  await remote.remove(original);
+
+  assert.deepEqual(store.list(), []);
+  assert.equal(store.diagnose().foreignKeyViolationCount, 0);
 });

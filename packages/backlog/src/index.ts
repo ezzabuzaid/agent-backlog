@@ -11,6 +11,10 @@ export {
   type BacklogKind,
   type BacklogStats,
   type BacklogStatus,
+  COMPLETED_INTO_KINDS,
+  type CompletedInto,
+  type CompletedIntoInput,
+  type CompletedIntoKind,
   type CreateBacklogItem,
   type GitRepository,
   type RepositorySummary,
@@ -20,6 +24,7 @@ export {
   type WorkType,
   isBacklogKind,
   isBacklogStatus,
+  isCompletedIntoKind,
   isWorkType,
 } from './domain/backlog-item.ts';
 export {
@@ -61,6 +66,9 @@ export {
   BacklogItemNotFoundError,
   BlockedByCycleError,
   BlockingItemRemovalError,
+  CompletedIntoCycleError,
+  CompletedIntoItemRemovalError,
+  CompletedIntoItselfError,
   ConditionAlreadyMetError,
   ConditionNotFoundError,
   NoOpenDecisionError,

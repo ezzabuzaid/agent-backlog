@@ -3,6 +3,7 @@ import z from 'zod';
 import {
   BACKLOG_KINDS,
   BACKLOG_STATUSES,
+  COMPLETED_INTO_KINDS,
   type ItemWithReadiness,
   type RepositorySummary,
   WORK_TYPES,
@@ -33,6 +34,13 @@ const backlogResponse: z.ZodType<BacklogResponse> = z.object({
       createdAtMs: z.number(),
       updatedAtMs: z.number(),
       completedAtMs: z.number().nullable(),
+      completedInto: z
+        .object({
+          kind: z.enum(COMPLETED_INTO_KINDS),
+          itemId: z.number().int(),
+          itemTitle: z.string(),
+        })
+        .optional(),
       readiness: z.enum(['ready', 'waiting', 'unknown', 'done']),
     }),
   ),

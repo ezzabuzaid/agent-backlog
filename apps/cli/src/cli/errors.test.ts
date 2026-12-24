@@ -6,6 +6,8 @@ import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 
+import { BacklogRepository } from '@agent-backlog/backlog-store';
+
 import {
   commandHelpResult,
   errorResult,
@@ -681,4 +683,58 @@ test('an option without its value fails with missing_value, names the option and
     items: [],
     pagination: NO_PAGE,
   });
+});
+
+test('items delete of an item that others were completed into fails with item_has_dependents, names them, and deletes nothing', async () => {
+  await using folder = await new TemporaryFiles().directory(
+    'agent-backlog-errors-',
+  );
+  const home = folder.path;
+  const alpha = await gitRepository(home, 'alpha');
+  const stays = create(home, alpha, 'stays');
+  const first = create(home, alpha, 'filed twice');
+  const second = create(home, alpha, 'filed a third time');
+  {
+    // No command completes an item into another, so the store does it.
+    const store = new BacklogRepository(join(home, '.agent-backlog'));
+    try {
+      store.complete(first.id, { kind: 'duplicate', itemId: stays.id });
+      store.complete(second.id, { kind: 'merged', itemId: stays.id });
+    } finally {
+      store.close();
+    }
+  }
+
+  const deleted = agentBacklog(home, alpha, [
+    'items',
+    'delete',
+    String(stays.id),
+    '--yes',
+    '--json',
+  ]);
+
+  assert.deepEqual(
+    { ...deleted, stderr: parseJson(deleted.stderr) },
+    {
+      status: 1,
+      stdout: '',
+      stderr: {
+        status: 'error',
+        reason: 'item_has_dependents',
+        message: `#${stays.id} cannot be deleted: #${first.id}, #${second.id} were completed into it.`,
+        data: { completedItems: [first.id, second.id] },
+        next: [first.id, second.id].map((id) => ({
+          command: `agent-backlog items inspect ${id}`,
+          argv: ['items', 'inspect', String(id)],
+        })),
+      },
+    },
+  );
+  const inspected = agentBacklog(home, alpha, [
+    'items',
+    'inspect',
+    String(stays.id),
+    '--json',
+  ]);
+  assert.equal(inspected.status, 0, inspected.stderr);
 });

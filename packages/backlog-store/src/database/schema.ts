@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const REPOSITORIES_SQL = `
   CREATE TABLE repositories (
@@ -402,6 +402,42 @@ const FILED_ITEMS_SQL = `
   END;
 `;
 
+/**
+ * The item that a done item was completed into (ADR 0006). `item_status` is
+ * always 'done', so its foreign key accepts the row of a done item only, and
+ * refuses the reopen of an item whose row is still there (BacklogRepository
+ * deletes it first).
+ *
+ * A delete trigger, and not ON DELETE CASCADE, takes the row with its item,
+ * for the reason that FILED_ITEMS_SQL gives.
+ */
+const COMPLETED_INTO_SQL = `
+  CREATE UNIQUE INDEX backlog_items_id_status_idx
+  ON backlog_items (id, status);
+
+  CREATE TABLE completed_into (
+    item_id INTEGER PRIMARY KEY,
+    item_status TEXT GENERATED ALWAYS AS ('done') VIRTUAL,
+    kind TEXT NOT NULL CHECK (kind IN ('duplicate', 'merged')),
+    into_item_id INTEGER NOT NULL
+      REFERENCES backlog_items(id)
+      ON DELETE RESTRICT,
+    recorded_at_ms INTEGER NOT NULL DEFAULT (${NOW_MS}),
+    CHECK (item_id <> into_item_id),
+    FOREIGN KEY (item_id, item_status)
+      REFERENCES backlog_items (id, status)
+      ON DELETE RESTRICT
+  ) STRICT;
+
+  CREATE INDEX completed_into_into_idx ON completed_into (into_item_id);
+
+  CREATE TRIGGER backlog_items_completed_into_delete
+  BEFORE DELETE ON backlog_items
+  BEGIN
+    DELETE FROM completed_into WHERE item_id = OLD.id;
+  END;
+`;
+
 export const SCHEMA_SQL = [
   REPOSITORIES_SQL,
   BACKLOG_ITEMS_SQL,
@@ -413,6 +449,7 @@ export const SCHEMA_SQL = [
   ITEM_EVENTS_SQL,
   CONDITION_TOMBSTONES_SQL,
   FILED_ITEMS_SQL,
+  COMPLETED_INTO_SQL,
 ].join('\n');
 
 const ITEM_COLUMNS = `id, repository_id, title, description, kind, work_type,
@@ -641,4 +678,5 @@ export const SCHEMA_UPGRADES: ReadonlyMap<number, string> = new Map([
   [7, SCHEMA_7_TO_8_SQL],
   [8, SCHEMA_8_TO_9_SQL],
   [9, FILED_ITEMS_SQL],
+  [10, COMPLETED_INTO_SQL],
 ]);

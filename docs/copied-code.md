@@ -82,9 +82,9 @@ This is the third copy (strike 3). Ezz chose it on 2026-12-20 over extracting th
 
 Source: `packages/backlog-remote/src/operations.ts` (`repositorySummary`, which extends `gitRepository`; `backlogItem`; and the `readiness` of `evaluatedItem`). Copy: `apps/explorer/src/app/api.ts` (the `items` and `repositories` of `backlogResponse`), made 2026-12-24 for #10090, which parses the answer of `/api/backlog`.
 
-The same parts: every field of an item and of a repository, with its type, its `nullable()` (`source`, `completedAtMs` and `lastItemUpdateMs`) and its enum (`BACKLOG_KINDS`, `WORK_TYPES` and `BACKLOG_STATUSES` from `@agent-backlog/backlog`, and the four readiness values, which both files write out). Both strip an unknown field and do not refuse it. The different parts: the copy writes the fields inline, its item has the `readiness` of `evaluatedItem` but not its `conditions`, and it adds `databasePath`.
+The same parts: every field of an item and of a repository, with its type, its `nullable()` (`source`, `completedAtMs` and `lastItemUpdateMs`), its `optional()` (`completedInto`) and its enum (`BACKLOG_KINDS`, `WORK_TYPES`, `BACKLOG_STATUSES` and `COMPLETED_INTO_KINDS` from `@agent-backlog/backlog`, and the four readiness values, which both files write out). Both strip an unknown field and do not refuse it. The different parts: the copy writes the fields inline, its item has the `readiness` of `evaluatedItem` but not its `conditions`, and it adds `databasePath`.
 
-The copy exists because the strict lint rules ban a type assertion on fetched JSON, and `@agent-backlog/backlog-remote` exports only `RemoteBacklog`, `serveBacklog` and `ServerNotAnsweringError`: to export the schemas for this one host would shape the package by its first consumer. The compiler does not catch a missed mirror of a new readiness value or a new `null`: a schema narrower than its `z.ZodType<BacklogResponse>` compiles, and then one such item makes the whole page fail to load. Interim rule: mirror every change of those schemas in both files and name both files in the commit. Backlog #10114 holds the trigger, a third consumer.
+The copy exists because the strict lint rules ban a type assertion on fetched JSON, and `@agent-backlog/backlog-remote` exports only `RemoteBacklog`, `serveBacklog` and `ServerNotAnsweringError`: to export the schemas for this one host would shape the package by its first consumer. The compiler does not catch a missed mirror of a new optional field, which the copy then strips, nor of a new readiness value or a new `null`: a schema narrower than its `z.ZodType<BacklogResponse>` compiles, and then one such item makes the whole page fail to load. Interim rule: mirror every change of those schemas in both files and name both files in the commit. Backlog #10114 holds the trigger, a third consumer.
 
 ## C22: one host and a request budget for an OpenRouter embedding model
 
@@ -127,3 +127,13 @@ Source: `apps/eval/search/src/judges/claude-code-batch.ts` (`judgeRequest`, and 
 The same parts: the settings that a request may have and what they become (`prompt`, `maxTokens`, `effort`, `schema`), the sum of the input tokens with the cache reads and writes, and the check that a call has an id, a model and a prompt. The different parts: the copy refuses each header but the AI SDK's `user-agent`, sends the schema through `sanitizeJsonSchema`, and keeps the usage of an unfit reply.
 
 The copies exist because `ClaudePlan` replaces `ClaudeCodeBatch`, which judges until the switch. Interim rule: mirror every fix in both copies and name both files in the commit. The entry ends when `ClaudeCodeBatch` and `judge-mod` are deleted at the switch of the judge (#10141).
+
+## C26: the queries and the answers of a subset of the pairs for the check of a judge
+
+Source: `apps/eval/dataset-builder/src/gold/duplicate-judge/built-queries.ts` and `built-qrels.ts`, the views of the subset `built`. Copies: `recorded-queries.ts` and `recorded-qrels.ts` in the same folder, the views of the subset `recorded`, made 2026-12-25 for #9550.
+
+The same parts: the columns and the SQL, which renames the columns of a pairs table to those that `Subset` reads. The different parts: the pairs table (`gold_duplicate_judge_built_pairs`, `gold_duplicate_judge_recorded_pairs`), the name of the view, and the descriptions that name the subset.
+
+It is no third copy of C24: there a query is a backlog item with its title, and the view joins, groups and dates the pairs of `silver_duplicate_pairs`; here a query is one pair, and its table holds every column already.
+
+The copies exist because `Subset` takes a view of its own for each subset and no filter. Interim rule: mirror every fix in both copies and name both files in the commit. The trigger is the next subset, `worked-twice`, a third consumer.
