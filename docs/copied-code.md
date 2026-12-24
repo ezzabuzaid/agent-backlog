@@ -48,11 +48,11 @@ The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision
 
 ## M3: run the agent-backlog CLI in a child with its own HOME
 
-Seven test files in `apps/cli/src/cli/` copy `agentBacklog` and `gitRepository`: `add`, `conditions`, `errors`, `readiness`, `schema-migration`, `search` and `serve` (each `*.test.ts`). The different parts: `readiness.test.ts` runs the CLI with `execFile`, `--json` on each command and a fake npm registry as `npm_config_registry`; `serve.test.ts` passes the server URL as `AGENT_BACKLOG_URL`, where the others remove `AGENT_BACKLOG_URL` from the environment; all but `readiness.test.ts` use `spawnSync`. The third place passed long ago, so the extraction is due: backlog #4210 moves them into a module named for its domain (not a `src/testing/` folder).
+Seven test files in `apps/cli/src/cli/` copy `agentBacklog` and `gitRepository`: `add`, `conditions`, `errors`, `readiness`, `schema-migration`, `search` and `serve` (each `*.test.ts`). `round-trips.remote.test.ts` copies `agentBacklog` only. The different parts: `readiness.test.ts` runs the CLI with `execFile`, `--json` on each command and a fake npm registry as `npm_config_registry`; `serve.test.ts` passes the server URL as `AGENT_BACKLOG_URL`, where the others remove `AGENT_BACKLOG_URL` from the environment; `round-trips.remote.test.ts` runs the CLI with `execFile` and `--json` too, and takes the server URL as an argument; all but these two use `spawnSync`. The third place passed long ago, so the extraction is due: backlog #4210 moves them into a module named for its domain (not a `src/testing/` folder).
 
 ## M4: the stand-in for the embedding model
 
-`packages/search/src/backlog-search.test.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel` and `conceptOf`. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` and `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` here, the OpenRouter model in the copy).
+`packages/search/src/backlog-search.test.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` here, `conceptOf` in the copy. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` and `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` here, the OpenRouter model in the copy).
 
 M5, the OpenRouter embeddings endpoint and the routing tests of the model, is no longer in this ledger: its copy here was deleted with the OpenRouter model, and google-tasks keeps its file.
 
