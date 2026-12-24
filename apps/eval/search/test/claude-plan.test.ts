@@ -9,7 +9,6 @@ import { z } from 'zod';
 
 import {
   allGone,
-  attachStandIns,
   isRunning,
   planOn,
   send,
@@ -271,7 +270,7 @@ test('a wait of minutes for the plan limit is said once for all requests, with i
     await using clock = new TestClock({ signal, diagnostic: console.error }, 0);
     await using claude = await standInClaude(${JSON.stringify(body)});
     await using plan = planOn(claude.env, clock);
-    await using work = await attachStandIns(clock, signal);
+    await using work = await claude.attachTo(clock, signal);
     for (const prompts of [['for seconds'], [...'abcdefgh'], ['for ever'], ['i']]) {
       process.stderr.write(prompts.join(' ') + '\\n');
       const sent = Promise.allSettled([send(plan, prompts)]);
@@ -305,7 +304,7 @@ test('the waits for a plan limit grow, and a limit longer than the session windo
     `return ask.prompt === 'a' ? apiError('rate_limit', 429) : ${yes};`,
   );
   await using plan = planOn(claude.env, clock);
-  await using _work = await attachStandIns(clock, t.signal);
+  await using _work = await claude.attachTo(clock, t.signal);
   const timesAsked = async () =>
     (await claude.prompts()).filter((prompt) => prompt === 'a').length;
   /** How often the request is asked again until the clock is at `end`. */
@@ -580,7 +579,7 @@ test('a host with no request for longer than a poll can last polls again, and an
   await using clock = new TestClock(t, 0);
   await using claude = await standInClaude(`return ${yes};`);
   await using plan = planOn(claude.env, clock);
-  await using _work = await attachStandIns(clock, t.signal);
+  await using _work = await claude.attachTo(clock, t.signal);
   await send(plan, ['a']);
 
   // Claude Code ends a fetch of a mod after ten minutes.

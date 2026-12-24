@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { readFileSync } from 'node:fs';
 import { chmod, readFile } from 'node:fs/promises';
@@ -66,16 +67,18 @@ export async function send(plan: ClaudePlan, prompts: readonly string[]) {
 const exchange = z.object({ response: z.instanceof(ServerResponse) });
 
 /**
- * Makes each step of `clock` wait until every stand-in has replied to the calls
- * that it took and asks for the next one, as the HTTP servers here see it.
+ * The channel gives the requests to every server of this process, and other
+ * tests run in it at the same time, so only those that name `standIn` count.
  */
-export async function attachStandIns(
+async function attach(
+  standIn: string,
   clock: AttachableClock,
   signal: AbortSignal,
 ): Promise<AsyncDisposable> {
   const responses: ServerResponse[] = [];
   const onRequest = (message: unknown) => {
-    responses.push(exchange.parse(message).response);
+    const { response } = exchange.parse(message);
+    if (response.req.headers['stand-in'] === standIn) responses.push(response);
   };
   const isIdle = () => {
     const polls = responses.filter(({ req }) => req.method === 'GET');
@@ -130,10 +133,11 @@ const logLine = z.union([
  * session says of its credential.
  */
 export async function standInClaude(body: string, start = '') {
+  const id = randomUUID();
   const folder = await new TemporaryFiles().directory('stand-in-', {
     files: {
       'package.json': '{"type":"module"}',
-      claude: program(body, start),
+      claude: program(id, body, start),
     },
   });
   await chmod(join(folder.path, 'claude'), 0o755);
@@ -178,6 +182,12 @@ export async function standInClaude(body: string, start = '') {
       CLAUDE_CODE_USE_VERTEX: '1',
       CLAUDE_CODE_USE_FOUNDRY: '1',
     },
+    /**
+     * Makes each step of `clock` wait until the program has replied to the calls
+     * that it took and asks for the next one, as the HTTP server here sees it.
+     */
+    attachTo: (clock: AttachableClock, signal: AbortSignal) =>
+      attach(id, clock, signal),
     /** The process id of each start. */
     pids,
     /** Each prompt, in the order asked. */
@@ -230,7 +240,7 @@ export const allGone = (pids: readonly number[], signal: AbortSignal) =>
  */
 export function startCaller(env: NodeJS.ProcessEnv, act: string) {
   const source = `
-    import { attachStandIns, planOn, send, standInClaude } from ${JSON.stringify(import.meta.url)};
+    import { planOn, send, standInClaude } from ${JSON.stringify(import.meta.url)};
     ${act}`;
   const caller = spawn(
     process.execPath,
@@ -248,7 +258,11 @@ export function startCaller(env: NodeJS.ProcessEnv, act: string) {
   };
 }
 
-const program = (body: string, start: string) => `#!/usr/bin/env node
+const program = (
+  id: string,
+  body: string,
+  start: string,
+) => `#!/usr/bin/env node
 import { appendFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
@@ -259,7 +273,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const log = (line) => appendFileSync(join(import.meta.dirname, 'log.jsonl'), JSON.stringify(line) + '\\n');
 const logEvent = (event) => log({ event });
 const toCaller = (method, path, onResponse) =>
-  request({ socketPath: process.env.CLAUDE_PLAN_SOCKET, method, path }, async (response) =>
+  request({ socketPath: process.env.CLAUDE_PLAN_SOCKET, method, path, headers: { 'stand-in': '${id}' } }, async (response) =>
     onResponse({ status: response.statusCode, text: await text(response) }),
   );
 const post = (path, value) =>
