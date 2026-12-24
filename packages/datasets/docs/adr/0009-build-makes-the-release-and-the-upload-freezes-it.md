@@ -4,6 +4,8 @@ Amended on 2026-12-22 (#9662) for point 3. The lock also holds the hash of the c
 
 Superseded in part on 2026-12-23 for the options of the builder. `DatasetBuilder` has no `warehouse` option: it reads the warehouse from its gold views, each of which names its destination, and refuses views of two files.
 
+Amended on 2026-12-24 for what freezes a release. Only the upload to Hugging Face freezes it. An upload to another server, where a draft is tried (`npx nx run eval-dataset-builder:stage`), leaves no record, so the next build can use every query again. Ezz: "the whole point of this is to improve developer ergonomics and upload to huggingface once I am satisfied with dataset".
+
 Status: Accepted 2026-12-22 (backlog #9393).
 
 Decision-makers: Ezz (the owner), in the session 556e2131. To the question of how a dataset declares its releases he asked "what is a release and should not running the framework create the release by itself", and then picked "Yes, declare nothing". He saw the whole API in five parts and said "Go, build it".
