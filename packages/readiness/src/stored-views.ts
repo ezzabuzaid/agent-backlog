@@ -5,6 +5,7 @@ import {
   type CheckedCondition,
   type Condition,
   type ConditionInput,
+  ConditionedItem,
   type ConditionsAdded,
   type CreateBacklogItem,
   type EvaluatedItem,
@@ -19,7 +20,6 @@ import {
   type ReadyEntry,
   type SessionWrite,
   type ViewScope,
-  readinessOf,
 } from '@agent-backlog/backlog';
 import type { BacklogRepository } from '@agent-backlog/backlog-store';
 
@@ -181,10 +181,9 @@ export class StoredViews implements BacklogViews {
       });
       const { byItem, staleChecks } = this.#evaluate(items);
       if (staleChecks.length > 0) return { kind: 'checks-needed', staleChecks };
-      const entries = items.map((item) => {
-        const conditions = byItem.get(item.id) ?? [];
-        return { item, conditions, readiness: readinessOf(item, conditions) };
-      });
+      const entries = items.map(
+        (item) => new ConditionedItem(item, byItem.get(item.id) ?? []),
+      );
       const newlyReady = this.#store.conditions.markReady(
         items.map((item) => item.id),
         entries
@@ -279,18 +278,15 @@ export class StoredViews implements BacklogViews {
   }
 
   #sessionItems(session: string, filters: BacklogFilters): ItemsSnapshot {
-    const items = this.#store.listWrittenBy(session, filters);
-    const events = this.#store.eventsOf(
-      session,
-      items.map((item) => item.id),
-    );
+    const events = this.#store.sessionEvents(session);
+    const items = this.#store.listIds([...events.keys()], filters);
     const { items: evaluatedItems, staleChecks } = this.#evaluateItems(items);
     return {
       scope: 'resolved',
       select: 'session',
       items: evaluatedItems.map((item) => ({
         ...item,
-        sessionEvents: events[item.id] ?? [],
+        sessionEvents: events.get(item.id) ?? [],
       })),
       staleChecks,
     };
@@ -328,7 +324,8 @@ function evaluated(
   byItem: Map<number, Condition[]>,
 ): EvaluatedItem {
   const conditions = byItem.get(item.id) ?? [];
-  return { ...item, readiness: readinessOf(item, conditions), conditions };
+  const { readiness } = new ConditionedItem(item, conditions);
+  return { ...item, readiness, conditions };
 }
 
 function unregistered(scope: {

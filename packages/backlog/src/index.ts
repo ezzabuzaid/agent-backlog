@@ -29,6 +29,7 @@ export {
   type ConditionCheck,
   type ConditionInput,
   type ConditionState,
+  ConditionedItem,
   type ItemWithReadiness,
   type OpenDecision,
   type PublishedCondition,
@@ -36,7 +37,6 @@ export {
   type ReadyEntry,
   type RemovedCondition,
   type StoredCondition,
-  readinessOf,
 } from './domain/condition.ts';
 export type {
   BacklogViews,

@@ -28,12 +28,20 @@ const repository = {
 // reaches it only with Qwen3's instruction before it; any other text, it
 // refuses, so that row of the index fails.
 function conceptModel() {
+  const embed = (text: string): readonly number[] => {
+    const query = /^Instruct: .+\nQuery:(.*)$/s.exec(text)?.[1];
+    if (query === 'user is signed out unexpectedly') return [1, 0, 0];
+    if (text.includes('token expiry')) return [1, 0, 0];
+    if (text.includes('user table')) return [0.1, 0, 1];
+    if (text.includes('docker')) return [0, 1, 0];
+    throw new Error(`No concept for ${JSON.stringify(text)}`);
+  };
   return new MockEmbeddingModelV4({
     provider: 'llama.cpp.embedding',
     modelId: 'Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0',
     doEmbed: async ({ values }) => ({
       embeddings: values.map((text) => {
-        const concept = conceptOf(text);
+        const concept = embed(text);
         return Array.from({ length: 1024 }, (_, index) => concept[index] ?? 0);
       }),
       warnings: [],
@@ -67,15 +75,6 @@ function gatedModel() {
     calls: () => calls,
     open: () => gate.resolve(),
   };
-}
-
-function conceptOf(text: string): readonly number[] {
-  const query = /^Instruct: .+\nQuery:(.*)$/s.exec(text)?.[1];
-  if (query === 'user is signed out unexpectedly') return [1, 0, 0];
-  if (text.includes('token expiry')) return [1, 0, 0];
-  if (text.includes('user table')) return [0.1, 0, 1];
-  if (text.includes('docker')) return [0, 1, 0];
-  throw new Error(`No concept for ${JSON.stringify(text)}`);
 }
 
 test('an item added just before a search is found by it', async () => {
@@ -1016,13 +1015,6 @@ function recordingModel() {
   return { model, sent };
 }
 
-function graphemesOf(text: string): string[] {
-  return Array.from(
-    new Intl.Segmenter().segment(text),
-    ({ segment }) => segment,
-  );
-}
-
 test('similar embeds the start of a long item, up to the cap, and the whole query', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);
@@ -1075,7 +1067,10 @@ test('similar cuts a long item between graphemes, never inside one', async () =>
     await search.similar('docker', {}, 10);
 
     const item = sent.find((text) => text.includes('docker build fails')) ?? '';
-    assert.equal(graphemesOf(item).length, EMBEDDED_CHARACTERS);
+    assert.equal(
+      [...new Intl.Segmenter().segment(item)].length,
+      EMBEDDED_CHARACTERS,
+    );
     assert.ok(item.endsWith(family));
   } finally {
     backlog.close();

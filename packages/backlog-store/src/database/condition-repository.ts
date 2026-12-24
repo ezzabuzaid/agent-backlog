@@ -229,9 +229,9 @@ export class ConditionRepository implements BacklogConditions {
     return readNumber(row, 'item_id');
   }
 
-  /** The decisions of an item that wait for an answer, oldest first. */
-  openDecisionsOf(itemId: number): OpenDecision[] {
-    return this.#openDecisions('decisions.item_id = ?', [itemId]);
+  /** The decision that the item waits on, the oldest when it has several. */
+  #openDecision(itemId: number): OpenDecision | undefined {
+    return this.#openDecisions('decisions.item_id = ?', [itemId]).at(0);
   }
 
   /** The decisions that wait for an answer, in one repository or in all. */
@@ -272,7 +272,7 @@ export class ConditionRepository implements BacklogConditions {
     transaction(
       this.#database,
       () => {
-        const [open] = this.openDecisionsOf(itemId);
+        const open = this.#openDecision(itemId);
         if (!open) throw new NoOpenDecisionError(itemId);
         this.#run(
           'INSERT INTO decision_answers (condition_id, answer) VALUES (?, ?)',
@@ -396,7 +396,7 @@ export class ConditionRepository implements BacklogConditions {
 
   /** `decide` names an item, so an item waits on one question at a time. */
   #refuseSecondOpenDecision(itemId: number): void {
-    const [open] = this.openDecisionsOf(itemId);
+    const open = this.#openDecision(itemId);
     if (open) {
       throw new OpenDecisionExistsError(
         itemId,

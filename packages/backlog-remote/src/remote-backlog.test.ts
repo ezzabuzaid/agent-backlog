@@ -14,6 +14,7 @@ import {
   BlockedByCycleError,
   type ConditionInput,
   ConditionNotFoundError,
+  ConditionedItem,
   type ItemQuery,
   type ItemSearch,
   type RanCheck,
@@ -22,7 +23,6 @@ import {
   RepositoryNotFoundError,
   type SessionWrite,
   type ViewScope,
-  readinessOf,
 } from '@agent-backlog/backlog';
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 import { StoredViews } from '@agent-backlog/readiness';
@@ -102,48 +102,60 @@ async function servedBacklog() {
 }
 
 /**
- * A TCP front of `origin` on a free port of 127.0.0.1 that pipes each
- * connection to it, except the first: `first` destroys that one when its
- * request comes ('request'), or after the server answered it, before the
- * answer reaches the client ('answer').
+ * A TCP front of `origin` that pipes each connection to it, except the first:
+ * `cut` destroys that one when its request comes ('request'), or after the
+ * server answered it, before the answer reaches the client ('answer').
  */
-async function frontOf(origin: string, first: 'request' | 'answer') {
-  const target = new URL(origin);
-  const sockets = new Set<Socket>();
-  let connections = 0;
-  const listener = await new TcpEndpoint().listen((client) => {
-    connections += 1;
-    const upstream = connect(Number(target.port), target.hostname);
+class CuttingFront {
+  readonly #target: URL;
+  readonly #cut: 'request' | 'answer';
+  readonly #sockets = new Set<Socket>();
+  #connections = 0;
+
+  constructor(origin: string, cut: 'request' | 'answer') {
+    this.#target = new URL(origin);
+    this.#cut = cut;
+  }
+
+  /** Listens on a free port of 127.0.0.1 until the result is disposed. */
+  async listen() {
+    const listener = await new TcpEndpoint().listen((client) =>
+      this.#accept(client),
+    );
+    return {
+      origin: `http://${listener.address.address}:${listener.address.port}`,
+      connections: () => this.#connections,
+      [Symbol.asyncDispose]: async () => {
+        const closing = listener.close();
+        for (const socket of this.#sockets) socket.destroy();
+        await closing;
+      },
+    };
+  }
+
+  #accept(client: Socket): void {
+    this.#connections += 1;
+    const isFirst = this.#connections === 1;
+    const upstream = connect(Number(this.#target.port), this.#target.hostname);
     for (const socket of [client, upstream]) {
-      sockets.add(socket);
+      this.#sockets.add(socket);
       socket.on('error', () => {});
     }
-    if (connections === 1 && first === 'request') {
-      client.once('data', () => {
-        client.destroy();
-        upstream.destroy();
-      });
+    const destroyBoth = () => {
+      client.destroy();
+      upstream.destroy();
+    };
+    if (isFirst && this.#cut === 'request') {
+      client.once('data', destroyBoth);
       return;
     }
     client.pipe(upstream);
-    if (connections === 1) {
-      upstream.once('data', () => {
-        client.destroy();
-        upstream.destroy();
-      });
+    if (isFirst) {
+      upstream.once('data', destroyBoth);
       return;
     }
     upstream.pipe(client);
-  });
-  return {
-    origin: `http://${listener.address.address}:${listener.address.port}`,
-    connections: () => connections,
-    [Symbol.asyncDispose]: async () => {
-      const closing = listener.close();
-      for (const socket of sockets) socket.destroy();
-      await closing;
-    },
-  };
+  }
 }
 
 test('every operation answers over HTTP as the store answers it', async () => {
@@ -328,12 +340,12 @@ test('a write over HTTP records the event of the session that made it', async ()
     action: 'done',
   });
 
-  const events = store.eventsOf('session-mac', [item.id]);
+  const events = store.sessionEvents('session-mac');
   assert.deepEqual(
-    events[item.id]?.map((event) => event.action),
+    events.get(item.id)?.map((event) => event.action),
     ['add', 'done'],
   );
-  assert.deepEqual(store.listWrittenBy('session-mac'), [store.get(item.id)]);
+  assert.deepEqual(store.listIds([...events.keys()]), [store.get(item.id)]);
 });
 
 test('the server answers only the operations of the backlog, by POST', async () => {
@@ -474,7 +486,7 @@ test('a read whose first connection drops before an answer is sent again and ans
     kind: 'feature',
     workType: 'business',
   });
-  await using front = await frontOf(origin, 'request');
+  await using front = await new CuttingFront(origin, 'request').listen();
   const remote = new RemoteBacklog(front.origin);
 
   const items = await remote.list();
@@ -533,7 +545,7 @@ test('a write whose connection was refused is sent again when the server listens
 test('a write whose request reached the server is not sent again when its answer is lost', async () => {
   await using backlog = await servedBacklog();
   const { store, origin } = backlog;
-  await using front = await frontOf(origin, 'answer');
+  await using front = await new CuttingFront(origin, 'answer').listen();
   const remote = new RemoteBacklog(front.origin);
 
   const creating = remote.views.create(
@@ -671,9 +683,9 @@ test('a removal over HTTP answers the condition as it was and records the event 
     removedAtMs: removed.removedAtMs,
   });
   assert.ok(removed.removedAtMs >= decision.createdAtMs);
-  const events = store.eventsOf('session-mac', [item.id]);
+  const events = store.sessionEvents('session-mac');
   assert.deepEqual(
-    events[item.id]?.map((event) => event.action),
+    events.get(item.id)?.map((event) => event.action),
     ['remove-condition'],
   );
 });
@@ -696,7 +708,10 @@ test('an item whose only unmet condition is removed is ready, and newly ready', 
     const conditions = store.conditions.list([item.id]);
     assert.deepEqual(waitingMarks, []);
     assert.deepEqual(conditions, []);
-    assert.equal(readinessOf(store.get(item.id), []), 'ready');
+    assert.equal(
+      new ConditionedItem(store.get(item.id), []).readiness,
+      'ready',
+    );
     assert.deepEqual(store.conditions.markReady([item.id], [item.id]), [
       item.id,
     ]);
@@ -999,9 +1014,9 @@ test('a create answers the new item as the item view does, in one POST, with the
     created.staleChecks.map((condition) => condition.kind),
     ['clean'],
   );
-  const events = store.eventsOf('session-a', [created.item.id]);
+  const events = store.sessionEvents('session-a');
   assert.deepEqual(
-    events[created.item.id]?.map((event) => event.action),
+    events.get(created.item.id)?.map((event) => event.action),
     ['add'],
   );
 });
@@ -1053,9 +1068,9 @@ test('adding conditions answers the item as the item view does, in one POST, wit
       .filter((condition) => condition.kind === 'clean')
       .map((condition) => condition.id),
   );
-  const events = store.eventsOf('session-a', [item.id]);
+  const events = store.sessionEvents('session-a');
   assert.deepEqual(
-    events[item.id]?.map((event) => event.action),
+    events.get(item.id)?.map((event) => event.action),
     ['wait'],
   );
 });

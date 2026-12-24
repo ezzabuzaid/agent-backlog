@@ -7,7 +7,6 @@ import type {
   Backlog,
   BacklogFilters,
   BacklogItem,
-  BacklogKind,
   BacklogStats,
   BacklogStatus,
   BacklogViews,
@@ -16,7 +15,6 @@ import type {
   GitRepository,
   ItemAction,
   ItemSearch,
-  ItemSelection,
   ItemSnapshot,
   NamedConditionInput,
   RanCheck,
@@ -26,7 +24,6 @@ import type {
   StoredCondition,
   UpdateBacklogItem,
   ViewScope,
-  WorkType,
 } from '@agent-backlog/backlog';
 import {
   ConditionAlreadyMetError,
@@ -54,6 +51,12 @@ import {
   nextCommand,
 } from './errors.ts';
 import { exploreBacklog } from './explorer.ts';
+import {
+  ListedItems,
+  SIMILAR_LIMIT,
+  type SearchSelection,
+  SearchedItems,
+} from './item-selection.ts';
 import {
   type ListedCondition,
   conditionLabel,
@@ -85,8 +88,6 @@ import {
   parseStatus,
   parseWorkType,
 } from './values.ts';
-
-const SIMILAR_LIMIT = 10;
 
 /** What a handler reads of its run: the backlog, the --json mode, the session. */
 interface Session {
@@ -222,13 +223,9 @@ export const COMMANDS: readonly CommandNode[] = [
             ),
         async run(invocation) {
           const { options, context, modes, views } = invocation;
-          // The options are checked before the scope can end the run.
-          const select = selectionOf(options);
-          const snapshot = await views.snapshot({
-            scope: context,
-            select,
-            filters: filtersOf(options),
-          });
+          const snapshot = await views.snapshot(
+            new ListedItems(options).query(context),
+          );
           if (snapshot.scope === 'unregistered') {
             listUnregistered(invocation, snapshot.checkout, 'items');
             return;
@@ -827,10 +824,11 @@ export const COMMANDS: readonly CommandNode[] = [
       const repositoryId = options.repository
         ? (await repository.getRepository(options.repository)).id
         : undefined;
+      const searched = new SearchedItems(options);
       await exploreBacklog(
         repository,
-        matchingItems(invocation, searchOf(options), {
-          ...filtersOf(options),
+        matchingItems(invocation, searched.select(), {
+          ...searched.filters(),
           repositoryId,
         }),
       );
@@ -1097,93 +1095,13 @@ function notChecked(conditions: readonly CheckedCondition[]): RanCheck[] {
   }));
 }
 
-interface FilterOptions {
-  readonly kind?: BacklogKind;
-  readonly workType?: WorkType;
-  readonly status?: BacklogStatus;
-}
-
-interface SearchOptions {
-  readonly query?: string;
-  readonly similar?: string;
-  readonly limit?: number;
-  readonly item?: number[];
-}
-
-function filtersOf(options: FilterOptions): BacklogFilters {
-  return {
-    kind: options.kind,
-    workType: options.workType,
-    status: options.status,
-  };
-}
-
-type Search = Exclude<ItemSelection, { kind: 'session' }>;
-
-function selectionOf(
-  options: SearchOptions & { readonly session?: string },
-): ItemSelection {
-  if (options.session !== undefined) {
-    if (!options.session.trim()) {
-      throw invalidArguments('--session takes a session ID.', '--session');
-    }
-    if (options.query !== undefined || options.similar !== undefined) {
-      throw invalidArguments(
-        'Use either --session or a search, not both.',
-        '--session',
-        options.query === undefined ? '--similar' : '--query',
-      );
-    }
-    if (options.item !== undefined) {
-      throw invalidArguments(
-        'Use either --session or --item, not both.',
-        '--session',
-        '--item',
-      );
-    }
-    return { kind: 'session', session: options.session };
-  }
-  return searchOf(options);
-}
-
-function searchOf(options: SearchOptions): Search {
-  const words = options.query?.trim();
-  const similar = options.similar?.trim();
-  if (words && similar) {
-    throw invalidArguments(
-      'Use either --query or --similar, not both.',
-      '--query',
-      '--similar',
-    );
-  }
-  if (options.item !== undefined) {
-    if (words || similar) {
-      throw invalidArguments(
-        'Use either --item or a search, not both.',
-        '--item',
-        words ? '--query' : '--similar',
-      );
-    }
-    return { kind: 'ids', ids: options.item };
-  }
-  if (words) return { kind: 'keywords', words };
-  if (similar) {
-    return {
-      kind: 'similar',
-      text: similar,
-      limit: options.limit ?? SIMILAR_LIMIT,
-    };
-  }
-  return { kind: 'filters' };
-}
-
 /**
  * The items of a selection within the filters; a search gives them best
  * match first. Each call searches again, so it sees every write before it.
  */
 function matchingItems(
   { repository, search }: Session,
-  selection: Search,
+  selection: SearchSelection,
   filters: BacklogFilters,
 ): () => Promise<BacklogItem[]> {
   switch (selection.kind) {

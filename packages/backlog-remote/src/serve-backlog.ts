@@ -15,10 +15,29 @@ import {
 const PREFIX = '/backlog/';
 
 /** The objects whose methods answer the operations. */
-interface Answerers {
-  backlog: Backlog;
-  search: ItemSearch;
-  views: BacklogViews;
+class Answerers {
+  readonly #backlog: Backlog;
+  /** The object of each first segment that groups operations in a path. */
+  readonly #groups: ReadonlyMap<string | undefined, object>;
+
+  constructor(backlog: Backlog, search: ItemSearch, views: BacklogViews) {
+    this.#backlog = backlog;
+    this.#groups = new Map<string | undefined, object>([
+      ['conditions', backlog.conditions],
+      ['search', search],
+      ['views', views],
+    ]);
+  }
+
+  run(path: OperationPath, parameters: readonly unknown[]): unknown {
+    const [group, name] = path.split('/');
+    const target = this.#groups.get(group) ?? this.#backlog;
+    const method: unknown = Reflect.get(target, name ?? group ?? '');
+    if (typeof method !== 'function') {
+      throw new TypeError(`The backlog has no operation ${path}.`);
+    }
+    return Reflect.apply(method, target, parameters);
+  }
 }
 
 /**
@@ -36,6 +55,7 @@ export function serveBacklog(
   search: ItemSearch,
   views: BacklogViews,
 ): (request: IncomingMessage, response: ServerResponse) => Promise<void> {
+  const answerers = new Answerers(backlog, search, views);
   return async (request, response) => {
     try {
       const { pathname } = new URL(request.url ?? '/', 'http://backlog');
@@ -60,41 +80,12 @@ export function serveBacklog(
         );
         return;
       }
-      const result: unknown = await run(
-        { backlog, search, views },
-        path,
-        parameters.data,
-      );
+      const result: unknown = await answerers.run(path, parameters.data);
       answer(response, 200, { result });
     } catch (error) {
       answer(response, 500, { error: backlogErrors.encode(error) });
     }
   };
-}
-
-function run(
-  answerers: Answerers,
-  path: OperationPath,
-  parameters: readonly unknown[],
-): unknown {
-  const [group, name] = path.split('/');
-  const target = groupOf(group, answerers);
-  const method: unknown = Reflect.get(target, name ?? group ?? '');
-  if (typeof method !== 'function') {
-    throw new TypeError(`The backlog has no operation ${path}.`);
-  }
-  return Reflect.apply(method, target, parameters);
-}
-
-/** The object that answers the operations of a path's first segment. */
-function groupOf(
-  group: string | undefined,
-  { backlog, search, views }: Answerers,
-): object {
-  if (group === 'conditions') return backlog.conditions;
-  if (group === 'search') return search;
-  if (group === 'views') return views;
-  return backlog;
 }
 
 /**

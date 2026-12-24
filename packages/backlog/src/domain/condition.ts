@@ -88,16 +88,24 @@ export interface OpenDecision {
   createdAtMs: number;
 }
 
-export function readinessOf(
-  item: BacklogItem,
-  conditions: readonly Condition[],
-): Readiness {
-  if (item.status === 'done') return 'done';
-  if (conditions.some((condition) => condition.state === 'not-met')) {
-    return 'waiting';
+/** An item with its conditions, which decide its readiness together. */
+export class ConditionedItem {
+  readonly item: BacklogItem;
+  readonly conditions: readonly Condition[];
+
+  constructor(item: BacklogItem, conditions: readonly Condition[]) {
+    this.item = item;
+    this.conditions = conditions;
   }
-  if (conditions.some((condition) => condition.state === 'unknown')) {
-    return 'unknown';
+
+  get readiness(): Readiness {
+    if (this.item.status === 'done') return 'done';
+    if (this.conditions.some((condition) => condition.state === 'not-met')) {
+      return 'waiting';
+    }
+    if (this.conditions.some((condition) => condition.state === 'unknown')) {
+      return 'unknown';
+    }
+    return 'ready';
   }
-  return 'ready';
 }

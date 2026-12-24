@@ -52,6 +52,15 @@ export default [
   ...zukhruf.configs['github-actions'],
   ...zukhruf.configs['markdown'],
   ...manifest.configs.recommended,
+  {
+    // The two rules that @zukhruf/eslint still ships as warnings (its ADR 0031).
+    files: ['**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}'],
+    rules: { 'zukhruf/no-of-suffix': 'error' },
+  },
+  {
+    files: ['**/*.{ts,tsx,cts,mts}'],
+    rules: { 'zukhruf/no-static-method': 'error' },
+  },
   // The files that this config lints itself, and the config files of each
   // project: all of them run on Node.
   ...defineConfig({

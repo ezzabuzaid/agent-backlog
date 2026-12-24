@@ -142,36 +142,31 @@ export class BacklogRepository implements Backlog {
     );
   }
 
-  /** The items that the session wrote, in the order of list, within the filters. */
-  listWrittenBy(session: string, filters: BacklogFilters = {}): BacklogItem[] {
-    return this.#list(filters, { writtenBy: session });
-  }
-
   /** The items of the ids that exist, in the order of list, within the filters. */
   listIds(ids: readonly number[], filters: BacklogFilters = {}): BacklogItem[] {
-    return this.#list(filters, { ids });
+    return this.#list(filters, ids);
   }
 
-  /** The writes of the session to each of the items, oldest first, by item id. */
-  eventsOf(
-    session: string,
-    itemIds: readonly number[],
-  ): Partial<Record<number, ItemEvent[]>> {
+  /** The writes of the session, oldest first, by the id of the item they wrote. */
+  sessionEvents(session: string): Map<number, ItemEvent[]> {
     const rows = this.#database
       .prepare(
         `SELECT item_id, action, at_ms FROM item_events
-         WHERE session = ? AND item_id IN (SELECT value FROM json_each(?))
+         WHERE session = ?
          ORDER BY rowid`,
       )
-      .all(session, JSON.stringify(itemIds));
-    const events: Partial<Record<number, ItemEvent[]>> = {};
+      .all(session);
+    const events = new Map<number, ItemEvent[]>();
     for (const row of rows) {
       const itemId = readNumber(row, 'item_id');
       const action = readString(row, 'action');
       if (!isItemAction(action)) {
         throw new Error(`Unexpected item event action: ${action}`);
       }
-      (events[itemId] ??= []).push({ action, atMs: readNumber(row, 'at_ms') });
+      const event = { action, atMs: readNumber(row, 'at_ms') };
+      const written = events.get(itemId);
+      if (written) written.push(event);
+      else events.set(itemId, [event]);
     }
     return events;
   }
@@ -216,26 +211,13 @@ export class BacklogRepository implements Backlog {
     return this.#list(filters);
   }
 
-  #list(
-    filters: BacklogFilters,
-    only?: { writtenBy: string } | { ids: readonly number[] },
-  ): BacklogItem[] {
+  #list(filters: BacklogFilters, ids?: readonly number[]): BacklogItem[] {
     const clauses: string[] = [];
     const parameters: SQLInputValue[] = [];
 
-    if (only !== undefined && 'writtenBy' in only) {
-      clauses.push(
-        `EXISTS (
-           SELECT 1 FROM item_events
-           WHERE item_events.item_id = backlog.id AND item_events.session = ?
-         )`,
-      );
-      parameters.push(only.writtenBy);
-    }
-
-    if (only !== undefined && 'ids' in only) {
+    if (ids !== undefined) {
       clauses.push('backlog.id IN (SELECT value FROM json_each(?))');
-      parameters.push(JSON.stringify(only.ids));
+      parameters.push(JSON.stringify(ids));
     }
 
     if (filters.repositoryId !== undefined) {

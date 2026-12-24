@@ -541,8 +541,8 @@ const SCHEMA_7_TO_8_SQL = `
  * SQLite cannot change the CHECK of a column, so the step makes item_events
  * again (sqlite.org/lang_altertable.html#otheralter). No foreign key, view or
  * trigger names item_events, so the step copies it to temp, drops it, makes it
- * again with its index and copies the rows back with their rowids: eventsOf
- * reads the events of a session in the order of rowid.
+ * again with its index and copies the rows back with their rowids:
+ * sessionEvents reads the events of a session in the order of rowid.
  */
 const SCHEMA_8_TO_9_SQL = `
   CREATE TEMP TABLE item_events_8 AS

@@ -14,11 +14,6 @@ import { embeddingTruncationMiddleware } from '@zukhruf/model-middleware';
 import { Mutex } from '@zukhruf/mutex';
 import { SqliteStore } from '@zukhruf/mutex/sqlite';
 import {
-  type Filter,
-  type RankedPassage,
-  type StoredPassage,
-} from '@zukhruf/retrieval';
-import {
   MissingError,
   SQLITE_ERROR,
   open,
@@ -30,6 +25,7 @@ import type { BacklogFilters } from '@agent-backlog/backlog';
 import type { BacklogRepository } from '@agent-backlog/backlog-store';
 import { readNumber } from '@agent-backlog/backlog-store';
 
+import { ItemRetriever } from './item-retriever.ts';
 import { KeywordsOnlyWarning } from './keywords-only-warning.ts';
 import { MissingVectorsWarning } from './missing-vectors-warning.ts';
 import { SearchIndexBusyError } from './search-index-busy-error.ts';
@@ -223,11 +219,11 @@ export class BacklogSearch {
       .prepare(`SELECT count(*) AS count FROM "${this.#contract.passages}"`)
       .get();
     if (!passages) throw new Error('Could not count the passages.');
-    const found = await everyWord.retrieve(words, {
-      filter: filterOf(filters),
-      topK: readNumber(passages, 'count'),
-    });
-    return idsOf(found.passages);
+    return await new ItemRetriever(everyWord).retrieve(
+      words,
+      filters,
+      readNumber(passages, 'count'),
+    );
   }
 
   /**
@@ -249,35 +245,36 @@ export class BacklogSearch {
       contract: this.#contract,
       model: this.#model,
     });
-    const options = { filter: filterOf(filters), topK: limit };
+    const byWords = new ItemRetriever(anyWord);
+    const byMeaningAndWords = new ItemRetriever(meaningAndWords);
     const missing = this.#itemsWithoutVectors(database);
     // Items with no vector at all leave no meaning half to fuse, so the answer
     // says 'by words', as it does when the model does not answer.
     if (missing > 0 && !this.#hasVectors(database)) {
-      const found = await anyWord.retrieve(text, options);
+      const ids = await byWords.retrieve(text, filters, limit);
       return {
         found: 'by words',
-        ids: idsOf(found.passages),
+        ids,
         warning: new KeywordsOnlyWarning(
           `${missing} items have no vector yet, so these items hold a word of the text and none was found by meaning.`,
         ),
       };
     }
     try {
-      const found = await meaningAndWords.retrieve(text, options);
+      const ids = await byMeaningAndWords.retrieve(text, filters, limit);
       return {
         found: 'by meaning and words',
-        ids: idsOf(found.passages),
+        ids,
         warning: missing > 0 ? new MissingVectorsWarning(missing) : undefined,
       };
     } catch (error) {
       if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
         throw error;
       }
-      const found = await anyWord.retrieve(text, options);
+      const ids = await byWords.retrieve(text, filters, limit);
       return {
         found: 'by words',
-        ids: idsOf(found.passages),
+        ids,
         warning: new KeywordsOnlyWarning(
           `The embedding model did not answer, so these items hold a word of the text and none was found by meaning: ${error.message}`,
           { cause: error },
@@ -454,27 +451,4 @@ export function searchIndex(options: {
     metadata: ['repository_id', 'kind', 'work_type', 'status'],
   });
   return { items, vectorizer };
-}
-
-/** The item ids of the passages: one passage per item, keyed by its id. */
-function idsOf(found: readonly RankedPassage<StoredPassage>[]): number[] {
-  return found.map(({ passage }) => Number(passage.source));
-}
-
-/** The filters as a filter on the metadata that each passage carries. */
-function filterOf(filters: BacklogFilters): Filter {
-  const metadata = {
-    repository_id: filters.repositoryId,
-    kind: filters.kind,
-    work_type: filters.workType,
-    status: filters.status,
-  };
-  return {
-    operator: 'AND',
-    conditions: Object.entries(metadata).flatMap(([column, value]) =>
-      value === undefined
-        ? []
-        : [{ field: `metadata.${column}`, operator: '==', value }],
-    ),
-  };
 }

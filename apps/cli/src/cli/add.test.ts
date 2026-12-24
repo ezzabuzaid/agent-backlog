@@ -748,7 +748,7 @@ test("an item that two sessions write is listed for each, with only that session
     'session-b',
   );
 
-  const listOf = (session: string) =>
+  const [writtenByA, writtenByB] = ['session-a', 'session-b'].map((session) =>
     writes(
       agentBacklog(
         root,
@@ -756,12 +756,13 @@ test("an item that two sessions write is listed for each, with only that session
         ['items', 'list', '--session', session, '--json'],
         session,
       ).stdout,
-    ).sort(([a]: [number], [b]: [number]) => a - b);
-  assert.deepEqual(listOf('session-a'), [
+    ).sort(([a]: [number], [b]: [number]) => a - b),
+  );
+  assert.deepEqual(writtenByA, [
     [shared, ['add']],
     [own, ['add']],
   ]);
-  assert.deepEqual(listOf('session-b'), [[shared, ['done']]]);
+  assert.deepEqual(writtenByB, [[shared, ['done']]]);
 });
 
 test('a failed command with --json writes its error as one JSON line on stderr and nothing on stdout', async () => {

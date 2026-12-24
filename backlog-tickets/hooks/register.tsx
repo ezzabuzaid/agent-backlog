@@ -15,13 +15,23 @@ const PANE = 'backlog-ticket';
 const LINK = 'https://agent-backlog.invalid/';
 // `#7194`, not part of a word, a path, a URL fragment, an HTML entity or a link's own text.
 const ID = /(?<![\w/#&[])#(\d{3,6})\b/g;
-const VIEWS = [
-  'pane',
-  'full',
-  'inline',
-  'band',
-] as const satisfies readonly View[];
-const VIEW_KEY = 'view';
+
+/** The person's setting of where a clicked ticket opens, kept in the plugin's store. */
+class ViewSetting {
+  readonly key = 'view';
+  readonly choices: readonly View[] = ['pane', 'full', 'inline', 'band'];
+
+  accepts(value: unknown): value is View {
+    return this.choices.some((view) => view === value);
+  }
+
+  /** The view that a stored value stands for: the band until the person chooses one. */
+  resolve(stored: unknown): View {
+    return this.accepts(stored) ? stored : 'band';
+  }
+}
+
+const viewSetting = new ViewSetting();
 
 const shown = atom({ plugin: 'backlog-tickets', key: 'shown' } as const, null, {
   shape: 'shown-3',
@@ -167,15 +177,6 @@ async function ask($: EngineInterface, key: string): Promise<void> {
   $.ui.invalidate('ui.render');
 }
 
-function isView(value: unknown): value is View {
-  return VIEWS.some((view) => view === value);
-}
-
-async function viewOf($: EngineInterface): Promise<View> {
-  const stored = await $.store.get(VIEW_KEY);
-  return isView(stored) ? stored : 'band';
-}
-
 /**
  * Asks for a view in the engine's dialog: none when the person dismisses it or types another
  * text. `$.ui.ask` rejects with the engine's `HooksError` when it gets no answer.
@@ -186,10 +187,10 @@ async function choose(
 ): Promise<View | undefined> {
   try {
     const answer = await $.ui.ask('Where should a clicked ticket open?', {
-      options: VIEWS,
+      options: viewSetting.choices,
       header: `now: ${current}`,
     });
-    return isView(answer) ? answer : undefined;
+    return viewSetting.accepts(answer) ? answer : undefined;
   } catch (error) {
     if (error instanceof Error && error.name === 'HooksError') return undefined;
     throw error;
@@ -241,7 +242,7 @@ async function press(
   id: string,
   reply: string,
 ): Promise<void> {
-  const view = await viewOf($);
+  const view = viewSetting.resolve(await $.store.get(viewSetting.key));
   const current = await read($, shown);
   if (
     view === 'inline' &&
@@ -330,7 +331,7 @@ export const register: Register = (on) => {
     await $.command.register({
       name: 'ticket-view',
       description: 'Where a clicked ticket id opens',
-      argumentHint: VIEWS.join('|'),
+      argumentHint: viewSetting.choices.join('|'),
     });
     return started;
   });
@@ -338,11 +339,13 @@ export const register: Register = (on) => {
   // Bare, or with a value it does not know, the command asks with the four views as choices.
   // `$.ui.ask` rejects when the person dismisses the dialog: the view then stays as it is.
   on('command.run', { command: 'ticket-view' }, async ($, e) => {
-    const current = await viewOf($);
+    const current = viewSetting.resolve(await $.store.get(viewSetting.key));
     const typed = (e.args ?? '').trim();
-    const chosen = isView(typed) ? typed : await choose($, current);
+    const chosen = viewSetting.accepts(typed)
+      ? typed
+      : await choose($, current);
     if (chosen === undefined) return { text: `Tickets open in: ${current}.` };
-    await $.store.set(VIEW_KEY, chosen);
+    await $.store.set(viewSetting.key, chosen);
     return { text: `Clicked tickets now open in: ${chosen}.` };
   });
 

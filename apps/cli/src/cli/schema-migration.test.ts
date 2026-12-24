@@ -1323,7 +1323,10 @@ test('a schema-8 backlog opens as schema 9 with its session events in their orde
       removedAtMs: removed.removedAtMs,
     });
     assert.deepEqual(
-      store.eventsOf('session-a', [2])[2]?.map((event) => event.action),
+      store
+        .sessionEvents('session-a')
+        .get(2)
+        ?.map((event) => event.action),
       ['add', 'wait', 'remove-condition'],
     );
     // No operation of the backlog reads a tombstone, so the test reads the file.

@@ -4,8 +4,8 @@ import type { ViteDevServer } from 'vite';
 
 import {
   type Backlog,
+  ConditionedItem,
   type ItemWithReadiness,
-  readinessOf,
 } from '@agent-backlog/backlog';
 import { RemoteBacklog } from '@agent-backlog/backlog-remote';
 import {
@@ -77,7 +77,8 @@ async function listItems(repository: Backlog): Promise<ItemWithReadiness[]> {
   }).evaluate();
   return items.map((item) => ({
     ...item,
-    readiness: readinessOf(item, conditions.get(item.id) ?? []),
+    readiness: new ConditionedItem(item, conditions.get(item.id) ?? [])
+      .readiness,
   }));
 }
 
