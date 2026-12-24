@@ -12,12 +12,11 @@ import {
 
 import { indexVectors } from '../indexing/collection-index.ts';
 
-// The method of `agent-backlog items list --similar`, with this app's own
-// embedding model (indexing/embedding-model.ts), not the CLI's: the items most
-// like the text by meaning and by words. The CLI's command embeds with
-// Qwen3-Embedding-0.6B on a local server and is off (#9458). The CLI
-// asks for its --limit, 10 by default, and the fusion window is that topK, so a
-// deeper run would rank another top 10 than the CLI shows.
+// The method of `agent-backlog items list --similar`: the items most like the
+// text by meaning and by words. The embedding model and its host are the CLI's
+// too, through this app's own model object (indexing/embedding-model.ts) until
+// #10306. The CLI asks for its --limit, 10 by default, and the fusion window is
+// that topK, so a deeper run would rank another top 10 than the CLI shows.
 export default async function similar(
   collection: Topics,
   scope: AsyncDisposableStack,
