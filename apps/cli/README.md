@@ -316,8 +316,10 @@ The web UI over the same database is its own app: [`apps/explorer`](../explorer/
 
 The schema uses `STRICT` tables, database-generated millisecond timestamps, a
 stored status generated from `completed_at_ms`, repository summary and joined
-backlog views, focused update and version triggers, and the `item_events`
-table of the session writes. Search reads
+backlog views, focused update and version triggers, the `item_events`
+table of the session writes, and the `filed_items` table, which a trigger
+fills with the title, description and repository that each item was filed
+with ([ADR 0005](docs/adr/0005-the-database-keeps-the-text-an-item-was-filed-with.md)). Search reads
 `~/.agent-backlog/search.sqlite`, which an elt pipeline keeps from the changes of
 the backlog before each search: one passage per item, its keywords (FTS5) and
 its vector (`perplexity/pplx-embed-v1-0.6b` on OpenRouter, 1024 dimensions) of
@@ -329,7 +331,7 @@ Delete the file
 and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.
 
-A file at schema 4 to 8 upgrades step by step to the current schema when it
+A file at schema 4 to 9 upgrades step by step to the current schema when it
 opens; any other version fails with an explicit error. The v2 → v3 one-off migration (single-axis
 `bug`/`improvement`/`guardrail` to the two-axis model, with
 `work_type = 'internal'` backfill) and the per-repo → global consolidation were
