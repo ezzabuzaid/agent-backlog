@@ -14,21 +14,22 @@
         "command": "node --conditions=@agent-backlog/source src/refresh.ts && node --conditions=@agent-backlog/source src/draft.ts"
       }
     },
-    "hub": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "options": {
-        "cwd": "{projectRoot}",
-        "command": "docker compose -f compose.dev.yml up --wait"
-      }
-    },
     "stage": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["hub"],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "node --conditions=@agent-backlog/source src/stage.ts"
+        "env": {
+          "HF_ENDPOINT": "http://127.0.0.1:18182",
+          "HF_TOKEN": "dataset-hub-local",
+          "HF_HUB_DISABLE_XET": "1"
+        },
+        "parallel": false,
+        "commands": [
+          "docker compose -f compose.dev.yml up --wait",
+          "hf upload ezzabuzaid/agent-backlog-search output/agent-backlog-search . --repo-type dataset",
+          "hf upload ezzabuzaid/agent-backlog-duplicates output/agent-backlog-duplicates . --repo-type dataset"
+        ]
       }
     }
   }

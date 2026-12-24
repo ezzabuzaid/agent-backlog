@@ -189,7 +189,6 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     card: { prose: string }; // path of card.md
     output: string; // the folder that an upload sends
   });
-  readonly repo: string;
   readonly output: string;
   build(): Promise<ReleaseLock>;
 }
