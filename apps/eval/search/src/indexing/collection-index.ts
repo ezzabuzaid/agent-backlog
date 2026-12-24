@@ -14,6 +14,8 @@ import {
   ModelCacheStore,
   embeddingCacheMiddleware,
 } from '@zukhruf/model-middleware';
+import { SingleFlight } from '@zukhruf/single-flight';
+import { SocketStore } from '@zukhruf/single-flight/socket';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 
@@ -108,10 +110,6 @@ export async function indexCollection(
     tokenize: options?.tokenize,
   });
   const destination = vectorizer.into;
-  {
-    using database = open(destination.path);
-    warehouse.apply(database, { rows: 'keep' });
-  }
   const source = new IterableSource({
     identity: 'test-collection',
     streams: {
@@ -143,7 +141,7 @@ export async function indexCollection(
       },
     },
   });
-  await new Pipeline({
+  const pipeline = new Pipeline({
     clock: globalThis,
     history: new SQLiteSyncHistory(),
     connections: [
@@ -161,7 +159,39 @@ export async function indexCollection(
     ],
     derived: [vectorizer],
     admission: new SemaphoreSlim(1),
-  }).run();
+  });
+  {
+    // elt lets the newest load of a connection close the earlier one, so
+    // callers that index one file at once, as the workers of a capricious run
+    // do, share one load.
+    await using flights = new SocketStore<void>(join(INDEXES, 'flights'), {
+      codec: { encode: () => '', decode: () => undefined },
+      clock: globalThis,
+    });
+    await new SingleFlight(flights).run(destination.path, async () => {
+      {
+        using database = open(destination.path);
+        warehouse.apply(database, { rows: 'keep' });
+      }
+      await pipeline.run();
+      // A row that the model failed leaves the run resolved, and its passage
+      // out of every search by meaning (the vectorizer's README, docs_status).
+      using database = open(destination.path, { readOnly: true });
+      const status = database
+        .prepare(`SELECT * FROM "${vectorizer.name}_status"`)
+        .get();
+      if (
+        status?.['state'] !== 'current' ||
+        status['pending_sources'] !== 0 ||
+        status['pending_vectors'] !== 0 ||
+        status['failed_sources'] !== 0 ||
+        status['failed_vectors'] !== 0
+      )
+        throw new Error(
+          `The search index of ${destination.path} is not whole: ${JSON.stringify(status)}`,
+        );
+    });
+  }
 
   // SqliteKeywordIndex loads @zukhruf/retrieval's native scoring into this
   // connection, so it must allow extensions.
@@ -170,21 +200,6 @@ export async function indexCollection(
     allowExtension: true,
   });
   scope.defer(() => database.close());
-  // A row that the model failed leaves the run resolved, and its passage
-  // out of every search by meaning (the vectorizer's README, docs_status).
-  const status = database
-    .prepare(`SELECT * FROM "${vectorizer.name}_status"`)
-    .get();
-  if (
-    status?.['state'] !== 'current' ||
-    status['pending_sources'] !== 0 ||
-    status['pending_vectors'] !== 0 ||
-    status['failed_sources'] !== 0 ||
-    status['failed_vectors'] !== 0
-  )
-    throw new Error(
-      `The search index of ${destination.path} is not whole: ${JSON.stringify(status)}`,
-    );
   const counted = database
     .prepare(`SELECT count(*) AS count FROM "${vectorizer.contract.passages}"`)
     .get();
