@@ -22,8 +22,8 @@ const QUERY_INSTRUCTION =
 export type WrappableModel = Parameters<typeof wrapEmbeddingModel>[0]['model'];
 
 /**
- * The retrievers of every search over the search index: the CLI and the eval
- * rank with these same ones, so an eval score holds for what the CLI finds.
+ * The retrievers of every search over the search index. apps/eval/search builds
+ * its own copy in each system file, so mirror a change there (#7843).
  */
 export function searchRetrievers(options: {
   readonly database: DatabaseSync;
