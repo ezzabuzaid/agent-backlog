@@ -31,3 +31,13 @@ Then it builds each dataset into `output/<dataset>/`: a Hugging Face folder with
 A session whose transcript did not change is not read again, so a second run with no new transcripts writes no session row. A row outlives any transcript that leaves the store: the streams declare no deletions, and Claude Code keeps every session (`cleanupPeriodDays` 36500). `backlog_items` holds one row per item, its newest version, and a removed item's row leaves bronze (until elt #9443 keeps every version); `item_events` has no key, so each run copies it in full.
 
 The warehouse is git-ignored and can be reset: a run rebuilds the sessions from the transcripts (about 28 minutes) and the backlog from its current state, and a reset of one layer drops that layer's tables. A run on 2026-12-22 took 51 seconds and copied the 12 sessions of 19,959 that had changed. Nothing is imported from the published commits.
+
+## Documentation
+
+**Recipes**
+
+- [Build the bronze layer of a dataset](./docs/recipes/build-the-bronze-layer-of-a-dataset.md)
+
+**Decisions**
+
+- [ADR 0001](./docs/adr/0001-the-dataset-is-rebuilt-from-a-raw-event-log.md): the dataset is rebuilt from a raw event log.

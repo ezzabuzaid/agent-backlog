@@ -6,7 +6,7 @@
 
 ## The steps
 
-1. Copy the source into bronze: one file for each `Connection` ([Build the bronze layer of a dataset](./build-the-bronze-layer-of-a-dataset.md)).
+1. Copy the source into bronze: one file for each `Connection`.
 2. Write one silver file for each fact of the domain. Tag a row that does not count with a `reason`; do not filter it out.
 3. Write a silver table of groups: which queries belong together and must be on one side.
 4. Write one gold file for each table of the dataset: the corpus, the queries and, when you know the answers, the qrels. Gold reads silver only.

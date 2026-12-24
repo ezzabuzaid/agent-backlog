@@ -1,5 +1,7 @@
 # 1. The package is named datasets, and its classes follow Hugging Face, TFDS, Dagster and dbt
 
+Superseded in part on 2026-12-24 (#10134) for the later name. The package moves to capricious and is named `@capricious/datasets` there; the class names stay.
+
 Status: accepted, 2026-12-18 (Ezz ruled on the paper, #8990).
 
 ## Context

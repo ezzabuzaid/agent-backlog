@@ -40,7 +40,7 @@ test('one group has one role, however often and from whichever declaration it is
 });
 
 test('a role is dev when the first sha256 byte of salt:group is below the dev share of 256, else test', () => {
-  const salt = 'agent-backlog-search';
+  const salt = 'help-desk-faq';
   const devShare = 0.3;
   const groups = groupNames('group', 30);
   const roles = groupRoles({ salt, devShare });

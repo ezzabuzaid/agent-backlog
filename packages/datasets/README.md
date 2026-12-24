@@ -4,7 +4,7 @@ Builds a versioned evaluation dataset from raw sources in three layers, and writ
 
 The words in these documents have one meaning each. See the glossary in [GLOSSARY.md](./GLOSSARY.md).
 
-The standing guide is [docs/dataset-framework.md](../../docs/dataset-framework.md). The package lives here until littlebit publishes (#9370).
+The standing guide is [docs/dataset-framework.md](../../docs/dataset-framework.md). The package moves to capricious as `@capricious/datasets` (#10134).
 
 ## Declare a dataset
 
@@ -153,10 +153,10 @@ Two builds from one point of the warehouse give one digest and the same bytes. E
 
 ## Who uses it
 
-| Consumer                                                              | How                            | Record |
-| --------------------------------------------------------------------- | ------------------------------ | ------ |
-| agent-backlog `apps/eval/dataset-builder` (first)                     | everything above               | #8990  |
-| agent-plugin memory-curator eval (later, after the move to littlebit) | `DatasetBuilder`, `GroupRoles` | #9370  |
+| Consumer                                                               | How                            | Record |
+| ---------------------------------------------------------------------- | ------------------------------ | ------ |
+| agent-backlog `apps/eval/dataset-builder` (first)                      | everything above               | #8990  |
+| agent-plugin memory-curator eval (later, after the move to capricious) | `DatasetBuilder`, `GroupRoles` | #10136 |
 
 ## The same concepts in other systems
 
@@ -270,11 +270,10 @@ A split takes the queries of its role from `all` releases, from the frozen ones 
 **Recipes**
 
 - [Build a dataset end to end](./docs/recipes/build-a-dataset-end-to-end.md)
-- [Build the bronze layer of a dataset](./docs/recipes/build-the-bronze-layer-of-a-dataset.md)
 
 **Decisions**
 
-- [ADR 0001](./docs/adr/0001-the-package-is-named-datasets-and-its-classes-follow-hugging-face-tfds-dagster-and-dbt.md): the package is named datasets, and its classes follow Hugging Face, TFDS, Dagster and dbt.
+- [ADR 0001](./docs/adr/0001-the-package-is-named-datasets-and-its-classes-follow-hugging-face-tfds-dagster-and-dbt.md): the package is named datasets, and its classes follow Hugging Face, TFDS, Dagster and dbt (superseded in part on 2026-12-24: the later name is `@capricious/datasets`).
 - [ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md): a dataset builder composes an elt pipeline and owns no SQL engine (superseded in part by ADR 0008: a builder takes no pipeline).
 - [ADR 0003](./docs/adr/0003-roles-are-assigned-once-per-group-by-an-elt-rule-and-splits-are-sql-selections.md): roles are assigned once per group by an elt rule, and splits are SQL selections (superseded in part by ADR 0006 to ADR 0009, and on 2026-12-23: the roles are no elt rule).
 - [ADR 0004](./docs/adr/0004-a-build-reads-bronze-as-of-the-release-point-and-writes-a-release-lock.md): a build reads bronze as of the release point and writes a release lock (superseded in part by ADR 0007 to ADR 0009).

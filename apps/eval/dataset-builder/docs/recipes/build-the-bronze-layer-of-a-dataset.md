@@ -1,6 +1,6 @@
 # Recipe: Build the bronze layer of a dataset
 
-**Use case.** A new evaluation dataset starts from its sources: the Claude Code sessions, and the database of an app such as the backlog. Bronze is the first layer. It holds the source's rows as they were copied, and silver and gold read only from it ([docs/dataset-framework.md](../../../../docs/dataset-framework.md)). You copy each source into bronze once, then copy again on each build. Without a plan for each stream, a copy reads every row again, or deletes rows that the open release still needs. The words bronze, silver, gold, release and asset have the meanings of the glossary in [GLOSSARY.md](../../GLOSSARY.md).
+**Use case.** A new evaluation dataset starts from its sources: the Claude Code sessions, and the database of an app such as the backlog. Bronze is the first layer. It holds the source's rows as they were copied, and silver and gold read only from it ([docs/dataset-framework.md](../../../../../docs/dataset-framework.md)). You copy each source into bronze once, then copy again on each build. Without a plan for each stream, a copy reads every row again, or deletes rows that the open release still needs. The words bronze, silver, gold, release and asset have the meanings of the glossary in [GLOSSARY.md](../../../../../packages/datasets/GLOSSARY.md).
 
 **What you need.** `@agent-backlog/datasets` exports nothing for bronze, so the program composes the elt packages and the sessions source:
 
@@ -11,9 +11,9 @@
 
 ## The steps
 
-1. Put the bronze declarations in the project's `src/bronze/` folder ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-18).
-2. Put every layer in one file, `warehouse.sqlite`: bronze's copies are its `raw_*` tables, and silver and gold its `silver_*` and `gold_*` tables ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-21). `destination.ts` builds the one `SQLiteDestination` of that file.
-3. Write one file for each origin of rows, and default-export its `Connection`: a `CodingAgentSessionsSource` for the sessions, a `SQLiteSource` for an app's database. The working examples are [coding-agent-sessions.ts](../../../../apps/eval/dataset-builder/src/bronze/coding-agent-sessions.ts) and [agent-backlog.ts](../../../../apps/eval/dataset-builder/src/bronze/agent-backlog.ts).
+1. Put the bronze declarations in the project's `src/bronze/` folder ([docs/dataset-framework.md](../../../../../docs/dataset-framework.md), ruling of 2026-12-18).
+2. Put every layer in one file, `warehouse.sqlite`: bronze's copies are its `raw_*` tables, and silver and gold its `silver_*` and `gold_*` tables ([docs/dataset-framework.md](../../../../../docs/dataset-framework.md), ruling of 2026-12-21). `destination.ts` builds the one `SQLiteDestination` of that file.
+3. Write one file for each origin of rows, and default-export its `Connection`: a `CodingAgentSessionsSource` for the sessions, a `SQLiteSource` for an app's database. The working examples are [coding-agent-sessions.ts](../../src/bronze/coding-agent-sessions.ts) and [agent-backlog.ts](../../src/bronze/agent-backlog.ts).
 4. Write each step as its own `new Copy` into a table of the stream's name. A stream with a key gets `syncMode: 'incremental'`, `destinationSyncMode: 'append_dedup'` and an `id`, which names its checkpoint. A stream with no key takes `Copy`'s own defaults, a full read that overwrites. Do not wrap `Copy`, `Connection` or `Pipeline` in a function (Ezz, 2026-12-22).
 5. Default-export the `Pipeline` from `pipeline.ts`. It discovers the streams of each source at the start of each run, so a `Copy` needs only the name of its stream.
 6. In the script that runs it, apply `warehouse` to the file with `{ rows: 'keep' }` first, then call `pipeline.run()` on each build. Keep the same file: it holds the state of each copy.
@@ -230,15 +230,15 @@ bronze events: 4 rows
 ## What the output shows
 
 - The first copy reads each source in full. It writes one `sessions` row, one `steps` row for each step of the transcript, and each row of `items` and `events`.
-- The second copy of the session writes only the changed session and its new step. The old steps did not change, so the stream does not write them again. See [Copy only the sessions that changed](../../../coding-agent-sessions/docs/recipes/copy-only-the-sessions-that-changed.md).
+- The second copy of the session writes only the changed session and its new step. The old steps did not change, so the stream does not write them again. See [Copy only the sessions that changed](../../../../../packages/coding-agent-sessions/docs/recipes/copy-only-the-sessions-that-changed.md).
 - `items` has a key, so `SQLiteSource` gives it a snapshot stream: the second copy writes the new item and deletes the removed one. Bronze keeps 2 items, not 3. This is the one place where bronze deletes a row (see "Things to know").
 - `events` has no key, so each copy reads the table in full and overwrites the bronze table: the second copy writes all 4 rows again.
 
 ## Things to know
 
-- **Bronze never deletes a row.** The sessions streams declare no deletions, so a session keeps its rows after its transcript leaves the store ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-18; [coding-agent-sessions README](../../../coding-agent-sessions/README.md#keep-the-rows-of-a-removed-session)).
+- **Bronze never deletes a row.** The sessions streams declare no deletions, so a session keeps its rows after its transcript leaves the store ([docs/dataset-framework.md](../../../../../docs/dataset-framework.md), ruling of 2026-12-18; [coding-agent-sessions README](../../../../../packages/coding-agent-sessions/README.md#keep-the-rows-of-a-removed-session)).
 - **The backlog copy is the exception, until elt #9443.** `SQLiteSource` keys `backlog_items` by `id` and passes deletions on, so bronze holds each item's newest version and drops a removed item (#9440, 7992116; the second copy above keeps 2 items, not 3). elt #9443 makes a copy keep every version of a row.
-- **A copy again reads only the changed sessions.** On the real store, the first copy took about 28 minutes and later copies about 1 minute (`npx nx run eval-dataset-builder:draft` in [docs/dataset-framework.md](../../../../docs/dataset-framework.md)).
-- **You can reset bronze with no one's go.** Bronze is rebuilt from the Claude Code transcripts, and every later layer from bronze, so you can drop bronze's `raw_*` tables and copy again ([docs/dataset-framework.md](../../../../docs/dataset-framework.md), ruling of 2026-12-19).
-- **Bronze needs no freshness or reconciliation checks.** A query's release is the first release whose build saw it, so a query that reaches bronze late goes into the next open release, and a closed release never changes (ruling of 2026-12-21, 2466d42). See [How a query gets its release](../concepts/how-a-query-gets-its-release.md).
-- **A table that the pipeline reads must be loaded by a copy of the same pipeline.** elt reads only a table that a copy of the same pipeline loads, so a pipeline whose derived tables read bronze runs the bronze connections too ([apps/eval/dataset-builder/src/pipeline.ts](../../../../apps/eval/dataset-builder/src/pipeline.ts)).
+- **A copy again reads only the changed sessions.** On the real store, the first copy took about 28 minutes and later copies about 1 minute (`npx nx run eval-dataset-builder:draft` in [docs/dataset-framework.md](../../../../../docs/dataset-framework.md)).
+- **You can reset bronze with no one's go.** Bronze is rebuilt from the Claude Code transcripts, and every later layer from bronze, so you can drop bronze's `raw_*` tables and copy again ([docs/dataset-framework.md](../../../../../docs/dataset-framework.md), ruling of 2026-12-19).
+- **Bronze needs no freshness or reconciliation checks.** A query's release is the first release whose build saw it, so a query that reaches bronze late goes into the next open release, and a closed release never changes (ruling of 2026-12-21, 2466d42). See [How a query gets its release](../../../../../packages/datasets/docs/concepts/how-a-query-gets-its-release.md).
+- **A table that the pipeline reads must be loaded by a copy of the same pipeline.** elt reads only a table that a copy of the same pipeline loads, so a pipeline whose derived tables read bronze runs the bronze connections too ([apps/eval/dataset-builder/src/pipeline.ts](../../src/pipeline.ts)).

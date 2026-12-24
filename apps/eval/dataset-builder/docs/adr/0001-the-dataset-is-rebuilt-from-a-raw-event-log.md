@@ -20,6 +20,8 @@ Amended on 2026-12-23: silver has no lookups, lookup facts or created items any 
 
 Amended on 2026-12-23: one rule is left in code, the reader of agent-backlog searches in Bash lines (`silver_backlog_searches`), which also makes the id of a search. The duplicate notes and the answer texts are SQL views, since SQLite can do them, and the picks, the creates, the shown rule and the normalized text are deleted, since no dataset reads them (ruling of 2026-12-23 in docs/dataset-framework.md).
 
+Amended on 2026-12-24: the framework moves to capricious as `@capricious/datasets` (#10134), not to littlebit. Until npm has the package, it stays in this repo's `packages/datasets` (#10139). The Claude Code source, `coding-agent-sessions`, keeps littlebit (#9370). See docs/dataset-framework.md, ruling of 2026-12-24.
+
 ## Context
 
 The search eval scores systems on the private dataset `ezzabuzaid/agent-backlog-search`, pinned at a commit. Scores are compared across weeks and graded by a paid judge, so a published query set must not change under them.

@@ -103,3 +103,11 @@ The different parts:
 The CLI is the third place since #9458: `embeddingModel` in `packages/search/src/embedding-model.ts` holds both facts, for the model and host of the eval. It is composed from settings of the AI SDK and the OpenRouter provider: `only` with `zdr: true`, the host in the model id, and the AI SDK's byte limit per call, 32,000. No shared code is extracted, because the eval is to import that model in place of its copy (#9458), which leaves two places.
 
 Interim rule: mirror every change of the two facts in the three files and name them in the commit (#10147).
+
+## C23: the lint of the dataset layout
+
+Source: `apps/eval/dataset-builder/eslint.config.mjs`, the blocks whose messages start with `Dataset layout:`. Copy: semantic-layer `apps/eval/dataset-builder/eslint.config.mjs`, taken from 07076d8. The ledger there is `apps/eval/dataset-builder/docs/copied-code.md`.
+
+The same parts: the selectors, globs and messages of those blocks, the list of elt's classes that declare a dataset, and the version of `eslint-plugin-boundaries`. The different part: the two blocks on tests stay here only, since they hold another ruling.
+
+Interim rule: until zukhruf #9642 closes, make each change of a layout block in both configs and name both files in the commit. #9642 makes the layout a rule of `@zukhruf/eslint`; then both copies go.
