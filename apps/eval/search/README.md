@@ -116,6 +116,27 @@ The screens' rule on the graded pools: fields fails (`title-weight-2`, Success@5
 
 A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias. The two views now name the same candidate, `mix-phrase-touched`, by one lookup on each. The confirmation's candidate is picked again on both views when the confirmation starts.
 
+## Workers
+
+Run an evaluation with `--workers 4`. Each worker thread builds its own system, and the workers share one load of the index file (`docs/copied-from-memory-curator.md`).
+
+`lookup-search@dev`, 63 systems, on devbox (32 processors) on 2026-12-24, one run for each count and a second one for 1 worker. Every run gave the committed answers (#8141, #8142). "Queries" is the sum of `wallMs` in seconds, and "with builds" adds the build of each system:
+
+| Systems                               | 1 worker | 2 workers | 4 workers | 8 workers | 1 worker, again |
+| ------------------------------------- | -------: | --------: | --------: | --------: | --------------: |
+| `any-word*` (6), queries              |      5.0 |       2.7 |       2.1 |       2.4 |             4.8 |
+| signals and mixes (19), queries       |     36.7 |      19.1 |      14.4 |      19.9 |            33.7 |
+| `similar*` and `merged` (13), queries |     66.0 |      35.6 |      28.5 |      39.6 |            64.3 |
+| `search-k1-*` (19), queries           |      1.6 |       0.9 |       0.7 |       1.0 |             1.8 |
+| `search*` (6), queries                |      1.4 |       0.7 |       0.5 |       0.8 |             1.1 |
+| all (63), queries                     |    110.7 |      59.0 |      46.2 |      63.6 |           105.7 |
+| all (63), with builds                 |    171.3 |     118.3 |     107.1 |     128.8 |           164.1 |
+| the whole command                     |      183 |       165 |       156 |       183 |             175 |
+
+4 workers answer the queries fastest in every family, and 8 are slower than 4. The whole command gains less, because every system still builds for about a second and each worker has to start.
+
+The first run after a new version of elt builds the indexes again: about 30 s for each of the three window indexes. Time nothing in that run.
+
 ## Why duplicate queries are titles
 
 An item's description holds its close notes, written after it was filed, that name or describe the item it duplicates ("merged into #4515", "folded into", "subsumed by", "replaced by", "covered by"). The title is what a person filing the duplicate would search with, as BEIR's CQADupStack asks with a duplicate's title.
