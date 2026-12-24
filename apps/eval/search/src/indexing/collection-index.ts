@@ -1,4 +1,3 @@
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +15,7 @@ import {
 } from '@zukhruf/model-middleware';
 import { SingleFlight } from '@zukhruf/single-flight';
 import { SocketStore } from '@zukhruf/single-flight/socket';
-import { open } from '@zukhruf/sqlite-open';
+import { UnavailableError, open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 
 import {
@@ -27,23 +26,32 @@ import {
 import { hfDownload } from '../hf-download.ts';
 import { searchIndex } from '../search/search-index.ts';
 import { settings } from '../startup.ts';
-
-const CACHE_FOLDER = fileURLToPath(
-  new URL('../../output/cache/', import.meta.url),
-);
+import { indexes } from './index-folder.ts';
 
 // Every vector the embedding model gave, by its text, so an index of another
 // snapshot of the same documents calls the model for none; and every score the
 // reranker gave, by its query and document, so a re-run reads the first
 // answer: a hosted reranker's scores drift between identical calls (#8124).
-const CACHE = join(CACHE_FOLDER, 'model-cache.sqlite');
+// Its folder holds what was paid for, and nothing removes a file of it.
+// With mode=rw SQLite opens the file and never makes it: an empty cache in
+// its place pays for every answer again.
+const CACHE = new URL(
+  '../../output/cache/paid/model-cache.sqlite?mode=rw',
+  import.meta.url,
+);
 const CACHE_TABLE = 'model_cache';
 
-// One search index file for each snapshot of a collection, chunking and
-// tokenizer of its keyword index, as Pyserini names an index
-// <corpus>.<representation>: two of them in one file would make elt build it
-// again at each switch.
-const INDEXES = join(CACHE_FOLDER, 'elt');
+function openPaidCache() {
+  try {
+    return open(CACHE, { timeout: 10_000 });
+  } catch (error) {
+    if (!(error instanceof UnavailableError)) throw error;
+    throw new Error(
+      `The paid model cache ${fileURLToPath(CACHE)} is missing, or this process has no access to it. Move the machine's model-cache.sqlite there: a run never makes an empty one, which would pay for every vector and score again. For a machine that never had one, see "The paid cache" in apps/eval/search/README.md.`,
+      { cause: error },
+    );
+  }
+}
 
 type IndexOptions = {
   readonly chunking?: {
@@ -113,8 +121,8 @@ async function buildIndex(
   mustBeZero: readonly string[],
   options: IndexOptions | undefined,
 ) {
-  await mkdir(INDEXES, { recursive: true });
-  const cache = open(CACHE, { timeout: 10_000 });
+  scope.use(await indexes.hold(snapshot));
+  const cache = openPaidCache();
   scope.defer(() => cache.close());
   const store = new ModelCacheStore(new SqliteDatabase(cache), {
     table: CACHE_TABLE,
@@ -147,11 +155,12 @@ async function buildIndex(
     };
   }
   const { items, vectorizer } = searchIndex({
-    // A snapshot can hold a slash, as a Hugging Face one does.
-    path: join(
-      INDEXES,
+    // One file for each snapshot of a collection, chunking and tokenizer of
+    // its keyword index, as Pyserini names an index <corpus>.<representation>:
+    // two of them in one file would make elt build it again at each switch.
+    path: indexes.indexPath(
+      snapshot,
       [
-        encodeURIComponent(snapshot),
         windows === undefined
           ? 'item'
           : `w${windows.maxTokens}o${windows.overlapTokens}`,
@@ -218,7 +227,7 @@ async function buildIndex(
     // elt lets the newest load of a connection close the earlier one, so
     // callers that index one file at once, as the workers of a capricious run
     // do, share one load.
-    await using flights = new SocketStore<void>(join(INDEXES, 'flights'), {
+    await using flights = new SocketStore<void>(join(indexes.path, 'flights'), {
       codec: { encode: () => '', decode: () => undefined },
       clock: globalThis,
     });

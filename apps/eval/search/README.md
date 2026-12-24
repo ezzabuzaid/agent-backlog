@@ -32,9 +32,28 @@ npx capricious repro 'run:lookup-search@dev/any-word' --root apps/eval/search --
 - **Systems by words need nothing else.** They ask no model, and the first one over a new draft builds its index in a few seconds.
 - **`similar*` and `merged` need `AGENT_BACKLOG_EMBEDDING_URL`**, the server that embeds the items and the queries (#9458). Without it they fail at once with `EmbeddingServerMissingError`. A failed stage stops `capricious run <evaluation>`, so name one stage with `repro` until there is a server.
 - **`similar-reranked` and `similar-reranked-backlog` cost money and send private text out.** They send each query and its top 100 items to `mongodb/rerank-3-lite` on OpenRouter (`OPENROUTER_API_KEY`), with `provider.data_collection: "deny"`, which is not zero data retention (#8231). `duplicate-hosted-rerank` holds them apart, and a `capricious repro` with no stage name runs them too. The service's scores drift between identical calls (#8124), so the first score of each pair is kept in the cache.
-- **`judge` and `judge-check` send a paid batch.** Each needs Ezz's go.
+- **`judge` and `judge-check` spend the usage limits of the Claude plans.** Each needs Ezz's go. `src/judges/claude-code-batch.ts` runs a batch on this machine: one `claude -p` process, signed in through claude-pool and with no API key, loads the mod `judge-mod/`, which asks the model once for each request. Its cost column shows Anthropic's batch list price, though nobody is charged. Claude Code puts its identity block, about 250 tokens, in front of each prompt, so a prompt is not byte-identical to a plain API call. A batch is a folder of `output/judge-jobs/`, with the private text of its requests: when it ends as failed, its `host.log` says why. Do not delete the folder of a batch that runs.
 
-The stages write under `output/`, each split in a folder of its own. While the eval reads drafts, `output/runs/` is not in git: a new draft replaces every run file, and one over `lookup-search` has 22 MB. `output/cache/` holds the indexes, the vectors and the reranker's scores, all private text or made of it: move it, never delete it.
+The stages write under `output/`, each split in a folder of its own. While the eval reads drafts, `output/runs/` is not in git: a new draft replaces every run file, and one over `lookup-search` has 22 MB. `output/cache/` holds private text or what is made of it, in two folders:
+
+- `output/cache/paid/` holds `model-cache.sqlite`, each vector and each reranker score that a model gave: move it, never delete it.
+- `output/cache/elt/` holds the search indexes, 500 to 850 MB for each dataset of a draft. A run builds them again from the dataset and the paid folder.
+
+### The paid cache
+
+A run opens `output/cache/paid/model-cache.sqlite` and never makes it. When the file is not there, each system fails with an error that names the path.
+
+- A machine that has a `model-cache.sqlite` moves it there, with its `-wal` file if there is one, while no run is open.
+- A machine that never had one makes an empty file, once, from the repo root. The runs fill it as they ask the models for vectors and scores:
+
+  ```sh
+  mkdir -p apps/eval/search/output/cache/paid
+  touch apps/eval/search/output/cache/paid/model-cache.sqlite
+  ```
+
+### Old indexes
+
+`npx nx run eval-search:prune-indexes` removes the indexes of each draft that no collection of `src/collections/` reads any more, and `npx nx run eval-search:prune-indexes --dry-run --output-style=static` only lists them. Run it after `npx nx run eval-dataset-builder:stage`. It keeps the indexes that a run reads at that moment, and it never reads the paid folder.
 
 ## Measures
 
@@ -49,11 +68,16 @@ Each file of `src/decisions/` holds a collection's `test` out (capricious ADR 00
 
 ## Systems
 
-Each file of `src/systems/` is one system, and its comment says what it ranks, except `src/systems/bm25-grid.ts`, which holds the k1 and b grids of #8567: 19 points each over `any-word` and `search`. Three families re-order like `any-word-windows` (BM25 over FTS5 `unicode61`, any word, windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window), and `mix-title-phrase` joins the first two:
+Each file of `src/systems/` is one system, and its comment says what it ranks, except two files of k1 and b grids: `src/systems/bm25-grid.ts`, the grids of #8567 with 19 points each over `any-word` and `search`, and `src/systems/any-word-windows-bm25-grid.ts`, which holds two points over `any-word-windows`. The families below each change `any-word-windows` (BM25 over FTS5 `unicode61`, any word, windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window), and `lookup-search`, `lookup-similar` and `duplicate` each run all of them:
 
 - `title-weight-1`, `-2`, `-3`, `-5` and `-10`: FTS5's column weights, `weights: [w, 1]` of the match's hits (`@zukhruf/retrieval` ADR 0035), over a table of two columns, the item's title and the window's text, with `TitleWeightMatch` of `src/search/title-weight-match.ts`, OrMatch's query with the weights (a copy, `docs/copied-code.md` C10). Each window's body drops the title that elt's first window of an item starts with, so title and body are two clean fields (BM25F, as Elasticsearch's `combined_fields` sees them) and `title-weight-1` is the neutral control for the move from one column to two. `src/indexing/fielded-index.ts` builds that table in a file of the eval's own beside the windowed index, named after it with `.fielded`: elt owns the windowed index and may build it again, so the file is a `VACUUM INTO` copy of it plus the table, whose rowid is the passage's, and it is built again when the sha256 of the windowed index's passages (their ordered id and text) or the build rule changes.
 - `phrase-boost`: `PhraseBoostMatch` of `src/search/phrase-boost-match.ts`, OrMatch's query plus, for two or more words, the words as one phrase and as `NEAR(…, 10)`; the retriever's BM25 sums over each phrase of the query, every one scored, so a window that holds the words in order or close together gains score, and a one-word query runs as OrMatch.
 - `common-terms-0.01` and `-0.05`: `CommonTermsMatch` of `@zukhruf/retrieval/sqlite`, whose words in more than that share of the items only add to the score of the items that rarer words find; a query of only common words runs as their AND.
+- `mix-title-phrase`: `phrase-boost`'s query over the two columns of `title-weight-2`.
+- `any-word-windows-k1-1.2-b-0.3` and `-b-0.5`: a lower b, so a long window loses less score. The default b, 0.75, is `any-word-windows` itself.
+- `every-word-first-windows` and `-weight-2`: the top 100 of `search-windows`, whose windows hold every word, and the top 100 of `any-word-windows`, fused by reciprocal rank. `-weight-2` weighs a place in `search-windows` 2 times.
+- `any-word-windows-tokenizers`: the top 100 of each of `any-word-windows`, `any-word-windows-porter` and `any-word-windows-trigram`, fused by reciprocal rank.
+- `any-word-windows-sum`: each item ranked by the sum of the scores of its windows that hold a word, not by its best window.
 
 No result over the new datasets is recorded yet. The results over the old one, which had 96 keyword searches on `dev` with the opened item as the answer, are in git before 2026-12-24.
 

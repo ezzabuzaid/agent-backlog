@@ -3,5 +3,15 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "apps/eval/search/src",
   "projectType": "application",
-  "tags": ["scope:apps"]
+  "tags": ["scope:apps"],
+  "targets": {
+    "prune-indexes": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node src/indexing/prune-indexes-command.ts"
+      }
+    }
+  }
 }
