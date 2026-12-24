@@ -1,0 +1,26 @@
+# A local Hugging Face Hub where a draft is tried before its upload to the real
+# one. Its volume holds only what the `stage` target can upload again.
+name: dataset-hub
+
+services:
+  hangar:
+    image: ghcr.io/hangar-hub/hangar:1.4.2
+    # Loopback only: the drafts hold private tickets.
+    ports:
+      - '127.0.0.1:18182:8080'
+    environment:
+      HANGAR_SERVER_PUBLIC_URL: http://127.0.0.1:18182
+      # The owner of the datasets, so a repo has the name it has on Hugging Face.
+      HANGAR_SECURITY_BOOTSTRAP_ADMIN_USERNAME: ezzabuzaid
+      HANGAR_SECURITY_BOOTSTRAP_ADMIN_PASSWORD: dataset-hub-local
+      # The eval and the browser read without a token or a sign-in.
+      HANGAR_SECURITY_ANONYMOUS_READ: 'true'
+    # The image checks its health every 10 s, and `up --wait` waits for a check.
+    healthcheck:
+      start_period: 30s
+      start_interval: 1s
+    volumes:
+      - hangar:/var/lib/hangar
+
+volumes:
+  hangar:

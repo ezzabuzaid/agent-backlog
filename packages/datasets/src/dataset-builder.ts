@@ -32,11 +32,11 @@ function isOrHolds(folder: string, path: string): boolean {
 export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
   readonly name: string;
   readonly members: readonly [View, ...View[]];
+  readonly repo: string;
   readonly output: string;
   readonly #warehouse: SQLiteDestination;
   readonly #roles: GroupRoles;
   readonly #subsets: readonly Subset[];
-  readonly #repo: string;
   readonly #releases: string;
   readonly #prose: string;
 
@@ -104,7 +104,7 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     this.#warehouse = first.into;
     this.#roles = roles;
     this.#subsets = Object.freeze([...subsets]);
-    this.#repo = repo;
+    this.repo = repo;
     this.#releases = releases;
     this.#prose = card.prose;
     this.output = output;
@@ -120,7 +120,7 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     );
     const prose = await readFile(this.#prose, 'utf8');
     const copies = await Promise.all(
-      records.map((record) => downloadCopy(this.#repo, record)),
+      records.map((record) => downloadCopy(this.repo, record)),
     );
     checkCopies(this.name, copies);
     const subsets = new Map(

@@ -13,6 +13,23 @@
         "cwd": "{projectRoot}",
         "command": "node --conditions=@agent-backlog/source src/refresh.ts && node --conditions=@agent-backlog/source src/draft.ts"
       }
+    },
+    "hub": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "docker compose -f compose.dev.yml up --wait"
+      }
+    },
+    "stage": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["hub"],
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "node --conditions=@agent-backlog/source src/stage.ts"
+      }
     }
   }
 }
