@@ -4,7 +4,7 @@ import evaluation from '../evaluations/duplicate.ts';
 
 // Does a keyword index with English stemming (porter) or with substring
 // matching (trigram), in place of unicode61, rank the duplicate higher than
-// similar does today?
+// `similar` does?
 export default {
   evaluation,
   split: 'dev',

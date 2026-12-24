@@ -16,9 +16,11 @@ The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECT
 
 ## C5: the query side of a Qwen3 search
 
-`packages/search/src/search-retrievers.ts`, agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.ts` and `apps/eval/search/src/systems/`, the capricious eval root (made in retrieval-eval 8395a51, here since #8172; every system file that searches by meaning holds its own copy of the wiring and of `QUERY_INSTRUCTION`; `grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` lists them).
+`packages/search/src/search-retrievers.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.ts` hold `QUERY_INSTRUCTION`. `apps/eval/search/src/systems/`, the capricious eval root (made in retrieval-eval 8395a51, here since #8172), holds a copy of the retriever wiring only, in every system file that searches by meaning (`grep -l SqliteEmbeddingRetriever apps/eval/search/src/systems/*.ts` lists them).
 
-The same parts: `WrappableModel` as the type of the search's `model` option (the eval writes that type inline), and a `wrapEmbeddingModel` over it that puts `QUERY_INSTRUCTION` before each query. The different part: the task in `QUERY_INSTRUCTION`. The prefixing itself is extracted: this repo's copies call `@zukhruf/model-middleware`'s `embeddingInstructionMiddleware` (#8242, which closes #5733), and google-tasks' copy moves onto it with agent-plugin #8243. What stays copied is the wiring and the text of `QUERY_INSTRUCTION`, which each eval system holds so that its scores hold for the CLI's query: a change to the CLI's `QUERY_INSTRUCTION` is mirrored in each eval system file that `grep -l QUERY_INSTRUCTION apps/eval/search/src/systems/*.ts` lists.
+The same parts in the first two: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it that puts `QUERY_INSTRUCTION` before each query. The different parts: the task in `QUERY_INSTRUCTION`, and the prefixing, which here is `@zukhruf/model-middleware`'s `embeddingInstructionMiddleware` (#8242, which closes #5733) and in google-tasks is written by hand until agent-plugin #8243.
+
+The copy of `QUERY_INSTRUCTION` in `apps/eval/search` is gone, because the eval embeds with `perplexity/pplx-embed-v1-0.6b` (`apps/eval/search/src/indexing/embedding-model.ts`), which takes no instruction. A change to the CLI's `QUERY_INSTRUCTION` has no mirror in the eval; a change to the CLI's retriever wiring is mirrored in each system file that the `grep` lists. `RERANK_INSTRUCTION` in `apps/eval/search/src/systems/similar-reranked-backlog.ts` names the same task, in the form that its reranker reads.
 
 ## C6: every match of a keyword search
 

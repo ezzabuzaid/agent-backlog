@@ -13,10 +13,15 @@ const dryRun = values['dry-run'] === true;
 const folder = new URL('../collections/', import.meta.url);
 const snapshots = new Set<string>();
 for await (const file of glob('*.ts', { cwd: fileURLToPath(folder) })) {
-  const { default: declared } = await import(new URL(file, folder).href);
+  const loaded: unknown = await import(new URL(file, folder).href);
   // A file beside the collections that they share has no default export.
-  if (declared instanceof CollectionLoader)
-    snapshots.add(await declared.snapshot());
+  if (
+    typeof loaded === 'object' &&
+    loaded !== null &&
+    'default' in loaded &&
+    loaded.default instanceof CollectionLoader
+  )
+    snapshots.add(await loaded.default.snapshot());
 }
 
 const { kept, removed } = await new IndexPruner(indexes).prune(snapshots, {

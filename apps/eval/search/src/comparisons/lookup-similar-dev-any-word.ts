@@ -3,7 +3,7 @@ import type { Comparison } from '@capricious/cli';
 import evaluation from '../evaluations/lookup-similar.ts';
 
 // Does BM25 over any word of the query alone, the words half of
-// items list --similar, find a relevant item in the top 5 more often than similar does today?
+// items list --similar, find a relevant item in the top 5 more often than `similar` does?
 export default {
   evaluation,
   split: 'dev',

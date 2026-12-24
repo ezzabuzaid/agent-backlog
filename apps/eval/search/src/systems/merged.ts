@@ -1,5 +1,4 @@
 import type { Topics } from '@zukhruf/evals/ranking';
-import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import {
   FusionRetriever,
   type RetrieveOptions,
@@ -16,16 +15,11 @@ import {
   SqlitePassageStore,
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
-import { wrapEmbeddingModel } from 'ai';
 
 import { indexVectors } from '../indexing/collection-index.ts';
 import { fusedOrder } from '../search/fused-order.ts';
 
-const QUERY_INSTRUCTION =
-  'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
-
-// The merge candidate: the items of `items list --query`, ranked by
-// `items list --similar`.
+// The merge candidate: the items of `items list --query`, ranked by `similar`.
 export default async function merged(
   collection: Topics,
   scope: AsyncDisposableStack,
@@ -50,15 +44,7 @@ export default async function merged(
     search: new MemoryExactSearch(
       new SqlitePassageVectors({ store, table: contract.vectors }),
     ),
-    // Qwen3-Embedding embeds a query after an instruction and a document
-    // with none (its model card), so only the query side wraps the model;
-    // the wrapper keeps the provider and model id of the stored vectors.
-    model: wrapEmbeddingModel({
-      model,
-      middleware: embeddingInstructionMiddleware({
-        instruction: QUERY_INSTRUCTION,
-      }),
-    }),
+    model,
   });
   const everyWord = new SqliteBM25Retriever({
     matching: new AndMatch(keywordIndex),

@@ -1,7 +1,6 @@
 import { createCohere } from '@ai-sdk/cohere';
 import type { Topics } from '@zukhruf/evals/ranking';
 import {
-  embeddingInstructionMiddleware,
   rerankingCacheMiddleware,
   rerankingInstructionMiddleware,
   wrapRerankingModel,
@@ -16,15 +15,12 @@ import {
   SqlitePassageStore,
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
-import { wrapEmbeddingModel } from 'ai';
+import { z } from 'zod';
 
 import { indexVectors } from '../indexing/collection-index.ts';
 
 const RERANK_INSTRUCTION =
   'Instruction: Given a backlog search query, retrieve backlog items that describe the same work\nQuery: ';
-
-const QUERY_INSTRUCTION =
-  'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
 
 // similar-reranked with the backlog task before the query: Voyage reranks with
 // "instructions appended or prepended to the query" (its docs say so of
@@ -55,15 +51,7 @@ export default async function similarRerankedBacklog(
     search: new MemoryExactSearch(
       new SqlitePassageVectors({ store, table: contract.vectors }),
     ),
-    // Qwen3-Embedding embeds a query after an instruction and a document
-    // with none (its model card), so only the query side wraps the model;
-    // the wrapper keeps the provider and model id of the stored vectors.
-    model: wrapEmbeddingModel({
-      model,
-      middleware: embeddingInstructionMiddleware({
-        instruction: QUERY_INSTRUCTION,
-      }),
-    }),
+    model,
   });
   const similarWindow100 = new FusionRetriever({
     retrievers: {
@@ -80,7 +68,9 @@ export default async function similarRerankedBacklog(
     baseURL: 'https://openrouter.ai/api/v1',
     apiKey: process.env.OPENROUTER_API_KEY,
     fetch: async (url, init) => {
-      const request = JSON.parse(String(init?.body));
+      const request = z
+        .looseObject({})
+        .parse(JSON.parse(z.string().parse(init?.body)));
       return fetch(url, {
         ...init,
         body: JSON.stringify({

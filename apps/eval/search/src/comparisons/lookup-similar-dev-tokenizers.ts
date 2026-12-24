@@ -4,7 +4,7 @@ import evaluation from '../evaluations/lookup-similar.ts';
 
 // Does a keyword index with English stemming (porter) or with substring
 // matching (trigram), in place of unicode61, find a relevant item in the top 5
-// more often than similar does today?
+// more often than `similar` does?
 export default {
   evaluation,
   split: 'dev',

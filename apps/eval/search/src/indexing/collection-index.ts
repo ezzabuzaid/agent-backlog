@@ -12,20 +12,18 @@ import { readFile } from '@zukhruf/fs';
 import {
   ModelCacheStore,
   embeddingCacheMiddleware,
+  unavailableEmbeddingModel,
 } from '@zukhruf/model-middleware';
 import { SingleFlight } from '@zukhruf/single-flight';
 import { SocketStore } from '@zukhruf/single-flight/socket';
 import { UnavailableError, open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
-
-import {
-  EmbeddingServerMissingError,
-  embeddingModel,
-} from '@agent-backlog/search';
+import { z } from 'zod';
 
 import { hfDownload } from '../hf-download.ts';
 import { searchIndex } from '../search/search-index.ts';
 import { settings } from '../startup.ts';
+import { hostedEmbedder } from './embedding-model.ts';
 import { indexes } from './index-folder.ts';
 
 // Every vector the embedding model gave, by its text, so an index of another
@@ -63,7 +61,9 @@ type IndexOptions = {
 
 /**
  * Indexes a test collection for a search by words. It asks no embedding
- * server, so a passage can have no vector yet.
+ * model, so a passage can have no vector yet. A search by meaning reads the
+ * same file, and elt makes a vector again when the name of its model changes,
+ * so the model that refuses here has the name of the one that embeds.
  */
 export async function indexCollection(
   collection: Topics,
@@ -75,7 +75,11 @@ export async function indexCollection(
     collection,
     scope,
     snapshot,
-    embeddingModel(undefined),
+    unavailableEmbeddingModel({
+      provider: hostedEmbedder.provider,
+      modelId: hostedEmbedder.modelId,
+      error: () => new Error('A search by words embeds no passage.'),
+    }),
     ['pending_sources', 'failed_sources'],
     options,
   );
@@ -84,7 +88,7 @@ export async function indexCollection(
 
 /**
  * Indexes a test collection for a search by meaning: every passage has its
- * vector, from the server of AGENT_BACKLOG_EMBEDDING_URL.
+ * vector.
  */
 export async function indexVectors(
   collection: Topics,
@@ -92,13 +96,15 @@ export async function indexVectors(
   snapshot: string,
   options?: IndexOptions,
 ) {
-  const { AGENT_BACKLOG_EMBEDDING_URL: server } = settings;
-  if (server === undefined) throw new EmbeddingServerMissingError();
+  if (settings.OPENROUTER_API_KEY === undefined)
+    throw new Error(
+      `A search by meaning needs OPENROUTER_API_KEY: ${hostedEmbedder.modelId} on OpenRouter embeds the documents and the queries.`,
+    );
   return await buildIndex(
     collection,
     scope,
     snapshot,
-    embeddingModel(server),
+    hostedEmbedder,
     ['pending_sources', 'failed_sources', 'pending_vectors', 'failed_vectors'],
     options,
   );
@@ -117,7 +123,7 @@ async function buildIndex(
   collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
-  embedder: ReturnType<typeof embeddingModel>,
+  embedder: ReturnType<typeof wrapEmbeddingModel>,
   mustBeZero: readonly string[],
   options: IndexOptions | undefined,
 ) {
@@ -134,21 +140,27 @@ async function buildIndex(
   const windows = options?.chunking;
   let chunking: ChunkingOptions = 'none';
   if (windows !== undefined) {
-    // The embedder's own tokenizer counts each window, at the commit of the
-    // model the Mac mini serves, read through the Hub's cache.
+    // The embedder's own tokenizer counts each window, read through the Hub's
+    // cache.
     const files = await hfDownload(
       'https://huggingface.co',
-      { type: 'model', name: 'Qwen/Qwen3-Embedding-0.6B' },
-      '97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3',
+      { type: 'model', name: 'perplexity-ai/pplx-embed-v1-0.6b' },
+      '2c4d510dd4a732063c31a0f70193e35067b51fd8',
       ['tokenizer.json', 'tokenizer_config.json'],
     );
     const tokenizer = new Tokenizer(
-      JSON.parse(await readFile(files, 'tokenizer.json', 'utf8')),
-      JSON.parse(await readFile(files, 'tokenizer_config.json', 'utf8')),
+      z
+        .looseObject({})
+        .parse(JSON.parse(await readFile(files, 'tokenizer.json', 'utf8'))),
+      z
+        .looseObject({})
+        .parse(
+          JSON.parse(await readFile(files, 'tokenizer_config.json', 'utf8')),
+        ),
     );
     chunking = {
       tokenizer: {
-        name: 'Qwen/Qwen3-Embedding-0.6B',
+        name: 'perplexity-ai/pplx-embed-v1-0.6b',
         count: (text) => tokenizer.encode(text).ids.length,
       },
       ...windows,

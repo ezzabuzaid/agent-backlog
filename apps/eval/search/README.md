@@ -3,7 +3,7 @@
 The eval of agent-backlog's search (#7515). It compares search methods, its systems, on searches that agents really ran, over one corpus: every backlog item of every repo. Its three collections are:
 
 - `lookup-search`: the keyword searches (`agent-backlog items list -q`). The baseline is `search`, the command the agent used.
-- `lookup-similar`: the searches by meaning (`items list --similar`). The baseline is `similar`.
+- `lookup-similar`: the searches by meaning (`items list --similar`). The baseline is `similar`, the same method with another embedding model.
 - `duplicate`, **duplicate question retrieval** (BEIR's CQADupStack and Quora): before an agent files an item, it searches for one that is already filed. The query is the title of an item that was closed as a duplicate, and the relevant item is the one its note names.
 
 ## Data
@@ -30,7 +30,7 @@ npx capricious repro 'run:lookup-search@dev/any-word' --root apps/eval/search --
 ```
 
 - **Systems by words need nothing else.** They ask no model, and the first one over a new draft builds its index in a few seconds.
-- **`similar*` and `merged` need `AGENT_BACKLOG_EMBEDDING_URL`**, the server that embeds the items and the queries (#9458). Without it they fail at once with `EmbeddingServerMissingError`. A failed stage stops `capricious run <evaluation>`, so name one stage with `repro` until there is a server.
+- **`similar*` and `merged` cost money and send private text out.** `perplexity/pplx-embed-v1-0.6b` on OpenRouter (`OPENROUTER_API_KEY`) embeds the items and the queries, $0.004 per million tokens, at a host with zero data retention. Without the key they fail at once. Each vector is kept in the cache, so a text is paid for once. It is not the model of `agent-backlog items list --similar`.
 - **`similar-reranked` and `similar-reranked-backlog` cost money and send private text out.** They send each query and its top 100 items to `mongodb/rerank-3-lite` on OpenRouter (`OPENROUTER_API_KEY`), with `provider.data_collection: "deny"`, which is not zero data retention (#8231). `duplicate-hosted-rerank` holds them apart, and a `capricious repro` with no stage name runs them too. The service's scores drift between identical calls (#8124), so the first score of each pair is kept in the cache.
 - **`judge` and `judge-check` spend the usage limits of the Claude plans.** Each needs Ezz's go. `src/judges/claude-code-batch.ts` runs a batch on this machine: one `claude -p` process, signed in through claude-pool and with no API key, loads the mod `judge-mod/`, which asks the model once for each request. Its cost column shows Anthropic's batch list price, though nobody is charged. Claude Code puts its identity block, about 250 tokens, in front of each prompt, so a prompt is not byte-identical to a plain API call. A batch is a folder of `output/judge-jobs/`, with the private text of its requests: when it ends as failed, its `host.log` says why. Do not delete the folder of a batch that runs.
 

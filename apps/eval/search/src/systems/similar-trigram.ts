@@ -1,5 +1,4 @@
 import type { Topics } from '@zukhruf/evals/ranking';
-import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -10,14 +9,10 @@ import {
   SqlitePassageStore,
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
-import { wrapEmbeddingModel } from 'ai';
 
 import { indexVectors } from '../indexing/collection-index.ts';
 
-const QUERY_INSTRUCTION =
-  'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
-
-// `agent-backlog items list --similar` on a keyword index tokenized 'trigram', not
+// `similar` on a keyword index tokenized 'trigram', not
 // unicode61: substring matching of 3-character runs. The CLI asks for its
 // --limit, 10 by default, and the fusion window is that topK, so a deeper run
 // would rank another top 10 than the CLI shows.
@@ -46,15 +41,7 @@ export default async function similarTrigram(
     search: new MemoryExactSearch(
       new SqlitePassageVectors({ store, table: contract.vectors }),
     ),
-    // Qwen3-Embedding embeds a query after an instruction and a document
-    // with none (its model card), so only the query side wraps the model;
-    // the wrapper keeps the provider and model id of the stored vectors.
-    model: wrapEmbeddingModel({
-      model,
-      middleware: embeddingInstructionMiddleware({
-        instruction: QUERY_INSTRUCTION,
-      }),
-    }),
+    model,
   });
   const meaningAndWords = new FusionRetriever({
     retrievers: {

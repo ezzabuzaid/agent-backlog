@@ -3,7 +3,8 @@ import type { Comparison } from '@capricious/cli';
 import evaluation from '../evaluations/duplicate.ts';
 
 // #7515's pre-registered check for duplicates: MRR and recall at least as good
-// as today's fused path, items list --similar.
+// as `similar`, the method of items list --similar with the eval's own
+// embedding model.
 export default {
   evaluation,
   split: 'dev',

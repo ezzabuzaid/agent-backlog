@@ -1,5 +1,4 @@
 import type { Topics } from '@zukhruf/evals/ranking';
-import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -10,14 +9,10 @@ import {
   SqlitePassageStore,
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
-import { wrapEmbeddingModel } from 'ai';
 
 import { indexVectors } from '../indexing/collection-index.ts';
 
-const QUERY_INSTRUCTION =
-  'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
-
-// `agent-backlog items list --similar` with a fusion window of 100: each retriever
+// `similar` with a fusion window of 100: each retriever
 // gives its top 100 before the fusion, not the CLI's top 10, so an item that
 // one retriever ranks 11th to 100th can still reach the fused top 10.
 export default async function similarWindow100(
@@ -44,15 +39,7 @@ export default async function similarWindow100(
     search: new MemoryExactSearch(
       new SqlitePassageVectors({ store, table: contract.vectors }),
     ),
-    // Qwen3-Embedding embeds a query after an instruction and a document
-    // with none (its model card), so only the query side wraps the model;
-    // the wrapper keeps the provider and model id of the stored vectors.
-    model: wrapEmbeddingModel({
-      model,
-      middleware: embeddingInstructionMiddleware({
-        instruction: QUERY_INSTRUCTION,
-      }),
-    }),
+    model,
   });
   return new FusionRetriever({
     retrievers: {

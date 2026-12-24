@@ -3,7 +3,8 @@ import type { Comparison } from '@capricious/cli';
 import evaluation from '../evaluations/lookup-similar.ts';
 
 // #7515's rule for the lookups that ran items list --similar: a relevant item
-// ranks in the top 5 at least as often as under the command the agent used.
+// ranks in the top 5 at least as often as under `similar`, the method of the
+// command the agent used with the eval's own embedding model.
 // Exploratory on dev; test confirms once.
 export default {
   evaluation,

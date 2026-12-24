@@ -1,6 +1,5 @@
 import type { System } from '@capricious/cli';
 import type { Topics } from '@zukhruf/evals/ranking';
-import { embeddingInstructionMiddleware } from '@zukhruf/model-middleware';
 import { FieldCollapse, FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,
@@ -11,14 +10,10 @@ import {
   SqlitePassageStore,
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
-import { wrapEmbeddingModel } from 'ai';
 
 import { indexVectors } from '../indexing/collection-index.ts';
 
-const QUERY_INSTRUCTION =
-  'Instruct: Given a backlog search query, retrieve backlog items that describe the same work\nQuery:';
-
-// `agent-backlog items list --similar` with a fusion window of 100 over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP).
+// `similar` with a fusion window of 100 over windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window (MaxP).
 export default async function similarWindow100Windows(
   collection: Topics,
   scope: AsyncDisposableStack,
@@ -48,15 +43,7 @@ export default async function similarWindow100Windows(
     search: new MemoryExactSearch(
       new SqlitePassageVectors({ store, table: contract.vectors }),
     ),
-    // Qwen3-Embedding embeds a query after an instruction and a document
-    // with none (its model card), so only the query side wraps the model;
-    // the wrapper keeps the provider and model id of the stored vectors.
-    model: wrapEmbeddingModel({
-      model,
-      middleware: embeddingInstructionMiddleware({
-        instruction: QUERY_INSTRUCTION,
-      }),
-    }),
+    model,
     grouping: bySource,
   });
   return new FusionRetriever({
