@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { chmod, mkdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
@@ -77,14 +76,15 @@ function transcript(calls: readonly Bash[]): string {
 
 // The lines that the script prints, without its last one, the path of the file.
 async function runRefresh(home: string): Promise<string[]> {
-  const { stdout } = await promisify(execFile)(
+  const { exitCode, stdout, output } = await new Command(
     process.execPath,
     [
       '--conditions=@agent-backlog/source',
       join(import.meta.dirname, '../src/refresh.ts'),
     ],
-    { cwd: home, env: { HOME: home } },
-  );
+    { cwd: home, env: { HOME: home }, clock: globalThis },
+  ).run();
+  assert.equal(exitCode, 0, output);
   return stdout.trimEnd().split('\n').slice(0, -1);
 }
 

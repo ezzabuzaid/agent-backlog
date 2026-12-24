@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process';
-
 import { DirFileSystem } from '@zukhruf/fs';
+import { Command, ExitError } from '@zukhruf/process';
 
 /**
  * The files of a Hugging Face repository that the globs name, read from the
@@ -16,8 +15,7 @@ export async function hfDownload(
   revision: string,
   include: readonly [string, ...string[]],
 ): Promise<DirFileSystem> {
-  const { promise, resolve, reject } = Promise.withResolvers<string>();
-  execFile(
+  const download = await new Command(
     'hf',
     [
       'download',
@@ -36,12 +34,9 @@ export async function hfDownload(
         HF_ENDPOINT: hub,
         HF_HUB_DISABLE_IMPLICIT_TOKEN: '1',
       },
+      clock: globalThis,
     },
-    (error, stdout) => {
-      if (error === null) resolve(stdout);
-      else reject(error);
-    },
-  );
-  const folder = await promise;
-  return new DirFileSystem(folder.trim());
+  ).run();
+  if (download.exitCode !== 0) throw new ExitError('hf download', download);
+  return new DirFileSystem(download.stdout.trim());
 }

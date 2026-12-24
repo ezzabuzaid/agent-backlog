@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { hash } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -8,6 +7,7 @@ import test from 'node:test';
 import { SQLiteDestination, View } from '@eltjs/elt-sqlite';
 import { HfDatasetLayout, type QueryFormat } from '@zukhruf/evals/ranking';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 import z from 'zod';
 
 import { GroupRoles, ReleaseLock } from './index.ts';
@@ -38,8 +38,7 @@ async function run(
   declaration: Declaration,
   outputs: readonly string[] = [join(path, 'output')],
 ): Promise<Outcome> {
-  const { promise, resolve, reject } = Promise.withResolvers<string>();
-  execFile(
+  const { exitCode, stdout, output } = await new Command(
     process.execPath,
     [
       '--conditions=@agent-backlog/source',
@@ -54,13 +53,11 @@ async function run(
         HF_HUB_OFFLINE: '1',
         HF_HUB_CACHE: join(path, 'cache'),
       },
+      clock: globalThis,
     },
-    (error, stdout) => {
-      if (error === null) resolve(stdout);
-      else reject(error);
-    },
-  );
-  return outcomeFile.parse(JSON.parse(await promise));
+  ).run();
+  assert.equal(exitCode, 0, output);
+  return outcomeFile.parse(JSON.parse(stdout));
 }
 
 async function build(path: string, declaration: Declaration) {

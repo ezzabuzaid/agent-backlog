@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
@@ -128,15 +127,19 @@ test('the published duplicates', async (t) => {
     store.close();
   }
 
-  for (const script of ['refresh.ts', 'draft.ts'])
-    await promisify(execFile)(
+  const run = (script: string) =>
+    new Command(
       process.execPath,
       [
         '--conditions=@agent-backlog/source',
         join(import.meta.dirname, '../src', script),
       ],
-      { cwd: home.path, env: { HOME: home.path } },
-    );
+      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
+    ).run();
+  const refresh = await run('refresh.ts');
+  assert.equal(refresh.exitCode, 0, refresh.output);
+  const draft = await run('draft.ts');
+  assert.equal(draft.exitCode, 0, draft.output);
 
   const folder = join(home.path, 'output/agent-backlog-duplicates');
   const splits = await Promise.all(

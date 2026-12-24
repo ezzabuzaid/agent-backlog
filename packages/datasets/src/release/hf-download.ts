@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process';
-
 import { DirFileSystem } from '@zukhruf/fs';
+import { Command, ExitError } from '@zukhruf/process';
 
 // A copy of apps/eval/search/src/hf-download.ts, for datasets only. A fix goes to
 // every copy that docs/copied-code.md names.
@@ -9,8 +8,7 @@ export async function hfDownload(
   revision: string,
   include: readonly [string, ...string[]],
 ): Promise<DirFileSystem> {
-  const { promise, resolve, reject } = Promise.withResolvers<string>();
-  execFile(
+  const download = await new Command(
     'hf',
     [
       'download',
@@ -23,11 +21,8 @@ export async function hfDownload(
       '--format',
       'quiet',
     ],
-    (error, stdout) => {
-      if (error === null) resolve(stdout);
-      else reject(error);
-    },
-  );
-  const folder = await promise;
-  return new DirFileSystem(folder.trim());
+    { env: process.env, clock: globalThis },
+  ).run();
+  if (download.exitCode !== 0) throw new ExitError('hf download', download);
+  return new DirFileSystem(download.stdout.trim());
 }

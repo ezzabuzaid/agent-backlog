@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process';
-
 import type { ConditionState } from '@agent-backlog/backlog';
 
 // npm retries a failed request with a backoff of its own, so an offline check
@@ -44,43 +42,40 @@ export class NpmRegistry {
     | { kind: 'not-found'; summary: string }
     | { kind: 'failed'; result: CheckResult }
   > {
+    const unanswered = (summary: string) => ({
+      kind: 'failed' as const,
+      result: {
+        state: 'unknown' as const,
+        detail: `npm view ${spec}: ${summary}`,
+      },
+    });
+    const { Command, ExitError } = await import('@zukhruf/process');
     try {
-      const { promise, resolve, reject } = Promise.withResolvers<string>();
-      execFile(
-        'npm',
-        ['view', spec, field, '--json'],
-        { encoding: 'utf8', timeout: NPM_TIMEOUT_MS },
-        (error, output) => {
-          if (error === null) resolve(output);
-          else reject(Object.assign(error, { stdout: output }));
-        },
-      );
-      const stdout = await promise;
-      return { kind: 'found', value: stdout.trim() ? JSON.parse(stdout) : [] };
-    } catch (error) {
-      const failure = readNpmError(error);
-      if (failure.code === 'E404') {
+      const view = await new Command('npm', ['view', spec, field, '--json'], {
+        env: process.env,
+        clock: globalThis,
+      }).run({ signal: AbortSignal.timeout(NPM_TIMEOUT_MS) });
+      if (view.exitCode === 0) {
+        return {
+          kind: 'found',
+          value: view.stdout.trim() ? JSON.parse(view.stdout) : [],
+        };
+      }
+      const failure = readNpmError(view.stdout);
+      if (failure?.code === 'E404') {
         return { kind: 'not-found', summary: failure.summary };
       }
-      return {
-        kind: 'failed',
-        result: {
-          state: 'unknown',
-          detail: `npm view ${spec}: ${failure.summary}`,
-        },
-      };
+      return unanswered(failure?.summary ?? new ExitError('npm', view).message);
+    } catch (error) {
+      return unanswered(Error.isError(error) ? error.message : String(error));
     }
   }
 }
 
 /** npm prints a failure of `--json` as `{ "error": { code, summary } }` on stdout. */
-function readNpmError(error: unknown): { code: string; summary: string } {
-  const stdout =
-    Error.isError(error) &&
-    'stdout' in error &&
-    typeof error.stdout === 'string'
-      ? error.stdout
-      : '';
+function readNpmError(
+  stdout: string,
+): { code: string; summary: string } | undefined {
   try {
     const parsed: unknown = JSON.parse(stdout);
     if (
@@ -101,8 +96,5 @@ function readNpmError(error: unknown): { code: string; summary: string } {
     // Output that is not JSON means npm did not run to its own error report.
     if (!(parseError instanceof SyntaxError)) throw parseError;
   }
-  return {
-    code: 'UNKNOWN',
-    summary: Error.isError(error) ? error.message : String(error),
-  };
+  return undefined;
 }

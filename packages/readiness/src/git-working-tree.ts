@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { dirname } from 'node:path';
 
 import type { CheckResult } from './npm-registry.ts';
@@ -11,11 +10,11 @@ export class GitWorkingTree {
     glob: string,
   ): Promise<CheckResult> {
     const checkout = dirname(gitCommonDirectory);
+    const { Command, ExitError } = await import('@zukhruf/process');
     try {
-      const { promise, resolve, reject } = Promise.withResolvers<string>();
       // --git-dir keeps git from walking up to a parent repository when the
       // checkout lost its .git folder.
-      execFile(
+      const status = await new Command(
         'git',
         [
           '--git-dir',
@@ -27,13 +26,10 @@ export class GitWorkingTree {
           '--',
           `:(glob)${glob}`,
         ],
-        { cwd: checkout, encoding: 'utf8' },
-        (error, stdout) => {
-          if (error === null) resolve(stdout);
-          else reject(error);
-        },
-      );
-      const files = (await promise).split('\n').filter(Boolean);
+        { cwd: checkout, env: process.env, clock: globalThis },
+      ).run();
+      if (status.exitCode !== 0) throw new ExitError('git', status);
+      const files = status.stdout.split('\n').filter(Boolean);
       return files.length === 0
         ? { state: 'met', detail: `No uncommitted file matches ${glob}` }
         : {

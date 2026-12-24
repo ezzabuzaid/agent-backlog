@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { access, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { promisify } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
@@ -41,20 +40,27 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
     store.close();
   }
   const run = (script: string) =>
-    promisify(execFile)(
+    new Command(
       process.execPath,
       [
         '--conditions=@agent-backlog/source',
         join(import.meta.dirname, '../src', script),
       ],
-      { cwd: home.path, env: { HOME: home.path } },
-    );
-  await run('refresh.ts');
+      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
+    ).run();
+  const refresh = await run('refresh.ts');
+  assert.equal(refresh.exitCode, 0, refresh.output);
 
-  await assert.rejects(run('draft.ts'), {
-    code: 1,
-    stderr: /^agent-backlog-search: .*releases\/agent-backlog-search/m,
-    stdout: [
+  const draft = await run('draft.ts');
+
+  assert.equal(draft.exitCode, 1, draft.output);
+  assert.match(
+    draft.stderr,
+    /^agent-backlog-search: .*releases\/agent-backlog-search/m,
+  );
+  assert.equal(
+    draft.stdout,
+    [
       'agent-backlog-duplicates duplicate dev: 1 queries',
       'agent-backlog-duplicates duplicate test: 2 queries',
       'agent-backlog-duplicates query-on-two-sides (error): 0 failing',
@@ -65,7 +71,7 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
       'agent-backlog-duplicates: output/agent-backlog-duplicates',
       '',
     ].join('\n'),
-  });
+  );
 
   await access(join(home.path, 'output/agent-backlog-duplicates/README.md'));
   await assert.rejects(access(join(home.path, 'output/agent-backlog-search')), {
