@@ -1,3 +1,5 @@
+import { isatty } from 'node:tty';
+
 /** How a run talks to its caller; every command reads it from here. */
 export interface Modes {
   /** Results and errors as JSON documents instead of text. */
@@ -23,7 +25,7 @@ export function resolveModes(options: {
     !process.env.CLAUDECODE &&
     !process.env.CLAUDE_CODE_ENTRYPOINT &&
     !process.env.AI_AGENT &&
-    process.stdin.isTTY === true &&
-    process.stderr.isTTY === true;
+    isatty(0) &&
+    isatty(2);
   return { json, interactive };
 }

@@ -349,7 +349,7 @@ function leaf<Args extends unknown[], Opts extends OptionValues>(
       });
       command.action(async () => {
         const options = command.optsWithGlobals();
-        if (options.color === false) process.env.NO_COLOR = '1';
+        if (!options.color) process.env.NO_COLOR = '1';
         const modes = resolveModes(options);
         const prompts = new Prompts(modes.interactive, run.argv);
         const yes = command.getOptionValue('yes') === true;
