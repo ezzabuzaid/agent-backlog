@@ -31,9 +31,9 @@ Server:
   still run here.
 
 Search by meaning (items list --similar):
-  AGENT_BACKLOG_EMBEDDING_URL is the OpenAI-compatible base URL of a llama.cpp
-  server (such as http://127.0.0.1:8080/v1) that serves
-  Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 with --embeddings --pooling last.
+  OPENROUTER_API_KEY is the OpenRouter key that embeds the items and the text
+  with perplexity/pplx-embed-v1-0.6b, at Perplexity with zero data retention.
+  With AGENT_BACKLOG_URL set, the server there needs it.
 `;
 
 // A reader that closes the pipe early (`| head`) ends the run quietly, as git

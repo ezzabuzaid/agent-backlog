@@ -12,14 +12,20 @@ import { TemporaryFiles } from '@zukhruf/fs';
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
 // HOME points the CLI at a backlog database inside the test's own folder;
-// with `url`, each command runs on the server there.
+// with `url`, each command runs on the server there. No child gets the
+// OPENROUTER_API_KEY of the machine, so no test makes a paid call.
 function agentBacklog(home: string, cwd: string, args: string[], url: string) {
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     ['--no-warnings', CLI, ...args],
     {
       cwd,
-      env: { ...process.env, HOME: home, AGENT_BACKLOG_URL: url },
+      env: {
+        ...process.env,
+        HOME: home,
+        AGENT_BACKLOG_URL: url,
+        OPENROUTER_API_KEY: undefined,
+      },
       encoding: 'utf8',
     },
   );
@@ -80,7 +86,12 @@ test('serve prints its URL on stdout and Ready on it on stderr, answers the comm
     process.execPath,
     ['--no-warnings', CLI, 'serve', '--port', '0'],
     {
-      env: { ...process.env, HOME: home, AGENT_BACKLOG_URL: undefined },
+      env: {
+        ...process.env,
+        HOME: home,
+        AGENT_BACKLOG_URL: undefined,
+        OPENROUTER_API_KEY: undefined,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );

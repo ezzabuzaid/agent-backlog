@@ -66,6 +66,7 @@ async function servedCheckout() {
     ...process.env,
     HOME: folder.path,
     AGENT_BACKLOG_URL: undefined,
+    OPENROUTER_API_KEY: undefined,
   };
   execFileSync('git', ['init', '--quiet'], { cwd: checkoutPath, env });
   const server = await startServer(env);

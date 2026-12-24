@@ -11,11 +11,14 @@ One global database for every repository: `~/.agent-backlog/backlog.sqlite`
 `~/.agent-backlog/search.sqlite`. No per-repo files. Two settings:
 `AGENT_BACKLOG_URL`, which, when set, sends every command to the server that
 `agent-backlog serve` runs (that server then owns the database and reads its
-own embedding server setting); and `AGENT_BACKLOG_EMBEDDING_URL`, the
-OpenAI-compatible base URL (such as `http://127.0.0.1:8080/v1`) of the llama.cpp
-server of `--similar`, which serves `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` with
-`--embeddings --pooling last`. Unset, `--similar` fails and `-q, --query` still
-works.
+own OpenRouter key); and `OPENROUTER_API_KEY`, the
+[OpenRouter](https://openrouter.ai) key of `--similar`. Unset or empty,
+`--similar` fails and `-q, --query` still works.
+
+With the key, a search of either kind sends the title, description and source of
+each new or changed item, of every repository, to
+`perplexity/pplx-embed-v1-0.6b` at the host Perplexity, and `--similar` sends
+its text too. Each request requires zero data retention.
 
 `items create` registers the repository of the current checkout, by its
 canonical Git common directory, and the repository name derives from that
@@ -34,7 +37,7 @@ the database, and ends by that signal.
 
 With `AGENT_BACKLOG_URL` set to such a server's origin, every command runs on
 that server: reads, writes, `items list --query` and `items list --similar`
-(the server embeds through its own `AGENT_BACKLOG_EMBEDDING_URL`). The Git
+(the server embeds with its own `OPENROUTER_API_KEY`). The Git
 checks of `clean` conditions and the npm checks of `published` conditions still
 run on the machine of the command. Unset, the command opens the local database,
 as before. A request that gets no answer is sent again, up to 4 sends within
@@ -317,11 +320,11 @@ backlog views, focused update and version triggers, and the `item_events`
 table of the session writes. Search reads
 `~/.agent-backlog/search.sqlite`, which an elt pipeline keeps from the changes of
 the backlog before each search: one passage per item, its keywords (FTS5) and
-its vector (Qwen3-Embedding-0.6B on a llama.cpp server run with
-`--embeddings --pooling last`, 1024 dimensions) of the item's first 3,500
-characters; a query is embedded whole. Each vector is named by its
-model, `llama.cpp.embedding/Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 (1024
-dimensions)`, so a change of server name or model embeds every item again.
+its vector (`perplexity/pplx-embed-v1-0.6b` on OpenRouter, 1024 dimensions) of
+the item's first 3,500 characters; a query is embedded whole. Each vector is
+named by its model and host,
+`openrouter/perplexity/pplx-embed-v1-0.6b:perplexity (1024 dimensions)`, so a
+change of either embeds every item again.
 Delete the file
 and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.

@@ -33,7 +33,9 @@ function agentBacklog(
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) =>
-        name !== 'CLAUDE_CODE_SESSION_ID' && name !== 'AGENT_BACKLOG_URL',
+        name !== 'CLAUDE_CODE_SESSION_ID' &&
+        name !== 'AGENT_BACKLOG_URL' &&
+        name !== 'OPENROUTER_API_KEY',
     ),
   );
   const { status, stdout, stderr } = spawnSync(
@@ -970,7 +972,9 @@ test('a run stores the compiled code of its modules in the compile cache of its 
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) =>
-        name !== 'NODE_COMPILE_CACHE' && name !== 'NODE_DISABLE_COMPILE_CACHE',
+        name !== 'NODE_COMPILE_CACHE' &&
+        name !== 'NODE_DISABLE_COMPILE_CACHE' &&
+        name !== 'OPENROUTER_API_KEY',
     ),
   );
 

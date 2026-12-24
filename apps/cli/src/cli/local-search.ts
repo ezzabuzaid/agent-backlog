@@ -30,8 +30,10 @@ export class LocalSearch implements ItemSearch {
     filters: BacklogFilters,
     limit: number,
   ): Promise<SimilarItems> {
-    const { url, searchModule, search } = await this.#open();
-    if (url === undefined) throw new searchModule.EmbeddingServerMissingError();
+    const { apiKey, searchModule, search } = await this.#open();
+    if (apiKey === undefined) {
+      throw new searchModule.OpenRouterKeyMissingError();
+    }
     const found = await search.similar(text, filters, limit);
     if (found.warning === undefined) return found;
     // The warning crosses to a remote client as JSON, which keeps no Error.
@@ -41,13 +43,14 @@ export class LocalSearch implements ItemSearch {
 
   async #open() {
     const searchModule = await import('@agent-backlog/search');
-    const url = process.env.AGENT_BACKLOG_EMBEDDING_URL;
+    const { OPENROUTER_API_KEY } = process.env;
+    const apiKey = OPENROUTER_API_KEY === '' ? undefined : OPENROUTER_API_KEY;
     const search = new searchModule.BacklogSearch({
       directory: this.#directory,
       repository: this.#store,
-      model: searchModule.embeddingModel(url),
+      model: searchModule.embeddingModel(apiKey),
       clock: globalThis,
     });
-    return { url, searchModule, search };
+    return { apiKey, searchModule, search };
   }
 }

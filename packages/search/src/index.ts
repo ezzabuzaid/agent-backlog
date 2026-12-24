@@ -5,7 +5,7 @@ export {
   searchIndex,
 } from './backlog-search.ts';
 export {
-  EmbeddingServerMissingError,
+  OpenRouterKeyMissingError,
   embeddingModel,
 } from './embedding-model.ts';
 export { MissingVectorsWarning } from './missing-vectors-warning.ts';

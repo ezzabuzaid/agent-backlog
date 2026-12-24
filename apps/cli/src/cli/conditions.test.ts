@@ -24,7 +24,9 @@ function agentBacklog(home: string, cwd: string, args: string[]) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) =>
-        name !== 'CLAUDE_CODE_SESSION_ID' && name !== 'AGENT_BACKLOG_URL',
+        name !== 'CLAUDE_CODE_SESSION_ID' &&
+        name !== 'AGENT_BACKLOG_URL' &&
+        name !== 'OPENROUTER_API_KEY',
     ),
   );
   const { status, stdout, stderr } = spawnSync(

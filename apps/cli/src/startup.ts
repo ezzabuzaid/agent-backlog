@@ -8,9 +8,10 @@ const env = z.object({
   // Claude Code sets it in each session; a write with it records an event of
   // that session.
   CLAUDE_CODE_SESSION_ID: z.string().optional(),
-  // The OpenAI-compatible base URL of the llama.cpp server of --similar, such
-  // as http://127.0.0.1:8080/v1; unset, --similar fails and keywords work.
-  AGENT_BACKLOG_EMBEDDING_URL: z.url({ protocol: /^https?$/ }).optional(),
+  // The OpenRouter key of --similar; unset or empty, --similar fails and
+  // keywords work. A shell whose key lookup fails exports it empty, and that
+  // must not stop the commands that need no key.
+  OPENROUTER_API_KEY: z.string().optional(),
   // Set by a CI runner or an agent: a run with any of them never prompts
   // (vercel.com/design/cli, "Resolve modes independently"). Claude Code sets
   // CLAUDECODE and CLAUDE_CODE_ENTRYPOINT; AI_AGENT is the cross-vendor name.

@@ -2,7 +2,7 @@
 
 Each entry is a piece of knowledge that two or more places hold as copies. Mirror each fix to the parts that an entry calls the same, in every copy, and name every copy's file in the commit message.
 
-agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04. google-tasks stayed in agent-plugin (`apps/personal/cli/google-tasks`), so C4, C5 and M4 have one copy in each repo: a fix lands in both repos, and agent-plugin's `docs/copied-code.md` holds the same entries. M3's copies are all in this repo.
+agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04. google-tasks stayed in agent-plugin (`apps/personal/cli/google-tasks`), so C4 and M4 have one copy in each repo: a fix lands in both repos, and agent-plugin's `docs/copied-code.md` holds the same entries. M3's copies are all in this repo.
 
 ## C4: the keywords-only warning of a search
 
@@ -12,13 +12,11 @@ The same parts: `KeywordsOnlyWarning`. The different parts: its `code` (`AGENT_B
 
 The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `apps/personal/cli/google-tasks` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
 
-## C5: the query side of a Qwen3 search
+## C5: the retrievers of a search by meaning
 
-`packages/search/src/search-retrievers.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.ts` hold `QUERY_INSTRUCTION`. `apps/eval/search/src/systems/`, the capricious eval root (made in retrieval-eval 8395a51, here since #8172), holds a copy of the retriever wiring only, in every system file that searches by meaning (`grep -l SqliteEmbeddingRetriever apps/eval/search/src/systems/*.ts` lists them).
+Source: `packages/search/src/search-retrievers.ts`. Copies: the retriever wiring in every system file of `apps/eval/search/src/systems/` that searches by meaning (`grep -l SqliteEmbeddingRetriever apps/eval/search/src/systems/*.ts` lists them). Those files are part of the capricious eval root (made in retrieval-eval 8395a51, here since #8172). A change to the wiring here is mirrored in each of them.
 
-The same parts in the first two: `WrappableModel` as the type of the search's `model` option, and a `wrapEmbeddingModel` over it that puts `QUERY_INSTRUCTION` before each query. The different parts: the task in `QUERY_INSTRUCTION`, and the prefixing, which here is `@zukhruf/model-middleware`'s `embeddingInstructionMiddleware` (#8242, which closes #5733) and in google-tasks is written by hand until agent-plugin #8243.
-
-The copy of `QUERY_INSTRUCTION` in `apps/eval/search` is gone, because the eval embeds with `perplexity/pplx-embed-v1-0.6b` (`apps/eval/search/src/indexing/embedding-model.ts`), which takes no instruction. A change to the CLI's `QUERY_INSTRUCTION` has no mirror in the eval; a change to the CLI's retriever wiring is mirrored in each system file that the `grep` lists. `RERANK_INSTRUCTION` in `apps/eval/search/src/systems/similar-reranked-backlog.ts` names the same task, in the form that its reranker reads.
+This entry held `QUERY_INSTRUCTION` with agent-plugin's google-tasks until #9458: the CLI and the eval now embed with `perplexity/pplx-embed-v1-0.6b`, which takes no instruction, so google-tasks now holds the only `QUERY_INSTRUCTION`. `RERANK_INSTRUCTION` in `apps/eval/search/src/systems/similar-reranked-backlog.ts` names the CLI's old task, in the form that its reranker reads.
 
 ## C6: every match of a keyword search
 
@@ -52,9 +50,11 @@ Seven test files in `apps/cli/src/cli/` copy `agentBacklog` and `gitRepository`:
 
 ## M4: the stand-in for the embedding model
 
-`packages/search/src/backlog-search.test.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` here, `conceptOf` in the copy. The concepts are each test's own data. The different part: the `provider` and `modelId` of the stand-in (`llama.cpp.embedding` and `Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0` here, the OpenRouter model in the copy).
+`packages/search/src/backlog-search.test.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` here, `conceptOf` in the copy. The concepts are each test's own data. The different parts: the `modelId` of the stand-in, as each product has its own OpenRouter model, and the query, which only the copy reads after an instruction.
 
-M5, the OpenRouter embeddings endpoint and the routing tests of the model, is no longer in this ledger: its copy here was deleted with the OpenRouter model, and google-tasks keeps its file.
+## M5: OpenRouter's embeddings endpoint in a test
+
+`openRouter` in `packages/search/src/embedding-model.test.ts` and the endpoint in agent-plugin `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts`. The same parts: an msw answer with one vector for each input, and a test that the body pins the host. The copy here came back with the OpenRouter model (#9458). Interim rule: mirror a change of the endpoint's shape in both files and name both in the commit.
 
 ## M6: choosing the backlog backend from AGENT_BACKLOG_URL
 
@@ -100,4 +100,6 @@ The different parts:
 - The dimensions: google-tasks sends `dimensions`; the copy sends none.
 - The key: `OPENROUTER_API_KEY` alone here, that or the OS keyring in google-tasks.
 
-Interim rule: mirror every change of the two facts in both files and name both files in the commit. Backlog #10147 holds the trigger, a third consumer.
+The CLI is the third place since #9458: `embeddingModel` in `packages/search/src/embedding-model.ts` holds both facts, for the model and host of the eval. It is composed from settings of the AI SDK and the OpenRouter provider: `only` with `zdr: true`, the host in the model id, and the AI SDK's byte limit per call, 32,000. No shared code is extracted, because the eval is to import that model in place of its copy (#9458), which leaves two places.
+
+Interim rule: mirror every change of the two facts in the three files and name them in the commit (#10147).

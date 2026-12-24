@@ -31,15 +31,14 @@ import { MissingVectorsWarning } from './missing-vectors-warning.ts';
 import { SearchIndexBusyError } from './search-index-busy-error.ts';
 import { type WrappableModel, searchRetrievers } from './search-retrievers.ts';
 
-/** The vector length of every item and query: Qwen3-Embedding-0.6B's own 1024. */
+/** The vector length of every item and query: pplx-embed-v1-0.6b's own 1024. */
 export const EMBEDDING_DIMENSIONS = 1024;
 
 /**
  * How much of an item's text the model embeds, in graphemes: about 1,024
  * tokens at the backlog's measured 3.45 characters per token. A vector of an
- * item's first 1,024 tokens tied the whole item on the duplicate pairs, and
- * the 64 longest items, which failed the 120 s call limit whole, embedded cut
- * in one call in 32-38 s (#7447).
+ * item's first 1,024 tokens tied the whole item on the duplicate pairs, with
+ * Qwen3-Embedding-0.6B (#7447).
  */
 export const EMBEDDED_CHARACTERS = 3_500;
 
@@ -53,11 +52,8 @@ export const EMBEDDED_CHARACTERS = 3_500;
 export const KEYWORD_BUDGET_MS = 1_500;
 
 /**
- * How long a search waits for the pass of another session: the Mac mini's
- * llama.cpp embedded 117,057 tokens of backlog items at 1,295 tokens/s, so a
- * batch of 64 median items takes about 20 s and a pass that embeds the items
- * of a day ends well inside it, while a backfill of every item, about 50
- * minutes, does not.
+ * How long a search waits for the pass of another session: a pass that embeds
+ * the items of a day must end inside it; a backfill of every item need not.
  */
 export const LOCK_LIMIT_MS = 120_000;
 

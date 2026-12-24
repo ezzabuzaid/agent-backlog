@@ -24,21 +24,19 @@ const repository = {
 
 // A stand-in for the embedding model: the model server is the network, and a
 // test takes no network. Its vector of a text says which concept the text holds,
-// so a query and an item that share no word can still be near. A query
-// reaches it only with Qwen3's instruction before it; any other text, it
-// refuses, so that row of the index fails.
+// so a query and an item that share no word can still be near. A text with no
+// concept, it refuses, so that row of the index fails.
 function conceptModel() {
   const embed = (text: string): readonly number[] => {
-    const query = /^Instruct: .+\nQuery:(.*)$/s.exec(text)?.[1];
-    if (query === 'user is signed out unexpectedly') return [1, 0, 0];
+    if (text === 'user is signed out unexpectedly') return [1, 0, 0];
     if (text.includes('token expiry')) return [1, 0, 0];
     if (text.includes('user table')) return [0.1, 0, 1];
     if (text.includes('docker')) return [0, 1, 0];
     throw new Error(`No concept for ${JSON.stringify(text)}`);
   };
   return new MockEmbeddingModelV4({
-    provider: 'llama.cpp.embedding',
-    modelId: 'Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0',
+    provider: 'openrouter',
+    modelId: 'perplexity/pplx-embed-v1-0.6b:perplexity',
     doEmbed: async ({ values }) => ({
       embeddings: values.map((text) => {
         const concept = embed(text);
@@ -680,7 +678,7 @@ test('two searches at once both run and both see an item added before them', asy
   }
 });
 
-test('with no embedding server, a keyword search still finds the item', async () => {
+test('with no OpenRouter key, a keyword search still finds the item', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);
   try {
@@ -1002,8 +1000,8 @@ test('a search of an empty backlog lists nothing', async () => {
 function recordingModel() {
   const sent: string[] = [];
   const model = new MockEmbeddingModelV4({
-    provider: 'llama.cpp.embedding',
-    modelId: 'Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0',
+    provider: 'openrouter',
+    modelId: 'perplexity/pplx-embed-v1-0.6b:perplexity',
     doEmbed: async ({ values }) => {
       sent.push(...values);
       return {

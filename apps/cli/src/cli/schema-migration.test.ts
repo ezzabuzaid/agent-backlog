@@ -612,15 +612,14 @@ async function schema4Backlog(home: string) {
 }
 
 // HOME points the CLI at a backlog database inside the test's own folder.
-// The CLI gets no AGENT_BACKLOG_EMBEDDING_URL, so no search reaches a model
-// server. It runs as the Claude Code session of `session`, or outside Claude
-// Code without it.
+// The CLI gets no OPENROUTER_API_KEY, so no search makes a paid call. It runs
+// as the Claude Code session of `session`, or outside Claude Code without it.
 function cliEnvironment(home: string, session?: string) {
   return {
     ...Object.fromEntries(
       Object.entries(process.env).filter(
         ([name]) =>
-          name !== 'AGENT_BACKLOG_EMBEDDING_URL' &&
+          name !== 'OPENROUTER_API_KEY' &&
           name !== 'CLAUDE_CODE_SESSION_ID' &&
           name !== 'AGENT_BACKLOG_URL',
       ),

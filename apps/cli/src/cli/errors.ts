@@ -41,7 +41,7 @@ interface ReasonData {
   missing_repository: NoData;
   ambiguous_repository: NoData;
   confirmation_required: { effects: string[] };
-  embedding_server_required: { variable: 'AGENT_BACKLOG_EMBEDDING_URL' };
+  openrouter_key_required: { variable: 'OPENROUTER_API_KEY' };
   item_not_found: NoData;
   condition_not_found: NoData;
   repository_not_found: NoData;
@@ -75,7 +75,7 @@ const REASONS = {
   missing_repository: 'missing-input',
   ambiguous_repository: 'missing-input',
   confirmation_required: 'missing-input',
-  embedding_server_required: 'missing-input',
+  openrouter_key_required: 'missing-input',
   item_not_found: 'not-found',
   condition_not_found: 'not-found',
   repository_not_found: 'not-found',
@@ -278,11 +278,11 @@ export function toCliError(error: unknown): CliError {
       next: [nextCommand(['repos', 'list'])],
     });
   }
-  if (Error.isError(error) && error.name === 'EmbeddingServerMissingError') {
+  if (Error.isError(error) && error.name === 'OpenRouterKeyMissingError') {
     return new CliError({
       ...known,
-      reason: 'embedding_server_required',
-      data: { variable: 'AGENT_BACKLOG_EMBEDDING_URL' },
+      reason: 'openrouter_key_required',
+      data: { variable: 'OPENROUTER_API_KEY' },
     });
   }
   if (Error.isError(error) && error.name === 'SearchIndexBusyError') {

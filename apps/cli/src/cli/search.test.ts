@@ -18,18 +18,26 @@ import { cliUnderTest } from '../testing/tested-cli.ts';
 const CLI = cliUnderTest(import.meta.url);
 
 // HOME points the CLI at a backlog in the test's own folder. The CLI gets no
-// AGENT_BACKLOG_EMBEDDING_URL, so no test reaches a model server.
-function agentBacklog(home: string, cwd: string, args: string[]) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) =>
-        name !== 'AGENT_BACKLOG_EMBEDDING_URL' && name !== 'AGENT_BACKLOG_URL',
-    ),
-  );
+// OPENROUTER_API_KEY of the machine, so no test makes a paid call.
+function agentBacklog(
+  home: string,
+  cwd: string,
+  args: string[],
+  openRouterKey?: '',
+) {
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     ['--no-warnings', CLI, ...args],
-    { cwd, env: { ...env, HOME: home }, encoding: 'utf8' },
+    {
+      cwd,
+      env: {
+        ...process.env,
+        HOME: home,
+        AGENT_BACKLOG_URL: undefined,
+        OPENROUTER_API_KEY: openRouterKey,
+      },
+      encoding: 'utf8',
+    },
   );
   return { status, stdout, stderr };
 }
@@ -102,33 +110,58 @@ test('items list --query lists the items of the search index with their filters'
   );
 });
 
-test('items list --similar with no embedding server fails and names AGENT_BACKLOG_EMBEDDING_URL', async () => {
+test('items list --similar with no key, or an empty one, exits 2 and names OPENROUTER_API_KEY, and --query still finds the item', async () => {
   await using folder = await new TemporaryFiles().directory(
     'agent-backlog-search-',
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  add(home, alpha, 'session ends after token expiry');
+  const item = add(home, alpha, 'session ends after token expiry');
 
-  const similar = agentBacklog(home, alpha, [
-    'items',
-    'list',
-    '--all',
-    '--similar',
-    'user is signed out unexpectedly',
-    '--json',
-  ]);
+  const keys = [undefined, ''] as const;
+  const similar = keys.map((key) => {
+    const refused = agentBacklog(
+      home,
+      alpha,
+      [
+        'items',
+        'list',
+        '--all',
+        '--similar',
+        'user is signed out unexpectedly',
+        '--json',
+      ],
+      key,
+    );
+    return {
+      ...refused,
+      stderr: errorResult.parse(JSON.parse(refused.stderr)),
+    };
+  });
+  const byWords = keys.map((key) => {
+    const { stdout } = agentBacklog(
+      home,
+      alpha,
+      ['items', 'list', '--query', 'token', '--json'],
+      key,
+    );
+    return itemsResult.parse(JSON.parse(stdout)).items.map(({ id }) => id);
+  });
 
-  assert.equal(similar.status, 2);
-  assert.equal(similar.stdout, '');
-  assert.equal(
-    errorResult.parse(JSON.parse(similar.stderr)).reason,
-    'embedding_server_required',
-  );
-  assert.match(
-    similar.stderr,
-    /--similar needs AGENT_BACKLOG_EMBEDDING_URL: the OpenAI-compatible base URL, such as http:\/\/127\.0\.0\.1:8080\/v1, of a llama\.cpp server that serves Qwen\/Qwen3-Embedding-0\.6B-GGUF:Q8_0 with --embeddings --pooling last\./,
-  );
+  const refused = {
+    status: 2,
+    stdout: '',
+    stderr: {
+      status: 'action_required',
+      reason: 'openrouter_key_required',
+      message:
+        '--similar needs OPENROUTER_API_KEY: the OpenRouter key that embeds the items and the text with perplexity/pplx-embed-v1-0.6b. With AGENT_BACKLOG_URL set, the server there needs it.',
+      data: { variable: 'OPENROUTER_API_KEY' },
+      next: [],
+    },
+  };
+  assert.deepEqual(similar, [refused, refused]);
+  assert.deepEqual(byWords, [[item], [item]]);
 });
 
 test('items list refuses --query with --similar and --limit below 1, and -n alone limits the list', async () => {
@@ -416,7 +449,12 @@ test('items list --json exits quietly with 141 when its reader closes the pipe e
     ['--no-warnings', CLI, 'items', 'list', '--all', '--json'],
     {
       cwd: alpha,
-      env: { ...process.env, HOME: home, AGENT_BACKLOG_URL: undefined },
+      env: {
+        ...process.env,
+        HOME: home,
+        AGENT_BACKLOG_URL: undefined,
+        OPENROUTER_API_KEY: undefined,
+      },
     },
   );
   child.stdout.destroy();
