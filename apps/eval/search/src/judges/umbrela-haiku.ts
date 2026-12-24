@@ -1,24 +1,28 @@
-import { anthropic } from '@ai-sdk/anthropic';
+import { fileURLToPath } from 'node:url';
+
 import { UmbrelaJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
 import { Route, WaitForEnd } from '@zukhruf/batch';
-import { AnthropicTokenCounter } from '@zukhruf/batch/anthropic';
+
+import { ClaudeCodeBatch } from './claude-code-batch.ts';
 
 // The judge of the lookup evaluations, whose collections ship no grades. A
-// judge run is a paid batch and needs Ezz's go each time (AGENTS.md).
+// judge run spends the usage limits of the Claude plans and needs Ezz's go each
+// time (AGENTS.md).
 export default {
   prompt: new UmbrelaJudge(),
   sending: new WaitForEnd(
     new Route({
-      api: anthropic.experimental_batch(),
+      api: new ClaudeCodeBatch({
+        folder: fileURLToPath(
+          new URL('../../output/judge-jobs/', import.meta.url),
+        ),
+      }),
       model: 'claude-haiku-5-5',
       providerOptions: { anthropic: { effort: 'low' } },
-      counter: new AnthropicTokenCounter(),
     }),
   ),
-  // Haiku 5.5 takes no temperature: @ai-sdk/anthropic 4.0.120 lists its
-  // sampling as unsupported and drops a temperature with a warning, and
-  // Anthropic takes no seed.
+  // `$.model.complete` takes no temperature and no seed.
   sampling: { kind: 'fixed' },
   // The reply is { "rationale": "…", "score": n }; the default would be the
   // model's 128,000.

@@ -8,7 +8,7 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "capricious.config.ts"],
-  "exclude": ["src/**/*.test.ts"],
+  "exclude": ["src/testing/**/*.ts"],
   "references": [
     {
       "path": "../../../packages/search/tsconfig.lib.json"

@@ -5,7 +5,8 @@ import umbrelaHaiku from './umbrela-haiku.ts';
 
 // The judge of the duplicates. A person's pair holds a 1 when the ticket found
 // is the same work or already covers it, so the judge answers on that scale. A
-// judge run is a paid batch and needs Ezz's go each time (AGENTS.md).
+// judge run spends the usage limits of the Claude plans and needs Ezz's go each
+// time (AGENTS.md).
 export default {
   ...umbrelaHaiku,
   prompt: new RubricJudge({
