@@ -370,4 +370,4 @@ same digest true
 - **A refused draft writes nothing.** Give question 10 an article that does not exist, and `build` throws `ReleaseRefused` with `missing-or-doubled-row` and the id. The last good folder stays.
 - **A side can be empty.** With few groups, all of them can land on one side. That side then has no file, and the lock counts 0 for it.
 - **A dataset with no answers** leaves `qrels` out of its `Subset`, as `agent-backlog-search` does ([search.ts](../../../../apps/eval/dataset-builder/src/gold/search/search.ts)). A judge grades it later.
-- **The upload is not in this package.** Until a secret scan exists (#9395), nothing is uploaded.
+- **The upload is not in this package.** Until a secret scan exists (#9395), nothing is uploaded to Hugging Face.

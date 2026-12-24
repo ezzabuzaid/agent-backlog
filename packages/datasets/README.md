@@ -109,7 +109,7 @@ The next build replaces the draft. When a build fails or a check refuses it, the
 
 ## Freeze a release
 
-An upload of `output` freezes the draft. It leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group, features and answers. A feature that the frozen release does not have is null for its queries.
+An upload of `output` to Hugging Face freezes the draft. An upload to another server, where a draft is tried, leaves no record and freezes nothing. The upload to Hugging Face leaves one record in the `releases` folder, `<release>.json`: `{ "commit": "<the commit on Hugging Face>", "lock": <release.lock.json> }`. From then on, `build` reads that release at its commit with the `hf` CLI, which must be on the PATH and logged in, compares each file with the record, and keeps each of its queries with its text, side, group, features and answers. A feature that the frozen release does not have is null for its queries.
 
 The lock says what was declared, so a later declaration can add a subset, add a feature or drop one, and nothing else. A frozen subset stays declared under its name, with answers or without them as it was frozen, and its features keep their types. Another shape is another dataset with its own `repo`. Only a query that no frozen release holds gets a side, and it follows its group when the group has a frozen query. A second draft on the day of a frozen release is `<date>.2`.
 
@@ -149,7 +149,7 @@ Two builds from one point of the warehouse give one digest and the same bytes. E
 - **It does not copy, derive tables, read as of a point or redact.** elt does these ([ADR 0002](./docs/adr/0002-a-dataset-builder-composes-an-elt-pipeline-and-owns-no-sql-engine.md)).
 - **It does not write the Hugging Face layout or card.** `@zukhruf/evals` does (card metadata fields: zukhruf #9389).
 - **It does not upload, and it does not judge.** The `hf` CLI uploads, and the evaluation judges.
-- **It does not look for secrets yet** (#9395). No dataset is uploaded before it does.
+- **It does not look for secrets yet** (#9395). No dataset is uploaded to Hugging Face before it does.
 
 ## Who uses it
 
@@ -185,10 +185,11 @@ export class DatasetBuilder extends CompositeDataset<SQLiteTable> {
     roles: GroupRoles;
     subsets: readonly Subset[]; // one or more, with views of one warehouse
     repo: string; // owner/name on Hugging Face
-    releases: string; // the folder with one record for each upload
+    releases: string; // the folder with one record for each frozen release
     card: { prose: string }; // path of card.md
     output: string; // the folder that an upload sends
   });
+  readonly repo: string;
   readonly output: string;
   build(): Promise<ReleaseLock>;
 }
