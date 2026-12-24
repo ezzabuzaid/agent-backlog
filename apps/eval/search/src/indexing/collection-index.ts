@@ -19,9 +19,14 @@ import { SocketStore } from '@zukhruf/single-flight/socket';
 import { open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 
+import {
+  EmbeddingServerMissingError,
+  embeddingModel,
+} from '@agent-backlog/search';
+
 import { hfDownload } from '../hf-download.ts';
-import { embeddingModel } from '../search/embedding-model.ts';
 import { searchIndex } from '../search/search-index.ts';
+import { settings } from '../startup.ts';
 
 const CACHE_FOLDER = fileURLToPath(
   new URL('../../output/cache/', import.meta.url),
@@ -40,25 +45,73 @@ const CACHE_TABLE = 'model_cache';
 // again at each switch.
 const INDEXES = join(CACHE_FOLDER, 'elt');
 
+type IndexOptions = {
+  readonly chunking?: {
+    readonly maxTokens: number;
+    readonly overlapTokens: number;
+  };
+  readonly tokenize?: string;
+};
+
+/**
+ * Indexes a test collection for a search by words. It asks no embedding
+ * server, so a passage can have no vector yet.
+ */
+export async function indexCollection(
+  collection: Topics,
+  scope: AsyncDisposableStack,
+  snapshot: string,
+  options?: IndexOptions,
+) {
+  const { database, contract, passageCount } = await buildIndex(
+    collection,
+    scope,
+    snapshot,
+    embeddingModel(undefined),
+    ['pending_sources', 'failed_sources'],
+    options,
+  );
+  return { database, contract, passageCount };
+}
+
+/**
+ * Indexes a test collection for a search by meaning: every passage has its
+ * vector, from the server of AGENT_BACKLOG_EMBEDDING_URL.
+ */
+export async function indexVectors(
+  collection: Topics,
+  scope: AsyncDisposableStack,
+  snapshot: string,
+  options?: IndexOptions,
+) {
+  const { AGENT_BACKLOG_EMBEDDING_URL: server } = settings;
+  if (server === undefined) throw new EmbeddingServerMissingError();
+  return await buildIndex(
+    collection,
+    scope,
+    snapshot,
+    embeddingModel(server),
+    ['pending_sources', 'failed_sources', 'pending_vectors', 'failed_vectors'],
+    options,
+  );
+}
+
 /**
  * Indexes a test collection as agent-backlog's CLI indexes the backlog: an
  * elt pipeline copies the documents into the snapshot's file, and the
  * CLI's vectorizer keeps one passage, its vector and its keywords for each,
  * or with `chunking` one for each window of the embedder's tokens, whose
  * source is its document. The retrievers read the file until the scope ends.
- * The snapshot of the collection's files names the file.
+ * The snapshot of the collection's files names the file. An index with a row
+ * in one of the `mustBeZero` counts is not whole.
  */
-export async function indexCollection(
-  collection: Topics<unknown>,
+async function buildIndex(
+  collection: Topics,
   scope: AsyncDisposableStack,
   snapshot: string,
-  options?: {
-    readonly chunking?: {
-      readonly maxTokens: number;
-      readonly overlapTokens: number;
-    };
-    readonly tokenize?: string;
-  },
+  embedder: ReturnType<typeof embeddingModel>,
+  mustBeZero: readonly string[],
+  options: IndexOptions | undefined,
 ) {
   await mkdir(INDEXES, { recursive: true });
   const cache = open(CACHE, { timeout: 10_000 });
@@ -67,7 +120,7 @@ export async function indexCollection(
     table: CACHE_TABLE,
   });
   const model = wrapEmbeddingModel({
-    model: embeddingModel(),
+    model: embedder,
     middleware: embeddingCacheMiddleware({ store }),
   });
   const windows = options?.chunking;
@@ -76,6 +129,7 @@ export async function indexCollection(
     // The embedder's own tokenizer counts each window, at the commit of the
     // model the Mac mini serves, read through the Hub's cache.
     const files = await hfDownload(
+      'https://huggingface.co',
       { type: 'model', name: 'Qwen/Qwen3-Embedding-0.6B' },
       '97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3',
       ['tokenizer.json', 'tokenizer_config.json'],
@@ -174,18 +228,15 @@ export async function indexCollection(
         warehouse.apply(database, { rows: 'keep' });
       }
       await pipeline.run();
-      // A row that the model failed leaves the run resolved, and its passage
-      // out of every search by meaning (the vectorizer's README, docs_status).
+      // A row that failed leaves the run resolved, and its passage out of the
+      // search (the vectorizer's README, docs_status).
       using database = open(destination.path, { readOnly: true });
       const status = database
         .prepare(`SELECT * FROM "${vectorizer.name}_status"`)
         .get();
       if (
         status?.['state'] !== 'current' ||
-        status['pending_sources'] !== 0 ||
-        status['pending_vectors'] !== 0 ||
-        status['failed_sources'] !== 0 ||
-        status['failed_vectors'] !== 0
+        mustBeZero.some((count) => status[count] !== 0)
       )
         throw new Error(
           `The search index of ${destination.path} is not whole: ${JSON.stringify(status)}`,

@@ -1,7 +1,8 @@
 import type { Evaluation } from '@capricious/cli';
 
 import duplicate from '../collections/duplicate.ts';
-import { measures } from '../measures.ts';
+import sameWork from '../judges/same-work-haiku.ts';
+import { pairMeasures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';
 import anyWordWindowsPorter from '../systems/any-word-windows-porter.ts';
@@ -78,8 +79,10 @@ export default {
     'title-weight-3': titleWeight3,
     'title-weight-5': titleWeight5,
     'title-weight-10': titleWeight10,
-    ...anyWordGrid((system) => system),
+    ...anyWordGrid,
   },
   depth: 100,
-  measures,
+  pool: { depth: 10 },
+  judge: sameWork,
+  measures: pairMeasures,
 } satisfies Evaluation;

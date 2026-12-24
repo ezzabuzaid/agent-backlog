@@ -1,7 +1,7 @@
 import type { Evaluation } from '@capricious/cli';
 
 import duplicate from '../collections/duplicate.ts';
-import { measures } from '../measures.ts';
+import { pairMeasures } from '../measures.ts';
 import similarRerankedBacklog from '../systems/similar-reranked-backlog.ts';
 import similarReranked from '../systems/similar-reranked.ts';
 import similar from '../systems/similar.ts';
@@ -20,5 +20,5 @@ export default {
     'similar-reranked-backlog': similarRerankedBacklog,
   },
   depth: 100,
-  measures,
+  measures: pairMeasures,
 } satisfies Evaluation;

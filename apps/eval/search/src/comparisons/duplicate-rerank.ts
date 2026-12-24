@@ -8,7 +8,7 @@ import evaluation from '../evaluations/duplicate-hosted-rerank.ts';
 // reached MRR@10 0.549 against similar's 0.514 (df59c39, #8038).
 export default {
   evaluation,
-  split: 'test',
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',

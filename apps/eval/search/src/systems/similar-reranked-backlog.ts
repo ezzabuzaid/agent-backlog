@@ -18,7 +18,7 @@ import {
 } from '@zukhruf/retrieval/sqlite';
 import { wrapEmbeddingModel } from 'ai';
 
-import { indexCollection } from '../indexing/collection-index.ts';
+import { indexVectors } from '../indexing/collection-index.ts';
 
 const RERANK_INSTRUCTION =
   'Instruction: Given a backlog search query, retrieve backlog items that describe the same work\nQuery: ';
@@ -40,7 +40,7 @@ export default async function similarRerankedBacklog(
     contract,
     model,
     store: modelCache,
-  } = await indexCollection(collection, scope, snapshot);
+  } = await indexVectors(collection, scope, snapshot);
   const store = new SqlitePassageStore({
     database,
     passages: contract.passages,

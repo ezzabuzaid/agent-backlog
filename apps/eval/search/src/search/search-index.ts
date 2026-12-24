@@ -8,8 +8,6 @@ import {
   EMBEDDING_DIMENSIONS,
 } from '@agent-backlog/search';
 
-import type { WrappableModel } from './embedding-model.ts';
-
 const VECTORIZER = 'backlog';
 
 /**
@@ -21,7 +19,7 @@ const VECTORIZER = 'backlog';
  */
 export function searchIndex(options: {
   readonly path: string;
-  readonly model: WrappableModel;
+  readonly model: Parameters<typeof wrapEmbeddingModel>[0]['model'];
   readonly chunking: ChunkingOptions;
   readonly tokenize?: string;
 }): { readonly items: SQLiteTable; readonly vectorizer: Vectorizer } {

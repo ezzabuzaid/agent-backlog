@@ -7,7 +7,7 @@ import evaluation from '../evaluations/duplicate.ts';
 // similar does today?
 export default {
   evaluation,
-  split: 'test',
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',

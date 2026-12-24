@@ -1,141 +1,65 @@
 # eval/search
 
-The eval of agent-backlog's search (#7515). agent-backlog's two list commands serve two tasks over one corpus, every backlog item of every repo, each scored on its own: duplicate is one test collection, and lookup is two, one for each command the agent ran, each with a dev and a test split. #8214 added a fresh real split to each and two synthetic collections for its one confirmation (see Data and Decisions):
+The eval of agent-backlog's search (#7515). It compares search methods, its systems, on searches that agents really ran, over one corpus: every backlog item of every repo. Its three collections are:
 
-- `lookup`, **known-item search** (TREC's known-item tasks): an agent knows the item exists and wants that one. The query is what an agent gave `agent-backlog items list -q|--query` or `--similar` (`list --search` or `--similar` before the CLI's ADR 0004) in a Claude Code transcript, and the item it then acted on (`items inspect`, `update`, `complete`, `reopen` or `delete <id>`, or `conditions add <id>`; before ADR 0004 `show`, `update`, `done`, `reopen`, `remove`, `wait`, `ask` or `decide <id>`) is relevant only when that search's printed list showed it, as a click log counts only a click on a shown result. So a label is an item that the keyword search (`--search`, now `--query`) or `--similar` printed, and the command the agent used has an advantage as the baseline; the judge's graded pools of #8281 step B check that advantage on `lookup-search@dev` (Systems, Graded pools), but do not remove it. The queries split by the flag they ran with, the subsets `search` and `similar`, each compared with the command the agent used as its baseline. Each flag's queries split again into a dev half and a test half, as PyTerrier tunes on train topics and reports on test topics: the collections `lookup-search` and `lookup-similar` each declare the splits `dev`, `test` and `fresh`. Each origin's query ids are sorted by the sha256 of the id, and the first half (rounded up) is dev, the rest test: 295 and 295 for search, 57 and 56 for similar, of which commit `2af7205` keeps the shown ones, 96 and 91, 25 and 22. The split depends on neither a query's text nor any score. The comparisons run on dev, where the grid's winner is picked; test confirms that one system once and picks nothing (see Decisions).
-- `duplicate`, **duplicate question retrieval** (BEIR's CQADupStack and Quora): before an agent files an item, it searches for one that is already filed. `items create` checks nothing itself, so agents run the same list commands. The query is the title of an item whose description names the item it duplicates, and the duplicated item is relevant.
+- `lookup-search`: the keyword searches (`agent-backlog items list -q`). The baseline is `search`, the command the agent used.
+- `lookup-similar`: the searches by meaning (`items list --similar`). The baseline is `similar`.
+- `duplicate`, **duplicate question retrieval** (BEIR's CQADupStack and Quora): before an agent files an item, it searches for one that is already filed. The query is the title of an item that was closed as a duplicate, and the relevant item is the one its note names.
 
 ## Data
 
-The data is the private Hugging Face dataset `ezzabuzaid/agent-backlog-search` at the commit that `src/collections/agent-backlog.ts` pins, downloaded whole by `hf download --format quiet` into huggingface_hub's cache (`src/hf-download.ts`) and read from that commit's folder with `DirFileSystem` of `@zukhruf/fs` (fs ADR 0018). It is one dataset repo: a `README.md` whose configs name the files of each subset, as MTEB's retrieval datasets do; the subsets `search` and `similar`, each with the splits `dev`, `test` and `fresh`, `duplicate` with the splits `test` and `fresh`, and `similar-synthetic` and `duplicate-synthetic` with the split `test`; one shared `corpus.jsonl`; the lookups' queries in `queries.jsonl` and the duplicate titles in `duplicate/queries.jsonl`; and the qrels in `qrels/<subset>/<split>.jsonl`. `src/collections/agent-backlog.ts` exports its file system and grade scale, and each of the five collections of `src/collections/` reads one subset and declares its splits (capricious ADR 0006), each read with `new HfDatasetLayout({ subset, split })` of `@zukhruf/evals/ranking` (the lookups' with `queries: lookupQuery`, see Item signals): `lookup-search` and `lookup-similar` the splits `dev`, `test` and `fresh`, `duplicate` the splits `test` and `fresh`, and `similar-synthetic` and `duplicate-synthetic` the split `test`. Each collection has one evaluation of the same name, and each comparison names the split it compares. The next datasets are built by `apps/eval/dataset-builder` (#9393) and have another shape: `agent-backlog-search` has the subsets `search` and `similar` with `dev` and `test` and no qrels, and the duplicates are a dataset of their own (#9550). So the first upload changes the collections of this project too, not only that file's `revision`. A document's text is the item's description and source, one per line, as agent-backlog's search index holds them after the title.
+[`apps/eval/dataset-builder`](../dataset-builder/README.md) builds the two datasets, and this project shares no code with it. `src/collections/agent-backlog.ts` names them and the Hub they come from, and `src/hf-download.ts` reads them with `hf download`:
 
-Every command reads `HF_TOKEN`, the devbox's Hugging Face login, which machines' `modules/hugging-face.nix` exports in every shell. Run them from the repo root:
+| Dataset                               | Collections                       | Answers                                        |
+| ------------------------------------- | --------------------------------- | ---------------------------------------------- |
+| `ezzabuzaid/agent-backlog-search`     | `lookup-search`, `lookup-similar` | none: a judge grades what the systems find     |
+| `ezzabuzaid/agent-backlog-duplicates` | `duplicate`                       | the pairs, and a judge grades the rest (#9550) |
+
+Until the first release, both come from the local hub of the dataset builder, at `main`. Start it and upload the drafts with `npx nx run eval-dataset-builder:stage`. A stage is keyed by the content of the files, so a new draft makes every result stale, and the same draft in a new hub makes none stale. When the hub is down, `hf` reads the last `main` it downloaded, with no error. No sign-in is needed, and the hub never gets the `HF_TOKEN` of the shell.
+
+Each collection has the splits `dev` and `test`. The dataset puts all searches of one session on one side.
+
+## Commands
+
+Run them from the repo root:
 
 ```sh
 npx capricious list --root apps/eval/search --env-file .env
 npx capricious plan --root apps/eval/search --env-file .env
-npx capricious plan --check --root apps/eval/search --env-file .env
-npx capricious run lookup-search --root apps/eval/search --env-file .env
+npx capricious repro 'run:lookup-search@dev/any-word' --root apps/eval/search --env-file .env --workers 4
 ```
 
-The stages write their outputs under `output/` (`capricious.config.ts`), each split in a folder of its own: `runs/<collection>/<split>/`, `scores/<evaluation>/<split>/`. The run files of `output/runs/` are committed, as ids and scores, and so are a decision's records, `output/decisions/<decision>/<split>.json`; `.prettierignore` leaves `output/` out, as the bin writes its JSON in its own style and a record keeps the bytes it was written with. `output/cache/` holds the search indexes, the vectors and the reranker's scores, all private text or of it, and stays out of git.
+- **Systems by words need nothing else.** They ask no model, and the first one over a new draft builds its index in a few seconds.
+- **`similar*` and `merged` need `AGENT_BACKLOG_EMBEDDING_URL`**, the server that embeds the items and the queries (#9458). Without it they fail at once with `EmbeddingServerMissingError`. A failed stage stops `capricious run <evaluation>`, so name one stage with `repro` until there is a server.
+- **`similar-reranked` and `similar-reranked-backlog` cost money and send private text out.** They send each query and its top 100 items to `mongodb/rerank-3-lite` on OpenRouter (`OPENROUTER_API_KEY`), with `provider.data_collection: "deny"`, which is not zero data retention (#8231). `duplicate-hosted-rerank` holds them apart, and a `capricious repro` with no stage name runs them too. The service's scores drift between identical calls (#8124), so the first score of each pair is kept in the cache.
+- **`judge` and `judge-check` send a paid batch.** Each needs Ezz's go.
 
-Every evaluation scores the six measures of `src/measures.ts`, each named as ir_measures names it (`@zukhruf/evals`' `Measure`, capricious 0.1.25): RR@10, Success@1, Success@5, Success@10, nDCG@10 and R@100. Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and score at k, and R@100 shows what a reranker could still find. A comparison or a decision names a measure by that name: `MRR@10` or `S@5` does not compile.
+The stages write under `output/`, each split in a folder of its own. While the eval reads drafts, `output/runs/` is not in git: a new draft replaces every run file, and one over `lookup-search` has 22 MB. `output/cache/` holds the indexes, the vectors and the reranker's scores, all private text or made of it: move it, never delete it.
 
-`similar-reranked` and `similar-reranked-backlog` send each query and its top 100 items to `mongodb/rerank-3-lite` on OpenRouter, with `provider.data_collection: "deny"`, so only a host that keeps from training on prompts gets the text. That is not zero data retention, and #8231 moves them to a ZDR reranker. They read `OPENROUTER_API_KEY` from the same `.env`, which only these two systems need:
+## Measures
 
-```sh
-npx capricious compare duplicate-rerank --root apps/eval/search --env-file .env
-```
+Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and score at k. `src/measures.ts` names each measure as ir_measures does, and a comparison that names another does not compile.
 
-The service's scores drift between identical calls (#8124), so the first score of each query and item is kept in `output/cache/model-cache.sqlite` beside the vectors, and a re-run reads it: it calls OpenRouter for no pair it has scored and writes the same run files.
+- The lookups: a judge grades each item from 0 to 3, and 2 or more is relevant, TREC DL's level for UMBRELA's grades. So the names hold the level: `RR(rel=2)@10`, `Success(rel=2)@5`. nDCG@10 weighs each grade.
+- The duplicates: a pair is the same work or it is not, so `RR@10` and `Success@5` need no level.
 
 ## Decisions
 
-Each file of `src/decisions/` holds a collection's later splits out (capricious ADR 0007): no evaluation runs, judges or scores them, and a comparison or `capricious qrels --split` of one is refused. The systems are compared and a change is picked on the selection split only:
-
-| decision                 | evaluation       | selection | held out        | baseline  |
-| ------------------------ | ---------------- | --------- | --------------- | --------- |
-| `lookup-search-confirm`  | `lookup-search`  | `dev`     | `test`, `fresh` | `search`  |
-| `lookup-similar-confirm` | `lookup-similar` | `dev`     | `test`, `fresh` | `similar` |
-| `duplicate-confirm`      | `duplicate`      | `test`    | `fresh`         | `similar` |
-
-`duplicate` has no dev split (#8233), so it picks on `test`. The synthetic collections have one split and hold nothing out. No decision sets a change yet, so no system runs on a held-out split, and `plan` shows each held-out split's confirm stage blocked with the leader on the selection split. Each rule is a placeholder in the form of `@zukhruf/evals`' `DecisionRule` (evals ADR 0020): no success measure, and a guardrail of Success@5 with an absolute margin of 0.03 for search and 0.05 for similar, and of RR@10 with 0.05 for duplicate. #8281's family 4 named `mix-phrase-touched` as the candidate change for `lookup-search` only (Systems, The combined screen); a change and its real rule go to Ezz before any `capricious confirm`, which runs the two systems on each held-out split once and commits its record for good, with the measures by the names they give themselves (zukhruf #8366, capricious 0.1.25).
-
-The held-out splits are not unseen. Before decisions existed, `test` was compared on (`lookup-search-test-confirm`, `any-word-windows` against `search`; `lookup-similar-test-confirm`, `similar-windows-porter` against `similar`; and the test halves that motivated #8214), and so was `fresh` (#8214's `confirm-8214-*` comparisons, `any-word-windows` against `search` and `similar`, on the lookups and the duplicates, decided by hand in `src/build/gate-8214.ts`); those files are in git history, deleted with #8398. So a later confirmation on these splits says that they were used, or holds out a newer fresh split instead. The run files of the held-out splits, `output/runs/<collection>/test/` and `fresh/` of `lookup-search`, `lookup-similar` and (`fresh` only) `duplicate`, are #8214's runs, kept as history at the paths of capricious 0.1.24: no stage reads them while their split is held out.
+Each file of `src/decisions/` holds a collection's `test` out (capricious ADR 0007): no evaluation runs, judges or scores it, and a comparison of it is refused. The systems are compared and a change is picked on `dev` only. No decision sets a change yet, and each rule is a placeholder: a change and its real rule go to Ezz before any `capricious confirm`, which runs the two systems on `test` once and commits its record for good.
 
 ## Systems
 
-Each file of `src/systems/` is one system, and its comment says what it ranks, except `src/systems/bm25-grid.ts`, which holds the k1 and b grids of #8567: 19 points each over `any-word` and `search`, the points of k1 {0.6, 0.9, 1.2, 1.5, 2} by b {0.3, 0.5, 0.75, 0.9} without the default 1.2/0.75, which is the system itself. #8281's screen 1 adds three families that re-order like `any-word-windows` (BM25 over FTS5 `unicode61`, any word, windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window), free, local and of no model:
+Each file of `src/systems/` is one system, and its comment says what it ranks, except `src/systems/bm25-grid.ts`, which holds the k1 and b grids of #8567: 19 points each over `any-word` and `search`. Three families re-order like `any-word-windows` (BM25 over FTS5 `unicode61`, any word, windows of 1,024 of the embedder's tokens, 128 shared, each item ranked by its best window), and `mix-title-phrase` joins the first two:
 
 - `title-weight-1`, `-2`, `-3`, `-5` and `-10`: FTS5's column weights, `weights: [w, 1]` of the match's hits (`@zukhruf/retrieval` ADR 0035), over a table of two columns, the item's title and the window's text, with `TitleWeightMatch` of `src/search/title-weight-match.ts`, OrMatch's query with the weights (a copy, `docs/copied-code.md` C10). Each window's body drops the title that elt's first window of an item starts with, so title and body are two clean fields (BM25F, as Elasticsearch's `combined_fields` sees them) and `title-weight-1` is the neutral control for the move from one column to two. `src/indexing/fielded-index.ts` builds that table in a file of the eval's own beside the windowed index, named after it with `.fielded`: elt owns the windowed index and may build it again, so the file is a `VACUUM INTO` copy of it plus the table, whose rowid is the passage's, and it is built again when the sha256 of the windowed index's passages (their ordered id and text) or the build rule changes.
 - `phrase-boost`: `PhraseBoostMatch` of `src/search/phrase-boost-match.ts`, OrMatch's query plus, for two or more words, the words as one phrase and as `NEAR(…, 10)`; the retriever's BM25 sums over each phrase of the query, every one scored, so a window that holds the words in order or close together gains score, and a one-word query runs as OrMatch.
 - `common-terms-0.01` and `-0.05`: `CommonTermsMatch` of `@zukhruf/retrieval/sqlite`, whose words in more than that share of the items only add to the score of the items that rarer words find; a query of only common words runs as their AND.
 
-The rule, written before the run: a family passes the screen when its best variant on `lookup-search@dev` has a Success@5 above `any-word-windows`' and a 95% interval of the difference whose lower end is above -0.03 (`lookup-search-dev-fields`, `lookup-search-dev-phrase`). A family that passes goes to the combined screen, then to one confirmation on held-out data nobody has seen (Decisions). The labels are items that `--search` printed, one column and every word, so their bias works against these systems.
-
-### Item signals (#8281 screen 2)
-
-A lookup query is a record, `LookupQuery` of `src/search/lookup-query.ts`: its text as the `query` of a `QueryBundle`, the time `at` of the search and its Claude Code `session` (capricious ADR 0005). `at` is the time of the step, the first entry of its assistant message, so every call of one message shares it: an item event that an earlier call of the same message wrote can fall after `at`, so a signal can miss it, but no event that ran after the search falls before it. The lookup collections read each row of `queries.jsonl` with that `QueryFormat`, and a row without the context is refused, so the lookup queries files hold only the judged lookups. Every earlier system answers by the text alone through `byText`, which hands it the topics and each query as text, so its run does not change, and the judge's `{query}` is the same text.
-
-The signal systems take `any-word-windows`' top 100, divide each text score by the query's top score, so the top is 1, add the weight times one signal of the item, and sort again, as Elasticsearch's `rank_feature` adds to a query's score (`SignalRerank` of `src/search/signal-rerank.ts`). A `tiebreak` variant orders by the signal only the items of equal text score, as Algolia's custom ranking does. Items of equal score keep `any-word-windows`' order, so a signal of 0 gives its run. One family per signal:
-
-- `touched-tiebreak`, `-0.5`, `-1`, `-2`: 1 when the lookup's session wrote the item before the lookup.
-- `recency-7d`, `-30d`, `-90d`: a gauss decay of the item's age at the lookup's time, `exp(-(age / scale)² · ln 2)`, 0.5 at the scale, weight 1; 0 for an item created at or after it.
-
-The item's repository and its open or done status at the lookup's time are not screened: rebuilding them at a past time from the transcripts leaks what happened after it. #8484 logs clean events for a later screen.
-
-The leakage rule: a signal reads only what was true before the lookup's time T. Today's state leaks (#8281: Success@5 64.6 → 44.8 on dev). `ItemHistory` of `src/search/item-history.ts` reads the dataset's `item-history.jsonl`, whose rows hold each item's creation time and the session and time of each of its `item_events`, oldest first, and answers each question as of T; an event or a creation at T counts as after. `touched` reads only the events before T, and `recency` only the creation time.
-
-The known leak: the corpus holds each item's title and description as they are today, so an edit after T shows in the text a lookup at T matches.
-
-The rule, written before the run: the same as screen 1, per family (`lookup-search-dev-touched`, `-recency`): the best variant's Success@5 on `lookup-search@dev` is above `any-word-windows`', and the lower end of the 95% interval of the difference is above -0.03. The slice of the lookups after 2026-11-26, when `item_events` start, is reported apart: before it no item is touched.
-
-### The combined screen (#8281 family 4)
-
-The screens' winners, `title-weight-2`, `phrase-boost` and `touched-0.5`, are combined, each pair and all three, from the same parts:
-
-- `mix-title-phrase`: `phrase-boost`'s query, `phraseBoost` of `src/search/phrase-boost-match.ts`, as the `expression` of `TitleWeightMatch`, with the weights `[2, 1]` over the fielded index of `title-weight-2`. FTS5 matches a phrase or a NEAR group only inside one column, so a phrase whose words fall in the title and in the body gets no boost here, while `phrase-boost`'s one-column windows give it one.
-- `mix-title-touched`: `SignalRerank` with `touched` at a weight of 0.5 over `title-weight-2`'s top 100.
-- `mix-phrase-touched`: the same over `phrase-boost`'s top 100.
-- `mix-all`: the same over `mix-title-phrase`'s top 100.
-
-The rule, written before the run: the same as the screens (`lookup-search-dev-mix`): the best mix's Success@5 on `lookup-search@dev` is above `any-word-windows`', and the lower end of the 95% interval of the difference is above -0.03. A mix that passes goes to one confirmation on held-out data, whose change and rule go to Ezz first.
-
-The result, 96 dev lookups: the screen passes. `mix-phrase-touched` and `mix-all` tie for the best Success@5, +0.0521 over `any-word-windows`, 95% interval [-0.0104, 0.1146] and [-0.0104, 0.1250]; `mix-title-phrase` and `mix-title-touched` gain +0.0417. Against the best single winner, from the score files and as a description only (no test):
-
-| system               | Success@5 | RR@10  |
-| -------------------- | --------- | ------ |
-| `any-word-windows`   | 0.6458    | 0.4096 |
-| `title-weight-2`     | 0.6771    | 0.4137 |
-| `phrase-boost`       | 0.6667    | 0.4473 |
-| `touched-0.5`        | 0.6875    | 0.4457 |
-| `mix-title-phrase`   | 0.6875    | 0.4461 |
-| `mix-title-touched`  | 0.6875    | 0.4363 |
-| `mix-phrase-touched` | 0.6979    | 0.4653 |
-| `mix-all`            | 0.6979    | 0.4536 |
-
-The best single winner by Success@5, `touched-0.5`, is matched by `mix-title-phrase` and `mix-title-touched` and passed by one lookup (+0.0104) by `mix-phrase-touched` and `mix-all`; by RR@10, `mix-phrase-touched` is above every single winner (+0.0180 over `phrase-boost`), and adding the title weight to it (`mix-all`) lowers RR@10.
-
-### Graded pools (#8281 step B)
-
-The shown-pick labels count only the item the agent picked, from the output of the command it ran, so a system that puts a different but useful item first gets no credit. The judge `umbrela-haiku` (the UMBRELA prompt, `claude-haiku-5-5` at low effort through Anthropic's batch API, fixed sampling as the model takes no temperature, each grade with its rationale) graded the 2,859 pairs of the `lookup-search@dev` pool that had no label (each system's top 10) from 0 to 3 on 2026-12-16, for $0.51: 553 at 0, 1,638 at 1, 658 at 2 and 10 at 3, none failed. capricious makes a pair relevant at grade 2 or more, UMBRELA's cut, and keeps each shown pick relevant: 764 of the 2,955 pairs, a median of 7 per lookup, where the shown picks give 1. `capricious judge-check` ($0.02) graded the 83 shown picks of the pool with the same request: the judge grades 67.5% of them 2 or more and 97.6% 1 or more, and it ranks the 44 systems as the shown picks do with a Kendall tau of 0.78 on Success@5 and 0.60 on RR@10 (`output/agreements/lookup-search/dev/umbrela-haiku.json`). The grading of 2026-12-15 (bb25bc9), under the provider's default sampling and without rationales, graded only 39.8% of the shown picks 2 or more and is replaced; capricious 0.1.29 refuses its file. `lookup-similar@dev` is graded the same way: 780 pairs for $0.16 (140 at 0, 469 at 1, 151 at 2, 20 at 3), and the judge grades 95% of its 20 shown picks 2 or more, with a tau of 0.92 on Success@5.
-
-| system               | Success@5 | RR@10  | nDCG@10 |
-| -------------------- | --------- | ------ | ------- |
-| `any-word-windows`   | 0.9688    | 0.8305 | 0.6446  |
-| `title-weight-2`     | 0.9688    | 0.8242 | 0.6505  |
-| `phrase-boost`       | 0.9792    | 0.8340 | 0.6499  |
-| `touched-0.5`        | 0.9688    | 0.8039 | 0.6384  |
-| `mix-title-phrase`   | 0.9688    | 0.8320 | 0.6549  |
-| `mix-title-touched`  | 0.9688    | 0.7941 | 0.6429  |
-| `mix-phrase-touched` | 0.9792    | 0.8074 | 0.6400  |
-| `mix-all`            | 0.9688    | 0.7984 | 0.6428  |
-
-The screens' rule on the graded pools: fields fails (`title-weight-2`, Success@5 +0.0000 [-0.0313, 0.0313]), touched fails (`touched-0.5`, +0.0000), phrase passes (`phrase-boost`, +0.0104 [0.0000, 0.0313]), recency fails (`recency-7d`, -0.1250), and the combined screen passes with `mix-phrase-touched` (+0.0104 [0.0000, 0.0313]), the candidate of the shown-pick screen. `any-word-windows` already has a relevant item in its top 5 for 96.9% of the lookups, so each difference is one lookup. By RR@10, `phrase-boost` gains +0.0035 and `mix-phrase-touched` loses 0.023.
-
-A lookup is known-item search (Data), so the shown-pick verdicts stay the screen; the graded pools are the check of their bias. The two views now name the same candidate, `mix-phrase-touched`, by one lookup on each. The confirmation's candidate is picked again on both views when the confirmation starts.
+No result over the new datasets is recorded yet. The results over the old one, which had 96 keyword searches on `dev` with the opened item as the answer, are in git before 2026-12-24.
 
 ## Workers
 
-Run an evaluation with `--workers 4`. Each worker thread builds its own system, and the workers share one load of the index file (`docs/copied-from-memory-curator.md`).
-
-`lookup-search@dev`, 63 systems, on devbox (32 processors) on 2026-12-24, one run for each count and a second one for 1 worker. Every run gave the committed answers (#8141, #8142). "Queries" is the sum of `wallMs` in seconds, and "with builds" adds the build of each system:
-
-| Systems                               | 1 worker | 2 workers | 4 workers | 8 workers | 1 worker, again |
-| ------------------------------------- | -------: | --------: | --------: | --------: | --------------: |
-| `any-word*` (6), queries              |      5.0 |       2.7 |       2.1 |       2.4 |             4.8 |
-| signals and mixes (19), queries       |     36.7 |      19.1 |      14.4 |      19.9 |            33.7 |
-| `similar*` and `merged` (13), queries |     66.0 |      35.6 |      28.5 |      39.6 |            64.3 |
-| `search-k1-*` (19), queries           |      1.6 |       0.9 |       0.7 |       1.0 |             1.8 |
-| `search*` (6), queries                |      1.4 |       0.7 |       0.5 |       0.8 |             1.1 |
-| all (63), queries                     |    110.7 |      59.0 |      46.2 |      63.6 |           105.7 |
-| all (63), with builds                 |    171.3 |     118.3 |     107.1 |     128.8 |           164.1 |
-| the whole command                     |      183 |       165 |       156 |       183 |             175 |
-
-4 workers answer the queries fastest in every family, and 8 are slower than 4. The whole command gains less, because every system still builds for about a second and each worker has to start.
-
-The first run after a new version of elt builds the indexes again: about 30 s for each of the three window indexes. Time nothing in that run.
+Run a system with `--workers 4`. Each worker thread builds its own system, and the workers share one load of the index file (`docs/copied-from-memory-curator.md`). On 2026-12-24, on devbox with 32 processors, 4 workers answered fastest in every family and 8 were slower than 4 (#8141, over the old dataset).
 
 ## Why duplicate queries are titles
 

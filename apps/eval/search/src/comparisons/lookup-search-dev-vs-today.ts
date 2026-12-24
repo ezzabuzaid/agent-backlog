@@ -2,9 +2,9 @@ import type { Comparison } from '@capricious/cli';
 
 import evaluation from '../evaluations/lookup-search.ts';
 
-// #7515's rule for the lookups that ran list --search, on the dev half: the
-// item the agent opened ranks in the top 5 at least as often as under the
-// command the agent used. Exploratory here; the test half confirms once.
+// #7515's rule for the lookups that ran items list --query: a relevant item
+// ranks in the top 5 at least as often as under the command the agent used.
+// Exploratory on dev; test confirms once.
 export default {
   evaluation,
   split: 'dev',
@@ -12,8 +12,8 @@ export default {
     kind: 'many-to-one',
     baseline: 'search',
     changes: ['similar', 'merged'],
-    primary: 'Success@5',
-    secondaries: ['RR@10', 'Success@10', 'nDCG@10'],
+    primary: 'Success(rel=2)@5',
+    secondaries: ['RR(rel=2)@10', 'Success(rel=2)@10', 'nDCG@10'],
   },
   test: { resamples: 10_000, seed: 42 },
 } satisfies Comparison<typeof evaluation>;

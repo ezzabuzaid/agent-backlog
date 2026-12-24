@@ -6,7 +6,7 @@ import evaluation from '../evaluations/duplicate.ts';
 // items list --similar, rank the duplicate higher than similar does today?
 export default {
   evaluation,
-  split: 'test',
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',

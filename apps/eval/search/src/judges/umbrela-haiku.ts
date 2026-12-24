@@ -4,9 +4,8 @@ import type { Judge } from '@capricious/cli';
 import { Route, WaitForEnd } from '@zukhruf/batch';
 import { AnthropicTokenCounter } from '@zukhruf/batch/anthropic';
 
-// The judge of the lookup evaluations, whose shown-pick labels it checks
-// (#8281 step B). A judge run is a paid batch and needs Ezz's go each time
-// (AGENTS.md).
+// The judge of the lookup evaluations, whose collections ship no grades. A
+// judge run is a paid batch and needs Ezz's go each time (AGENTS.md).
 export default {
   prompt: new UmbrelaJudge(),
   sending: new WaitForEnd(

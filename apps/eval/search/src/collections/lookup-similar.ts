@@ -1,17 +1,15 @@
-import { CollectionLoader } from '@capricious/cli/collection';
+import { CollectionLoader, NoGrades } from '@capricious/cli/collection';
 import { HfDatasetLayout } from '@zukhruf/evals/ranking';
 
-import { lookupQuery } from '../search/lookup-query.ts';
-import { dataset, grades } from './agent-backlog.ts';
+import { searches } from './agent-backlog.ts';
 
-// The lookups that ran list --similar. dev is where the systems are compared
-// and a change is picked; test and fresh are held out by
-// decisions/lookup-similar-confirm.ts. fresh holds the lookups made after the
-// snapshot that every system was tuned on (#8214).
+// The lookups that ran items list --similar. The dataset ships no answers, so a
+// judge grades what the systems find. dev is where the systems are compared
+// and a change is picked; test is held out by
+// decisions/lookup-similar-confirm.ts.
 export default new CollectionLoader(
-  dataset,
-  (split) =>
-    new HfDatasetLayout({ subset: 'similar', split, queries: lookupQuery }),
-  grades,
-  { ignoreIdenticalIds: false, splits: ['dev', 'test', 'fresh'] },
+  searches,
+  (split) => new HfDatasetLayout({ subset: 'similar', split }),
+  new NoGrades(),
+  { ignoreIdenticalIds: false, splits: ['dev', 'test'] },
 );

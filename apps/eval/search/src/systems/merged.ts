@@ -18,7 +18,7 @@ import {
 } from '@zukhruf/retrieval/sqlite';
 import { wrapEmbeddingModel } from 'ai';
 
-import { indexCollection } from '../indexing/collection-index.ts';
+import { indexVectors } from '../indexing/collection-index.ts';
 import { fusedOrder } from '../search/fused-order.ts';
 
 const QUERY_INSTRUCTION =
@@ -31,7 +31,7 @@ export default async function merged(
   scope: AsyncDisposableStack,
   snapshot: string,
 ) {
-  const { database, contract, model, passageCount } = await indexCollection(
+  const { database, contract, model, passageCount } = await indexVectors(
     collection,
     scope,
     snapshot,

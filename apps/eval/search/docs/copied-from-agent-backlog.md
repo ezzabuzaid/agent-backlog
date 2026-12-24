@@ -14,18 +14,10 @@ The code moved here from retrieval-eval's `apps/agent-backlog` (#8172), where it
 The ids are strings, not numbers. Why: `systems/merged.ts` orders passage ids, `<document id>:0`, not item ids.
 
 **`packages/search/src/search-retrievers.ts` → each file of `systems/`.**
-The CLI's `searchRetrievers` wiring is spelled out in each system file, which builds only the retrievers it ranks with, in plain sight (Ezz, 2026-12-11): the same `SqlitePassageStore`, `SqliteKeywordIndex`, `AndMatch` or `OrMatch` BM25 retriever, `SqliteEmbeddingRetriever({ model, search: new MemoryExactSearch(new SqlitePassageVectors({ store, table })) })` with the same `QUERY_INSTRUCTION` middleware, where it searches by meaning (#8117, #8126), and `FusionRetriever` with the keys `meaning` and `words`. `WrappableModel` moved to `search/embedding-model.ts`. A fix to the CLI's `search-retrievers.ts` is mirrored in each system file that holds the part it changes.
-
-**`packages/search/src/embedding-model.ts` → `search/embedding-model.ts`.**
-
-- The same provider name (`llama.cpp`) and model (`Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0`).
-- The base URL is AGENT_BACKLOG_EMBEDDING_URL, else the Mac mini's router, as the promptfoo eval's `apps/eval/src/providers/backlog-search.ts` had it. There is no model that fails without a URL, and no `EmbeddingServerMissingError`.
-- `EMBEDDING_DIMENSIONS` (1024) is imported from `@agent-backlog/search`, not copied.
-
-Why: every system of this app embeds, so it always needs the server; the CLI's keyword search needs none.
+The CLI's `searchRetrievers` wiring is spelled out in each system file, which builds only the retrievers it ranks with, in plain sight (Ezz, 2026-12-11): the same `SqlitePassageStore`, `SqliteKeywordIndex`, `AndMatch` or `OrMatch` BM25 retriever, `SqliteEmbeddingRetriever({ model, search: new MemoryExactSearch(new SqlitePassageVectors({ store, table })) })` with the same `QUERY_INSTRUCTION` middleware, where it searches by meaning (#8117, #8126), and `FusionRetriever` with the keys `meaning` and `words`. The model is `embeddingModel` of `@agent-backlog/search`, no copy. A fix to the CLI's `search-retrievers.ts` is mirrored in each system file that holds the part it changes.
 
 **`apps/eval/search/src/startup.ts` → `startup.ts`.**
-The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems and `HF_TOKEN`, the devbox's Hugging Face login that reads the private dataset (#8811; the synthetic query generator moved to `apps/eval/dataset/src/synthetic/model.ts`, #8778, deleted on 2026-12-22), and exports the parsed `settings`; the `hf` CLI that downloads the dataset (`src/hf-download.ts`) reads `HF_TOKEN` from the environment itself.
+The same schema of AGENT_BACKLOG_EMBEDDING_URL, checked with `env.parse` as capricious's [`packages/cli/src/startup.ts`](https://github.com/ezzabuzaid/capricious/blob/main/packages/cli/src/startup.ts) checks its own, with no `ProcessEnv` declaration. It adds `OPENROUTER_API_KEY` for the reranking systems, and exports the parsed `settings`.
 
 **`packages/search/src/backlog-search.ts` (`searchIndex`) → `search/search-index.ts`.**
 
@@ -43,7 +35,7 @@ Why: the documents of a test collection have the columns of BEIR's corpus, not o
 - An `IterableSource` gives the corpus of the collection's `Topics` (its corpus and queries, as capricious 0.1.11 hands them to a system) as one snapshot stream, `full_refresh` and `overwrite_dedup`, not the backlog's changes since a version, `incremental` and `append_dedup`.
 - Each snapshot of a collection, chunking and tokenizer of its keyword index has its own file, `output/cache/elt/<snapshot>.<item or w<maxTokens>o<overlapTokens>>.<tokenize>.sqlite` (`unicode61` when the system names none), as Pyserini names an index `<corpus>.<representation>`, not `~/.agent-backlog/search.sqlite`.
 - Every vector, of a document and of a query, goes through the `ModelCacheStore` of `@zukhruf/model-middleware` over a `SqliteDatabase` of `@zukhruf/database` in `output/cache/model-cache.sqlite`, as the promptfoo eval's `apps/eval/src/providers/backlog-search.ts` kept its query vectors. A second collection of the same documents, and a second run, call the model for no text.
-- One `Pipeline.run()`, then the run fails unless the vectorizer's status view says `current` with no pending or failed row. Callers that index one file at once share that run in a `SingleFlight` ([copied-from-memory-curator.md](./copied-from-memory-curator.md)), where the CLI takes a `Mutex`, because a search there must see every write before it. There is no keyword pass, warning or fallback to words when the model does not answer: a snapshot does not change while a run reads it, and a failed embedding fails the run.
+- One `Pipeline.run()`, then the run fails unless the vectorizer's status view says `current` with no pending or failed row. `indexCollection`, for a search by words, gives the pipeline a model that sends nothing and counts only the rows of the passages. `indexVectors`, for a search by meaning, needs AGENT_BACKLOG_EMBEDDING_URL and counts the vectors too. Callers that index one file at once share that run in a `SingleFlight` ([copied-from-memory-curator.md](./copied-from-memory-curator.md)), where the CLI takes a `Mutex`, because a search there must see every write before it. There is no warning or fallback to words when the model does not answer: a snapshot does not change while a run reads it, and a failed embedding fails the run of a search by meaning.
 
 Why: a run indexes a fixed snapshot, and each system reads the index on the run's scope.
 

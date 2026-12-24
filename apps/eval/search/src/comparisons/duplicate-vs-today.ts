@@ -6,7 +6,7 @@ import evaluation from '../evaluations/duplicate.ts';
 // as today's fused path, items list --similar.
 export default {
   evaluation,
-  split: 'test',
+  split: 'dev',
   design: {
     kind: 'many-to-one',
     baseline: 'similar',
