@@ -39,8 +39,8 @@ async function create(
 
 const NO_PAGE = { next: null };
 
-test('items update with an option of another command fails with unknown_option and changes nothing', async () => {
-  await using home = await CLI.home();
+test('items update with an option of another command fails with unknown_option and changes nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const { id } = await create(home, alpha, 'keeps its fields');
   const inspect = ['items', 'inspect', String(id), '--json'];
@@ -82,11 +82,14 @@ test('items update with an option of another command fails with unknown_option a
       },
     })),
   );
-  assert.equal((await home.agentBacklog(alpha, inspect)).stdout, before.stdout);
+  assert.deepEqual(
+    (await home.agentBacklog(alpha, inspect)).json(),
+    before.json(),
+  );
 });
 
-test('items create without a title under --json fails with missing_value, names every missing input and files nothing', async () => {
-  await using home = await CLI.home();
+test('items create without a title under --json fails with missing_value, names every missing input and files nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const created = await home.agentBacklog(alpha, [
@@ -136,8 +139,8 @@ test('items create without a title under --json fails with missing_value, names 
   });
 });
 
-test('items delete under --json without --yes fails with confirmation_required and keeps the item', async () => {
-  await using home = await CLI.home();
+test('items delete under --json without --yes fails with confirmation_required and keeps the item', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const { id } = await create(home, alpha, 'still here');
 
@@ -176,8 +179,8 @@ test('items delete under --json without --yes fails with confirmation_required a
   assert.equal(inspected.status, 0, inspected.stderr);
 });
 
-test('items delete --dry-run plans the deletion and changes nothing; --yes deletes it and points at items list', async () => {
-  await using home = await CLI.home();
+test('items delete --dry-run plans the deletion and changes nothing; --yes deletes it and points at items list', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const { id } = await create(home, alpha, 'filed by mistake');
 
@@ -231,8 +234,8 @@ test('items delete --dry-run plans the deletion and changes nothing; --yes delet
   assert.deepEqual(gone.json(), { items: [], pagination: NO_PAGE });
 });
 
-test('items delete of an item that another item waits on fails with item_has_dependents and names the condition to remove', async () => {
-  await using home = await CLI.home();
+test('items delete of an item that another item waits on fails with item_has_dependents and names the condition to remove', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const first = await create(home, alpha, 'waited on');
   const second = await create(
@@ -278,8 +281,8 @@ test('items delete of an item that another item waits on fails with item_has_dep
   assert.equal(inspected.status, 0, inspected.stderr);
 });
 
-test('an unknown command fails with unknown_command and exit 2', async () => {
-  await using home = await CLI.home();
+test('an unknown command fails with unknown_command and exit 2', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const atRoot = await home.agentBacklog(alpha, ['bogus', '--json']);
@@ -311,8 +314,8 @@ test('an unknown command fails with unknown_command and exit 2', async () => {
   });
 });
 
-test('a command of the old grammar fails with unknown_command, runs nothing, and names the command that replaced it', async () => {
-  await using home = await CLI.home();
+test('a command of the old grammar fails with unknown_command, runs nothing, and names the command that replaced it', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const { id } = await create(home, alpha, 'stays open');
 
@@ -368,8 +371,8 @@ test('a command of the old grammar fails with unknown_command, runs nothing, and
   assert.equal(itemResult.parse(inspected.json()).item.status, 'open');
 });
 
-test('help --json lists every command with its operands, options, consent and result', async () => {
-  await using home = await CLI.home();
+test('help --json lists every command with its operands, options, consent and result', async (t) => {
+  await using home = await CLI.home(t.signal);
 
   const all = await home.agentBacklog(home.path, ['help', '--json']);
   const one = await home.agentBacklog(home.path, [
@@ -433,8 +436,8 @@ test('help --json lists every command with its operands, options, consent and re
   );
 });
 
-test('reads in a Git checkout that no write registered list nothing and register nothing', async () => {
-  await using home = await CLI.home();
+test('reads in a Git checkout that no write registered list nothing and register nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const createNext = {
     command:
@@ -487,8 +490,8 @@ test('reads in a Git checkout that no write registered list nothing and register
   });
 });
 
-test('a read outside a Git checkout without --repository fails with missing_repository', async () => {
-  await using home = await CLI.home();
+test('a read outside a Git checkout without --repository fails with missing_repository', async (t) => {
+  await using home = await CLI.home(t.signal);
   const plain = join(home.path, 'plain');
   await mkdir(plain);
 
@@ -513,8 +516,8 @@ test('a read outside a Git checkout without --repository fails with missing_repo
   );
 });
 
-test('an option of a command before the command name fails with unknown_option, while --json there runs the command', async () => {
-  await using home = await CLI.home();
+test('an option of a command before the command name fails with unknown_option, while --json there runs the command', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const { id } = await create(home, alpha, 'listed');
 
@@ -547,8 +550,8 @@ test('an option of a command before the command name fails with unknown_option, 
   );
 });
 
-test('an option without its value fails with missing_value, names the option and files nothing', async () => {
-  await using home = await CLI.home();
+test('an option without its value fails with missing_value, names the option and files nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const created = await home.agentBacklog(alpha, [
@@ -600,8 +603,8 @@ test('an option without its value fails with missing_value, names the option and
   });
 });
 
-test('items complete into itself, a missing item, two items, no item or an item that ended in it fails with its reason, and changes nothing', async () => {
-  await using home = await CLI.home();
+test('items complete into itself, a missing item, two items, no item or an item that ended in it fails with its reason, and changes nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const stays = String((await create(home, alpha, 'the original')).id);
   const ended = String((await create(home, alpha, 'filed twice')).id);
@@ -609,7 +612,7 @@ test('items complete into itself, a missing item, two items, no item or an item 
     home.agentBacklog(alpha, ['items', 'complete', ...args]);
   await complete(ended, '--duplicate-of', stays);
   const list = ['items', 'list', '--all', '--json'];
-  const before = (await home.agentBacklog(alpha, list)).stdout;
+  const before = (await home.agentBacklog(alpha, list)).json();
   const step = (...argv: string[]) => ({
     command: `agent-backlog ${argv.join(' ')}`,
     argv,
@@ -721,11 +724,11 @@ test('items complete into itself, a missing item, two items, no item or an item 
       },
     ],
   );
-  assert.equal((await home.agentBacklog(alpha, list)).stdout, before);
+  assert.deepEqual((await home.agentBacklog(alpha, list)).json(), before);
 });
 
-test('the help of items complete says when to use --duplicate-of and when --merged-into', async () => {
-  await using home = await CLI.home();
+test('the help of items complete says when to use --duplicate-of and when --merged-into', async (t) => {
+  await using home = await CLI.home(t.signal);
 
   const shown = await home.agentBacklog(home.path, [
     'items',
@@ -747,8 +750,8 @@ test('the help of items complete says when to use --duplicate-of and when --merg
   ]);
 });
 
-test('items delete of an item that others were completed into fails with item_has_dependents, names them, and deletes nothing', async () => {
-  await using home = await CLI.home();
+test('items delete of an item that others were completed into fails with item_has_dependents, names them, and deletes nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const stays = await create(home, alpha, 'stays');
   const first = await create(home, alpha, 'filed twice');

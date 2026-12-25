@@ -77,7 +77,7 @@ async function press(
 }
 
 test('explore shows the item that an item was completed into, reopens that item without its link, and marks another done', async (t) => {
-  await using home = await CLI.home();
+  await using home = await CLI.home(t.signal);
   const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   try {
     const [stays = 0, ended = 0] = ['the original', 'filed twice'].map(

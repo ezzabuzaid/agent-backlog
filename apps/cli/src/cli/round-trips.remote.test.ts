@@ -52,11 +52,11 @@ async function forward(
  * that records each request, and a Git checkout; `run` runs the CLI in that
  * checkout through the proxy and answers the paths it posted.
  */
-async function servedCheckout() {
+async function servedCheckout(signal: AbortSignal) {
   await using stack = new AsyncDisposableStack();
-  const home = stack.use(await CLI.home());
+  const home = stack.use(await CLI.home(signal));
   const checkout = await home.gitRepository('checkout');
-  const server = await startServer(home.env);
+  const server = await startServer(home.env, signal);
   stack.use(server.process);
   const posts: string[] = [];
   const proxy = stack.use(
@@ -124,8 +124,8 @@ async function itemWithUncheckedClean(
   return item;
 }
 
-test('items inspect sends one request, and one more that saves a stale check it ran', async () => {
-  await using served = await servedCheckout();
+test('items inspect sends one request, and one more that saves a stale check it ran', async (t) => {
+  await using served = await servedCheckout(t.signal);
   const item = await itemWithUncheckedClean(served);
 
   const stale = await served.run(['items', 'inspect', String(item.id)]);
@@ -139,8 +139,8 @@ test('items inspect sends one request, and one more that saves a stale check it 
   assert.deepEqual(warm.posts, ['/backlog/views/item']);
 });
 
-test('items list sends one request, and one more that saves a stale check it ran', async () => {
-  await using served = await servedCheckout();
+test('items list sends one request, and one more that saves a stale check it ran', async (t) => {
+  await using served = await servedCheckout(t.signal);
   await itemWithUncheckedClean(served);
 
   const stale = await served.run(['items', 'list']);
@@ -161,8 +161,8 @@ test('items list sends one request, and one more that saves a stale check it ran
   assert.deepEqual(words.posts, ['/backlog/views/snapshot']);
 });
 
-test('conditions list sends one request, and one more that saves a stale check it ran', async () => {
-  await using served = await servedCheckout();
+test('conditions list sends one request, and one more that saves a stale check it ran', async (t) => {
+  await using served = await servedCheckout(t.signal);
   await itemWithUncheckedClean(served);
 
   const stale = await served.run(['conditions', 'list']);
@@ -181,8 +181,8 @@ test('conditions list sends one request, and one more that saves a stale check i
   assert.deepEqual(warm.posts, ['/backlog/views/snapshot']);
 });
 
-test('ready sends one request, and a second with the stale check it ran', async () => {
-  await using served = await servedCheckout();
+test('ready sends one request, and a second with the stale check it ran', async (t) => {
+  await using served = await servedCheckout(t.signal);
   const item = await itemWithUncheckedClean(served);
 
   const stale = await served.run(['ready']);
@@ -203,8 +203,8 @@ test('ready sends one request, and a second with the stale check it ran', async 
   assert.deepEqual(warm.posts, ['/backlog/views/ready']);
 });
 
-test('items create sends one request, and one more that saves the check of a new clean condition', async () => {
-  await using served = await servedCheckout();
+test('items create sends one request, and one more that saves the check of a new clean condition', async (t) => {
+  await using served = await servedCheckout(t.signal);
   const create = ['items', 'create', '--kind', 'feature', '--work-type'];
 
   const warm = await served.run([
@@ -236,8 +236,8 @@ test('items create sends one request, and one more that saves the check of a new
   assert.equal(inspectedItemResult.parse(stale.json()).item.readiness, 'ready');
 });
 
-test('conditions add sends one request, and one more that saves the check of an added clean condition', async () => {
-  await using served = await servedCheckout();
+test('conditions add sends one request, and one more that saves the check of an added clean condition', async (t) => {
+  await using served = await servedCheckout(t.signal);
   const created = await served.run([
     'items',
     'create',
@@ -277,8 +277,8 @@ test('conditions add sends one request, and one more that saves the check of an 
   );
 });
 
-test('a command that wrote an item shows its link and succeeds when only the read of the other item fails, and items delete reads that item before the removal', async () => {
-  await using served = await servedCheckout();
+test('a command that wrote an item shows its link and succeeds when only the read of the other item fails, and items delete reads that item before the removal', async (t) => {
+  await using served = await servedCheckout(t.signal);
   const [stays = 0, ended = 0] = [
     await served.run([
       ...['items', 'create', '--title', 'the original'],

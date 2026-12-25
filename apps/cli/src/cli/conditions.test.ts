@@ -48,8 +48,8 @@ function firstCondition(item: InspectedItem) {
   return condition;
 }
 
-test('removing a mistaken blocked-by condition makes its item ready and lets the reverse condition in (#8707, #8253)', async () => {
-  await using home = await CLI.home();
+test('removing a mistaken blocked-by condition makes its item ready and lets the reverse condition in (#8707, #8253)', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const first = await create(home, alpha, 'should wait');
   const second = await create(
@@ -128,8 +128,8 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
   );
 });
 
-test('removing an answered decision needs --yes, because it holds the answer, and then removes it', async () => {
-  await using home = await CLI.home();
+test('removing an answered decision needs --yes, because it holds the answer, and then removes it', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const item = await create(home, alpha, 'asks', '--question', 'Now or later?');
   const decision = firstCondition(item);
@@ -202,8 +202,8 @@ test('removing an answered decision needs --yes, because it holds the answer, an
   assert.deepEqual((await inspect(home, alpha, item.id)).conditions, []);
 });
 
-test('conditions remove --dry-run plans the removal and changes nothing', async () => {
-  await using home = await CLI.home();
+test('conditions remove --dry-run plans the removal and changes nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const item = await create(
     home,
@@ -249,8 +249,8 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
   );
 });
 
-test('conditions resolve of a blocked-by condition fails with condition_checked_by_tool and names conditions remove', async () => {
-  await using home = await CLI.home();
+test('conditions resolve of a blocked-by condition fails with condition_checked_by_tool and names conditions remove', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const blocker = await create(home, alpha, 'blocker');
   const blocked = await create(
@@ -296,8 +296,8 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
   assert.equal((await inspect(home, alpha, blocked.id)).readiness, 'waiting');
 });
 
-test('conditions remove of a condition that does not exist fails with condition_not_found', async () => {
-  await using home = await CLI.home();
+test('conditions remove of a condition that does not exist fails with condition_not_found', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const removed = await home.agentBacklog(alpha, [
@@ -327,8 +327,8 @@ test('conditions remove of a condition that does not exist fails with condition_
   );
 });
 
-test('a second question on an item whose first is not answered names the open decision and the command that answers it', async () => {
-  await using home = await CLI.home();
+test('a second question on an item whose first is not answered names the open decision and the command that answers it', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const item = await create(
     home,

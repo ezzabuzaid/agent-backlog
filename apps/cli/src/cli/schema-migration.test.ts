@@ -676,8 +676,8 @@ const ids = (run: CliRun) =>
     .items.map((item) => item.id)
     .sort((left, right) => left - right);
 
-test('a schema-4 backlog opens as schema 11 with its items, their ids and their search', async () => {
-  await using home = await CLI.home();
+test('a schema-4 backlog opens as schema 11 with its items, their ids and their search', async (t) => {
+  await using home = await CLI.home(t.signal);
   await schema4Backlog(home.path);
   const alpha = await home.gitRepository('alpha');
 
@@ -728,8 +728,8 @@ async function schema6Backlog(home: string) {
   `);
 }
 
-test('a schema-6 backlog opens as schema 11 with its items and no session events, and records the writes of a session after', async () => {
-  await using home = await CLI.home();
+test('a schema-6 backlog opens as schema 11 with its items and no session events, and records the writes of a session after', async (t) => {
+  await using home = await CLI.home(t.signal);
   await schema6Backlog(home.path);
   const alpha = await home.gitRepository('alpha');
 
@@ -793,8 +793,8 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
   );
 });
 
-test('after a schema-4 backlog opens, its changes give every old item, then each later write and delete after them', async () => {
-  await using home = await CLI.home();
+test('after a schema-4 backlog opens, its changes give every old item, then each later write and delete after them', async (t) => {
+  await using home = await CLI.home(t.signal);
   const directory = await schema4Backlog(home.path);
   const alpha = await home.gitRepository('alpha');
   await home.agentBacklog(alpha, ['items', 'list', '--all', '--json']);
@@ -846,8 +846,8 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
   assert.deepEqual(changes(later.at(-1)?.version ?? null), []);
 });
 
-test('sessions that wait on a write lock to open a schema-4 backlog all succeed', async () => {
-  await using home = await CLI.home();
+test('sessions that wait on a write lock to open a schema-4 backlog all succeed', async (t) => {
+  await using home = await CLI.home(t.signal);
   const directory = await schema4Backlog(home.path);
   const alpha = await home.gitRepository('alpha');
   const reads = join(home.path, 'schema-reads');
@@ -949,8 +949,8 @@ async function schema7Backlog(home: string, gitCommonDirectory: string) {
   `);
 }
 
-test('a schema-7 backlog opens as schema 11 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
-  await using home = await CLI.home();
+test('a schema-7 backlog opens as schema 11 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   await schema7Backlog(home.path, join(alpha, '.git'));
 
@@ -1096,8 +1096,8 @@ test('a schema-7 backlog opens as schema 11 with one id for each condition acros
   );
 });
 
-test('after a schema-7 backlog opens, an until condition is met by its new id, its old id names no condition, and a new item does not take the id of the removed last item', async () => {
-  await using home = await CLI.home();
+test('after a schema-7 backlog opens, an until condition is met by its new id, its old id names no condition, and a new item does not take the id of the removed last item', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   await schema7Backlog(home.path, join(alpha, '.git'));
 
@@ -1145,8 +1145,8 @@ test('after a schema-7 backlog opens, an until condition is met by its new id, i
   assert.equal(itemResult.parse(added.json()).item.id, 10);
 });
 
-test('an item added after the greatest item is removed does not take its id', async () => {
-  await using home = await CLI.home();
+test('an item added after the greatest item is removed does not take its id', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const add = async (title: string): Promise<number> => {
     const added = await home.agentBacklog(alpha, [
@@ -1177,8 +1177,8 @@ test('an item added after the greatest item is removed does not take its id', as
   assert.equal(next, removed + 1);
 });
 
-test('a condition added after the greatest condition is removed with its item does not take its id', async () => {
-  await using home = await CLI.home();
+test('a condition added after the greatest condition is removed with its item does not take its id', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const addWaiting = async (title: string) => {
     const added = await home.agentBacklog(alpha, [
@@ -1239,8 +1239,8 @@ async function schema8Backlog(home: string, gitCommonDirectory: string) {
   return directory;
 }
 
-test('a schema-8 backlog opens as schema 11 with its session events in their order, and a condition removed after it leaves its event and frees its item', async () => {
-  await using home = await CLI.home();
+test('a schema-8 backlog opens as schema 11 with its session events in their order, and a condition removed after it leaves its event and frees its item', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const directory = await schema8Backlog(home.path, join(alpha, '.git'));
 
@@ -1369,8 +1369,8 @@ async function schema9Backlog(home: string, gitCommonDirectory: string) {
   return directory;
 }
 
-test('a schema-9 backlog opens as schema 11 with no filed text for its items, also after an update, and with the filed text of an item filed after', async () => {
-  await using home = await CLI.home();
+test('a schema-9 backlog opens as schema 11 with no filed text for its items, also after an update, and with the filed text of an item filed after', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const directory = await schema9Backlog(home.path, join(alpha, '.git'));
 
@@ -1430,8 +1430,8 @@ test('a schema-9 backlog opens as schema 11 with no filed text for its items, al
   );
 });
 
-test('a schema-10 backlog opens as schema 11 with its items, their filed text and no link, and a done item of it can then be completed into another', async () => {
-  await using home = await CLI.home();
+test('a schema-10 backlog opens as schema 11 with its items, their filed text and no link, and a done item of it can then be completed into another', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const directory = join(home.path, '.agent-backlog');
   await mkdir(directory);

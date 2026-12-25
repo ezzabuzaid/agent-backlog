@@ -15,8 +15,8 @@ const CLI = new TestedCli(import.meta.url);
  */
 const SILENT_ORIGIN = 'http://127.0.0.1:1';
 
-test('a command with AGENT_BACKLOG_URL where no server answers fails with one network_error line, and opens no local database', async () => {
-  await using home = await CLI.home();
+test('a command with AGENT_BACKLOG_URL where no server answers fails with one network_error line, and opens no local database', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const { status, stdout, stderr } = await home.agentBacklog(
@@ -44,12 +44,12 @@ test('a command with AGENT_BACKLOG_URL where no server answers fails with one ne
   });
 });
 
-test('serve prints its URL on stdout and Ready on it on stderr, answers the commands there, and stops on SIGTERM', async () => {
-  await using home = await CLI.home();
+test('serve prints its URL on stdout and Ready on it on stderr, answers the commands there, and stops on SIGTERM', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   await using server = await home
     .command(home.path, ['serve', '--port', '0'])
-    .start({ stdin: 'ignore', stderr: 'stream' });
+    .start({ stdin: 'ignore', stderr: 'stream', signal: t.signal });
   let line = '';
   for await (const first of server.lines()) {
     line = first;

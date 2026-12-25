@@ -30,9 +30,15 @@ export class TestedCli {
     );
   }
 
-  async home(): Promise<CliHome> {
+  /**
+   * A new HOME. An abort of `signal` stops each command that the HOME runs. A
+   * test gives its `t.signal`: at its time limit the command that it awaits
+   * then rejects, so the test ends and removes the HOME.
+   */
+  async home(signal: AbortSignal): Promise<CliHome> {
     return new CliHome(
       this.#script,
+      signal,
       await new TemporaryFiles().directory('agent-backlog-cli-'),
     );
   }
@@ -44,6 +50,7 @@ export class TestedCli {
  */
 export class CliHome implements AsyncDisposable {
   readonly #script: string;
+  readonly #signal: AbortSignal;
   readonly #folder: TemporaryDirectory;
   readonly path: string;
   /**
@@ -53,8 +60,9 @@ export class CliHome implements AsyncDisposable {
    */
   readonly env: Environment;
 
-  constructor(script: string, folder: TemporaryDirectory) {
+  constructor(script: string, signal: AbortSignal, folder: TemporaryDirectory) {
     this.#script = script;
+    this.#signal = signal;
     this.#folder = folder;
     this.path = folder.path;
     this.env = {
@@ -89,7 +97,10 @@ export class CliHome implements AsyncDisposable {
     args: readonly string[],
     env?: Environment,
   ): Promise<CliRun> {
-    return new CliRun(args, await this.command(cwd, args, env).run());
+    const run = await this.command(cwd, args, env).run({
+      signal: this.#signal,
+    });
+    return new CliRun(args, run);
   }
 
   async git(cwd: string, args: readonly string[]): Promise<void> {
@@ -97,7 +108,7 @@ export class CliHome implements AsyncDisposable {
       cwd,
       env: this.env,
       clock: globalThis,
-    }).run();
+    }).run({ signal: this.#signal });
     if (run.exitCode !== 0) throw new ExitError(`git ${args.join(' ')}`, run);
   }
 

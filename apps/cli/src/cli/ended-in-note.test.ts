@@ -7,8 +7,8 @@ import { TestedCli } from '../testing/tested-cli.ts';
 // The CLI reads the note itself, so this file has no run through the server.
 const CLI = new TestedCli(import.meta.url);
 
-test('items complete advises a link for a description that says its item ended in another, and for no denial, mention, note about another item, possessive or note that names the item itself', async () => {
-  await using home = await CLI.home();
+test('items complete advises a link for a description that says its item ended in another, and for no denial, mention, note about another item, possessive or note that names the item itself', async (t) => {
+  await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
   const run = async (...args: string[]) => {
     const ended = await home.agentBacklog(beta, [...args, '--json']);

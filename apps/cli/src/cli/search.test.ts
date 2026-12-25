@@ -26,8 +26,8 @@ async function add(home: CliHome, cwd: string, title: string) {
   return itemResult.parse(added.json()).item.id;
 }
 
-test('items list --query lists the items of the search index with their filters', async () => {
-  await using home = await CLI.home();
+test('items list --query lists the items of the search index with their filters', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
   const inAlpha = await add(
@@ -70,8 +70,8 @@ test('items list --query lists the items of the search index with their filters'
   );
 });
 
-test('items list --similar with no key, or an empty one, exits 2 and names OPENROUTER_API_KEY, and --query still finds the item', async () => {
-  await using home = await CLI.home();
+test('items list --similar with no key, or an empty one, exits 2 and names OPENROUTER_API_KEY, and --query still finds the item', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const item = await add(home, alpha, 'session ends after token expiry');
 
@@ -116,8 +116,8 @@ test('items list --similar with no key, or an empty one, exits 2 and names OPENR
   assert.deepEqual(byWords, [[item], [item]]);
 });
 
-test('items list refuses --query with --similar and --limit below 1, and -n alone limits the list', async () => {
-  await using home = await CLI.home();
+test('items list refuses --query with --similar and --limit below 1, and -n alone limits the list', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const both = await home.agentBacklog(alpha, [
@@ -154,8 +154,8 @@ test('items list refuses --query with --similar and --limit below 1, and -n alon
   assert.match(zero.stderr, /--limit takes a positive whole number; got "0"\./);
 });
 
-test('items list --query lists the best match first', async () => {
-  await using home = await CLI.home();
+test('items list --query lists the best match first', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const medium = await add(
     home,
@@ -183,8 +183,8 @@ test('items list --query lists the best match first', async () => {
   );
 });
 
-test('items list --item lists the items of the ids in any repository and status, as items list --json prints them, and leaves out ids that do not exist', async () => {
-  await using home = await CLI.home();
+test('items list --item lists the items of the ids in any repository and status, as items list --json prints them, and leaves out ids that do not exist', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
   const inAlpha = await add(home, alpha, 'flaky reaper on CI');
@@ -227,8 +227,8 @@ test('items list --item lists the items of the ids in any repository and status,
   );
 });
 
-test('items list --item with an existing and a missing ID exits 0 and lists only the existing item, as a consumer that reads a missing ID as not found expects', async () => {
-  await using home = await CLI.home();
+test('items list --item with an existing and a missing ID exits 0 and lists only the existing item, as a consumer that reads a missing ID as not found expects', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const existing = await add(home, alpha, 'an item that exists');
 
@@ -259,8 +259,8 @@ test('items list --item with an existing and a missing ID exits 0 and lists only
   );
 });
 
-test('items list --item keeps only the ids within --repository and --status', async () => {
-  await using home = await CLI.home();
+test('items list --item keeps only the ids within --repository and --status', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
   const openInAlpha = await add(home, alpha, 'flaky reaper on CI');
@@ -307,8 +307,8 @@ test('items list --item keeps only the ids within --repository and --status', as
   );
 });
 
-test('items list --item with an id that is no positive whole number, a search or --session fails with one invalid_arguments line on stderr', async () => {
-  await using home = await CLI.home();
+test('items list --item with an id that is no positive whole number, a search or --session fails with one invalid_arguments line on stderr', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
 
   const notAnId = await home.agentBacklog(alpha, [
@@ -373,8 +373,8 @@ test('items list --item with an id that is no positive whole number, a search or
   );
 });
 
-test('items list --json exits quietly with 141 when its reader closes the pipe early', async () => {
-  await using home = await CLI.home();
+test('items list --json exits quietly with 141 when its reader closes the pipe early', async (t) => {
+  await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   await add(home, alpha, 'a pipe reader that stops early');
 
@@ -386,7 +386,11 @@ test('items list --json exits quietly with 141 when its reader closes the pipe e
     '--all',
     '--json',
   ]);
-  const child = spawn(file, args, { cwd: alpha, env: home.env });
+  const child = spawn(file, args, {
+    cwd: alpha,
+    env: home.env,
+    signal: t.signal,
+  });
   child.stdout.destroy();
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {

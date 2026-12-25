@@ -118,8 +118,8 @@ function readyIds(entries: ListedItem[]) {
     .map((entry) => entry.id);
 }
 
-test('an item with no conditions is ready, and an item blocked by an open item waits until that item is done', async () => {
-  await using home = await CLI.home();
+test('an item with no conditions is ready, and an item blocked by an open item waits until that item is done', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const blocker = itemIn(await home.agentBacklog(repo, add('blocker')));
   const blocked = itemIn(
@@ -146,8 +146,8 @@ test('an item with no conditions is ready, and an item blocked by an open item w
   assert.deepEqual(readyIds(after), [blocked.id]);
 });
 
-test('an item blocked by two open items waits until both are done', async () => {
-  await using home = await CLI.home();
+test('an item blocked by two open items waits until both are done', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const first = itemIn(await home.agentBacklog(repo, add('first')));
   const second = itemIn(await home.agentBacklog(repo, add('second')));
@@ -198,8 +198,8 @@ test('an item blocked by two open items waits until both are done', async () => 
   assert.equal(bothDone.readiness, 'ready');
 });
 
-test('a blocked-by condition that closes a cycle is refused and stores nothing', async () => {
-  await using home = await CLI.home();
+test('a blocked-by condition that closes a cycle is refused and stores nothing', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const first = itemIn(await home.agentBacklog(repo, add('first')));
   const second = itemIn(
@@ -239,8 +239,8 @@ test('a blocked-by condition that closes a cycle is refused and stores nothing',
   assert.equal(shown.readiness, 'ready');
 });
 
-test('a published condition is met when npm has a version in the range, and not met when it has none or no such package', async () => {
-  await using home = await CLI.home();
+test('a published condition is met when npm has a version in the range, and not met when it has none or no such package', async (t) => {
+  await using home = await CLI.home(t.signal);
   await using registry = await fakeRegistry({
     '@fake/pkg': ['1.0.0', '1.2.0'],
   });
@@ -286,8 +286,8 @@ test('a published condition is met when npm has a version in the range, and not 
   );
 });
 
-test('a published check that npm cannot answer is unknown, ready shows it apart, and ready reuses the stored answer within its window', async () => {
-  await using home = await CLI.home();
+test('a published check that npm cannot answer is unknown, ready shows it apart, and ready reuses the stored answer within its window', async (t) => {
+  await using home = await CLI.home(t.signal);
   await using registry = await fakeRegistry({ '@fake/broken': 500 });
   const repo = await home.gitRepository('repo');
   const item = itemIn(
@@ -325,8 +325,8 @@ test('a published check that npm cannot answer is unknown, ready shows it apart,
   );
 });
 
-test('a clean condition waits while a matching file is changed or new, ignores files outside its glob, and a new condition is met once they are committed', async () => {
-  await using home = await CLI.home();
+test('a clean condition waits while a matching file is changed or new, ignores files outside its glob, and a new condition is met once they are committed', async (t) => {
+  await using home = await CLI.home(t.signal);
   const held = await home.gitRepository('held');
   const repo = await home.gitRepository('repo');
   await register(home, held);
@@ -363,8 +363,8 @@ test('a clean condition waits while a matching file is changed or new, ignores f
   assert.equal(afterCommit.readiness, 'ready');
 });
 
-test('a clean condition on a repository whose checkout is gone is unknown, not met', async () => {
-  await using home = await CLI.home();
+test('a clean condition on a repository whose checkout is gone is unknown, not met', async (t) => {
+  await using home = await CLI.home(t.signal);
   const gone = await home.gitRepository('gone');
   const repo = await home.gitRepository('repo');
   await register(home, gone);
@@ -378,8 +378,8 @@ test('a clean condition on a repository whose checkout is gone is unknown, not m
   assert.equal(item.conditions[0]?.state, 'unknown');
 });
 
-test('an until condition waits until someone marks it met, and keeps the note', async () => {
-  await using home = await CLI.home();
+test('an until condition waits until someone marks it met, and keeps the note', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const item = itemIn(
     await home.agentBacklog(
@@ -418,8 +418,8 @@ test('an until condition waits until someone marks it met, and keeps the note', 
   });
 });
 
-test('an until condition marked met a second time is refused and keeps the first note', async () => {
-  await using home = await CLI.home();
+test('an until condition marked met a second time is refused and keeps the first note', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const item = itemIn(
     await home.agentBacklog(repo, add('extract', '--event', 'a third copy')),
@@ -504,8 +504,8 @@ test('a blocked-by condition on an item that does not exist is refused as not fo
   }
 });
 
-test('a decision waits among the open decisions until the user answers, and the answer is kept word for word', async () => {
-  await using home = await CLI.home();
+test('a decision waits among the open decisions until the user answers, and the answer is kept word for word', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const item = itemIn(await home.agentBacklog(repo, add('clock')));
   const answer = '  Backlog, "not now" — after #12  ';
@@ -570,8 +570,8 @@ test('a decision waits among the open decisions until the user answers, and the 
   assert.deepEqual(queueAfter, []);
 });
 
-test('ready marks the items that became ready since the last ready', async () => {
-  await using home = await CLI.home();
+test('ready marks the items that became ready since the last ready', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const free = itemIn(await home.agentBacklog(repo, add('free')));
   const held = itemIn(
@@ -605,8 +605,8 @@ test('ready marks the items that became ready since the last ready', async () =>
   );
 });
 
-test('items list shows the readiness of every item and hides none, done items included', async () => {
-  await using home = await CLI.home();
+test('items list shows the readiness of every item and hides none, done items included', async (t) => {
+  await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
   const done = itemIn(await home.agentBacklog(repo, add('done')));
   const waiting = itemIn(
@@ -636,8 +636,8 @@ test('items list shows the readiness of every item and hides none, done items in
   );
 });
 
-test('doctor reports a missing package, an unreadable checkout, a condition not met after 30 days, and trigger prose without a condition', async () => {
-  await using home = await CLI.home();
+test('doctor reports a missing package, an unreadable checkout, a condition not met after 30 days, and trigger prose without a condition', async (t) => {
+  await using home = await CLI.home(t.signal);
   await using registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
   const repo = await home.gitRepository('repo');
   const gone = await home.gitRepository('gone');
@@ -724,8 +724,8 @@ test('doctor reports a missing package, an unreadable checkout, a condition not 
   );
 });
 
-test('removing a met published condition leaves readiness to the conditions that remain (#8736)', async () => {
-  await using home = await CLI.home();
+test('removing a met published condition leaves readiness to the conditions that remain (#8736)', async (t) => {
+  await using home = await CLI.home(t.signal);
   await using registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
   const repo = await home.gitRepository('repo');
   const item = itemIn(
