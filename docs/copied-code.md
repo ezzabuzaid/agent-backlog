@@ -112,7 +112,7 @@ Interim rule: until zukhruf #9642 closes, make each change of a layout block in 
 
 Source: `apps/eval/dataset-builder/src/gold/duplicates/queries.ts` and `qrels.ts`, the views of the subset `duplicate`. Copies: `merged-later-queries.ts` and `merged-later-qrels.ts` in the same folder, the views of the subset `merged-later`, made 2026-12-25 for #9550.
 
-The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed, `kept` and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `note_kind`, `taken_over` in place of `same_work`, the name of the view, and the descriptions that name the subset or the kind.
+The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed, `kept` and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `kind`, `merged` in place of `duplicate`, the name of the view, and the descriptions that name the subset or the kind.
 
 The copies exist because each subset needs its own queries and qrels: `Subset` takes views and no filter, and a draft stops on a query with no answer in its subset. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10338 holds the trigger, a third consumer.
 
@@ -163,3 +163,11 @@ The different parts:
 - The source is SQL over the whole backlog, and the copy is two regular expressions over one description.
 
 The copy exists because the CLI must not import an evaluation app, and the source is a view that elt runs. On the 9,738 items of 2026-12-25 both name the same item in the same 65 descriptions. Interim rule: mirror every change of the phrases or the guards in both files and name both files in the commit. Backlog #10538 holds the trigger, a third consumer.
+
+## C30: the SQL of a backlog store at schema 9
+
+Source: `apps/cli/src/cli/schema-migration.test.ts`, `SCHEMA_9_SQL` with the `SCHEMA_8_SQL` in it. Copy: `apps/eval/dataset-builder/test/backlog-schema-9.sql`, made 2026-12-25 for #9808 from the `schema.ts` before ab9d105.
+
+The same parts: each table, index, view and trigger of the schema, and `user_version` 9. Both make the same 41 rows of `sqlite_schema`, but for white space. The different parts: the copy is a file that the `sqlite3` program reads, since a test of that project imports neither a database library nor a file; the source makes `item_events` as schema 8 had it, drops it and makes it again; and each test adds its own items.
+
+The copy exists because an item that the store of today files has a record of its text, so only an older store holds an item without one. Interim rule: a past schema does not change, so a difference between the two is a mistake; correct it in both files and name both in the commit. When the store no longer migrates from schema 9, delete both. The trigger is a third test that needs an older store: then the older schemas get one home.

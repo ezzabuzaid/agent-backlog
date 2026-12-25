@@ -84,8 +84,9 @@ const second = (folder: string) =>
 const work = (folder: string) =>
   `Fix: (1) ${first(folder)}; (2) ${second(folder)}; (3) close the file.`;
 
-// Each ticket by its id, with the text that it was filed with.
-const tickets = {
+// Each ticket by its id, with the text that it was filed with. These were filed
+// before the backlog kept that text.
+const oldTickets = {
   1: { title: 'Keep the nightly import alive', description: work('invoice') },
   2: { title: 'Stop the token from leaking', description: work('badge') },
   3: { title: 'Move the docs to one site', description: work('manual') },
@@ -123,6 +124,9 @@ const tickets = {
     title: 'Try an upload twice',
     description: 'Wait a second.\nThen send it again.',
   },
+};
+
+const newTickets = {
   17: { title: 'Close the release', description: 'Folded into #13' },
   18: {
     title: 'Name each queue',
@@ -165,7 +169,11 @@ const tickets = {
   // The last ticket that the draw covers, and the first after it.
   10415: { title: 'Widen the sidebar', description: work('compass') },
   10416: { title: 'Widen the margin', description: work('lantern') },
+  10417: { title: 'Save the draft', description: 'Save it on each key.' },
+  10418: { title: 'Keep the draft', description: 'Keep it on each key.' },
 };
+
+const tickets = { ...oldTickets, ...newTickets };
 
 // Tickets 27 to 96 are 28 on dev and 42 on test, so each side has more than 20.
 const titleTicket = (index: number) => ({
@@ -207,7 +215,29 @@ test('the published pairs for the check of a judge', async (t) => {
     );
     await utimes(file, modified, modified);
   };
-  const store = new BacklogRepository(join(home.path, '.agent-backlog'));
+  const backlog = join(home.path, '.agent-backlog');
+  await mkdir(backlog);
+  // No operation of today's store files a ticket without a record of its text,
+  // so the old tickets come in a store of schema 9, which the product migrates.
+  const oldStore = await new Command(
+    'sqlite3',
+    ['-bail', join(backlog, 'backlog.sqlite')],
+    {
+      cwd: home.path,
+      env: { HOME: home.path, PATH: process.env['PATH'] },
+      clock: globalThis,
+    },
+  ).run({
+    input: `${await readFile(join(import.meta.dirname, 'backlog-schema-9.sql'), 'utf8')}
+      INSERT INTO repositories (id, name, git_common_directory)
+      VALUES (1, 'agent-backlog', '/work/agent-backlog/.git');
+      INSERT INTO backlog_items (id, repository_id, title, description, kind, work_type, created_at_ms, updated_at_ms)
+      SELECT key, 1, value ->> 'title', value ->> 'description', 'feature', 'change', filed.at_ms, filed.at_ms
+      FROM json_each('${JSON.stringify(oldTickets).replaceAll("'", "''")}')
+      JOIN (SELECT unixepoch('2026-12-20T09:05:00Z') * 1000 AS at_ms) AS filed;`,
+  });
+  assert.equal(oldStore.exitCode, 0, oldStore.output);
+  const store = new BacklogRepository(backlog);
   const filedAt = new Map<string, string>();
   const agentBacklog = {
     name: 'agent-backlog',
@@ -222,8 +252,8 @@ test('the published pairs for the check of a judge', async (t) => {
     // The store counts the ids up, also over a removed ticket, so a ticket gets
     // its id after a filler for each id that is free below it.
     store.write(() => {
-      let filed = 0;
-      for (const [id, ticket] of Object.entries(tickets)) {
+      let filed = Object.keys(oldTickets).length;
+      for (const [id, ticket] of Object.entries(newTickets)) {
         while (filed < Number(id) - 1) {
           filed = store.create(agentBacklog, { title: 'Filler', ...asked }).id;
           store.remove(filed);
@@ -243,14 +273,26 @@ test('the published pairs for the check of a judge', async (t) => {
     store.update(11, { description: `${work('envelope')}\nDuplicate of #10` });
     store.update(12, { description: 'By score, then by age.' });
     store.update(16, { description: 'Wait a second.\nDuplicate of #10' });
+    store.update(18, {
+      description: `${tickets[18].description}\nDone: each has one.`,
+    });
+    store.update(10417, {
+      title: 'Save the form',
+      description: 'Done: it saves.',
+      repositoryId: store.get(27).repositoryId,
+    });
+    // To close a ticket is a change of it, so an old one that has a note needs its
+    // filing command below: it no longer reads as never changed.
+    for (const id of [11, 14, 15, 16, 17]) store.complete(id);
+    store.complete(10418, { kind: 'duplicate', itemId: 10417 });
     for (const { id, createdAtMs } of store.list())
       filedAt.set(String(id), new Date(createdAtMs).toISOString());
     await writeSession(
       '7f1c2a90-0000-4000-8000-0000000000d5',
       store.get(1).createdAtMs - 10,
-      [tickets[2], tickets[3], tickets[4], tickets[11], tickets[16]].map(
-        (ticket) =>
-          `agent-backlog items create --title "${ticket.title}" --description "${ticket.description}"`,
+      ([2, 3, 4, 11, 14, 15, 16] as const).map(
+        (id) =>
+          `agent-backlog items create --title "${tickets[id].title}" --description "${tickets[id].description}"`,
       ),
     );
     // Neither command filed ticket 5: one ran half an hour before it was filed,
@@ -362,7 +404,7 @@ test('the published pairs for the check of a judge', async (t) => {
   );
 
   await t.test(
-    'only a ticket whose whole filed text is proven, that is in no known pair and that lists two unlike steps of work, gives pairs with a step, and it is read as it was filed, in the repository of today',
+    'only a ticket whose whole filed text is recorded or proven, that is in no known pair and that lists two unlike steps of work, gives pairs with a step, and it is read as it was filed, in the repository of today when nothing recorded its filing',
     () => {
       assert.deepEqual(
         Object.fromEntries(
@@ -471,11 +513,16 @@ test('the published pairs for the check of a judge', async (t) => {
   );
 
   await t.test(
-    'a recorded pair is a pair of the same work whose two tickets have a proven text, with grade 1, and each is read as it was filed, without the note that came later',
+    'a recorded pair is a pair of the same work, by a note or by a record, whose two tickets have a recorded or a proven text, with grade 1, and each is read as it was filed, without what was changed later: the note, the title, the text or, when the filing is recorded, the repository',
     () => {
       assert.deepEqual(
         recorded.map(({ id, text, answers }) => ({ id, text, answers })),
         [
+          {
+            id: '10418-10417',
+            text: wholeTicket(10418, 'agent-backlog'),
+            answers: [{ text: wholeTicket(10417, 'agent-backlog'), grade: 1 }],
+          },
           {
             id: '14-13',
             text: wholeTicket(14, 'agent-backlog'),
@@ -509,6 +556,7 @@ test('the published pairs for the check of a judge', async (t) => {
       assert.deepEqual(
         recorded.map(({ id, split }) => [id, split]),
         [
+          ['10418-10417', splitOf.get('10418')],
           ['14-13', splitOf.get('14')],
           ['11-10', splitOf.get('11')],
         ],

@@ -22,7 +22,7 @@ export default new ComputedDataset({
   from: [filedTickets],
   compute: new RowRule({
     // Raise the number whenever compute changes, so each ticket is made again.
-    madeBy: `judge tickets 1, ${roles.rule}`,
+    madeBy: `judge tickets 2, ${roles.rule}`,
     key: {
       name: 'ticket',
       description: 'The id of the ticket, as text.',
@@ -32,7 +32,7 @@ export default new ComputedDataset({
       item_id: 'integer',
       title: 'text',
       text: 'text',
-      source: 'text',
+      proven: 'integer',
       repository: 'text',
     },
     output: {
@@ -40,10 +40,10 @@ export default new ComputedDataset({
         type: 'integer',
         description: 'The ticket, as silver_filed_tickets names it.',
       },
-      source: {
-        type: 'text',
+      proven: {
+        type: 'integer',
         description:
-          'What proves the title and the text, as in silver_filed_tickets. Only unchanged and command prove all of the text.',
+          '1 when all of the title and the text is proven to be as filed, as in silver_filed_tickets, else 0.',
       },
       title: {
         type: 'text',
@@ -74,12 +74,12 @@ export default new ComputedDataset({
           'The place of the ticket in the draw: the SHA-256 of agent-backlog-duplicates:built: and its id, in hex. The smallest is drawn first.',
       },
     },
-    compute: ({ item_id, title, text, source, repository }) => {
+    compute: ({ item_id, title, text, proven, repository }) => {
       const heading = `Repository: ${repository}\n\n`;
       return {
         value: {
           item_id,
-          source,
+          proven,
           title,
           text,
           heading,

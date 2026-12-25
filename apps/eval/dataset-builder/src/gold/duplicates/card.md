@@ -4,7 +4,7 @@ Pairs of software tickets that were recorded as the same work, or as taken over 
 
 ## What is in it
 
-There are two subsets, by what the note on the closed ticket says:
+There are two subsets, by how the closed ticket ended:
 
 - **duplicate**: the two tickets are the same work ("duplicate of", "same as"). Use this one to test a search tool.
 - **merged-later**: the earlier ticket took over the later one ("folded into", "merged into", "superseded by", "covered by"). That can be a decision made after both were filed, which no search could find from their texts.
@@ -19,9 +19,9 @@ Pairs that share a ticket are one group, and a group is on one side, in both sub
 
 ## Where the answers come from
 
-An agent or the owner closed one ticket of each pair with a note such as "duplicate of #682". The dataset takes the pair and its subset from that note. It counts only a note about the ticket itself, not "not the same as #1520". An agent read the pairs of 2026-12-22, when the rule for the notes was made; later pairs come from the rule alone. No person graded the pairs.
+An agent or the owner closed one ticket of each pair and named the other. Since 2026-12-25 the command that closes a ticket can record the other ticket, and whether the two are the same work or the other one took over the work. The dataset takes the pair and its subset from that record. For a ticket with no record it reads the note on the ticket, such as "duplicate of #682". A note counts only on a ticket that is closed, and not when the other ticket's record says how the two are related. It counts only a note about the ticket itself, not "not the same as #1520". An agent read the pairs of 2026-12-22, when the rule for the notes was made; nobody read the later pairs. No person graded the pairs.
 
-The note names the other ticket and often repeats its title. So each line of the answer's text, and each part of its title, that names the ticket that asks is cut, with everything on that line. A search tool sees the ticket without it. A pair whose question names its own answer is left out.
+A note names the other ticket and often repeats its title. So each line of the answer's text, and each part of its title, that names the ticket that asks is cut, with everything on that line. A search tool sees the ticket without it. A pair whose question names its own answer is left out.
 
 ## Sides
 

@@ -38,6 +38,7 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
         },
         { ...item, kind: 'feature', workType: 'change' },
       );
+    for (const id of [3, 4, 5, 6]) store.complete(id);
   } finally {
     store.close();
   }

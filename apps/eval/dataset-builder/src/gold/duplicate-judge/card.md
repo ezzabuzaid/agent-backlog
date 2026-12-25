@@ -44,9 +44,9 @@ The file `release.lock.json` counts the pairs that are left out, by reason.
 
 ## Where the texts come from
 
-Each text is the one that the ticket was filed with, as far as that is proven: the ticket was never changed after it was filed, or the command that filed it holds the whole text. A ticket with only a part of its text proven, or none, is not used. The repository shown is the one of today: a ticket that was moved after it was filed shows the repository that it moved to.
+Each text is the one that the ticket was filed with. Since 2026-12-25 the backlog records the title, the text and the repository of a ticket when it is filed. The text of an older ticket is used only when it is proven: the ticket was never changed after it was filed, or the command that filed it holds the whole text. An older ticket with only a part of its text proven, or none, is not used. The repository of an older ticket is the one of today: a ticket that was moved after it was filed shows the repository that it moved to.
 
-The recorded pairs are those of the subset `duplicate` of `agent-backlog-duplicates` whose two tickets have such a text. An agent or the owner recorded each one with a note such as "duplicate of #682".
+The recorded pairs are those of the subset `duplicate` of `agent-backlog-duplicates` whose two tickets have such a text. An agent or the owner recorded each one when a ticket was closed, with the command that closes it or with a note such as "duplicate of #682".
 
 ## Sides
 
@@ -54,7 +54,7 @@ Use `dev` to tune a judge, as often as you want. Use `test` once, to confirm a c
 
 ## Limits
 
-- **No person labelled anything here.** An agent or the owner recorded the same-work pairs when a ticket was closed. The built pairs hold by the way they are made. One Claude model, which knew the answer that each pair should have, read the 62 pairs of `dev` of this draw on 2026-12-25: the steps in full, and the openings of the longer texts. It found that 62 of 62 hold, with the four tickets above left out. An edit of an old ticket can still change the draw, and a later change of the draw is unread until it is read again. Nobody read the pairs of `test`, so pairs as doubtful as those of the four tickets can be there.
+- **No person labelled anything here.** An agent or the owner recorded the same-work pairs when a ticket was closed. The built pairs hold by the way they are made. One Claude model, which knew the answer that each pair should have, read the 62 pairs of `dev` of this draw on 2026-12-25: the steps in full, and the openings of the longer texts. It found that 62 of 62 hold, with the four tickets above left out. The draw can still change: when an old ticket is edited, or when a drawn ticket is recorded as the same work as another one, or as taken over by it, since another ticket then takes its place. The new pairs are read before an upload. Nobody read the pairs of `test`, so pairs as doubtful as those of the four tickets can be there.
 - **It can prove a judge wrong, not right.** The built pairs are easy, since both sides come from one ticket. They show a judge that copies words or misreads "a part of".
 - **The built pairs are fewer cases than pairs.** The 42 pairs with a step on a side come from 14 tickets.
 - **`recorded` is too small for a pass mark.** Report it beside the result. It says little about how many real duplicates a judge misses. Some of its pairs may not be decidable from the filed texts alone.

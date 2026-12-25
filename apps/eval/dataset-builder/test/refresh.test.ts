@@ -180,6 +180,8 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'steps: 5 rows (5 written, 0 deleted)',
     'tool_calls: 4 rows (4 written, 0 deleted)',
     'backlog_items: 1 rows (1 written, 0 deleted)',
+    'completed_into: 0 rows (0 written, 0 deleted)',
+    'filed_items: 1 rows (1 written, 0 deleted)',
     'item_events: 1 rows (1 written, 0 deleted)',
     'backlog_item_tombstones: 1 rows (1 written, 0 deleted)',
     'repositories: 1 rows (1 written, 0 deleted)',
@@ -191,12 +193,52 @@ test('a run prints what each copy wrote and the rows of each table, and a second
     'steps: 5 rows (0 written, 0 deleted)',
     'tool_calls: 4 rows (0 written, 0 deleted)',
     'backlog_items: 1 rows (0 written, 0 deleted)',
+    'completed_into: 0 rows (0 written, 0 deleted)',
+    'filed_items: 1 rows (0 written, 0 deleted)',
     'item_events: 1 rows (1 written, 0 deleted)',
     'backlog_item_tombstones: 1 rows (0 written, 0 deleted)',
     'repositories: 1 rows (0 written, 0 deleted)',
     'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
     ...tables,
   ]);
+});
+
+test('a run after an item was removed deletes its filed text and its link from their copies', async () => {
+  await using home = await new TemporaryFiles().directory('refresh-');
+  await mkdir(join(home.path, '.claude/projects'), { recursive: true });
+  const store = new BacklogRepository(join(home.path, '.agent-backlog'));
+  const copies = async () =>
+    (await runRefresh(home.path)).filter((line) =>
+      /^(?:backlog_items|completed_into|filed_items):/.test(line),
+    );
+  try {
+    for (const title of ['Search the backlog', 'Find an item'])
+      store.create(
+        {
+          name: 'agent-backlog',
+          gitCommonDirectory: '/work/agent-backlog/.git',
+        },
+        { title, kind: 'feature', workType: 'change' },
+      );
+    store.complete(2, { kind: 'duplicate', itemId: 1 });
+
+    const first = await copies();
+    store.remove(2);
+    const second = await copies();
+
+    assert.deepEqual(first, [
+      'backlog_items: 2 rows (2 written, 0 deleted)',
+      'completed_into: 1 rows (1 written, 0 deleted)',
+      'filed_items: 2 rows (2 written, 0 deleted)',
+    ]);
+    assert.deepEqual(second, [
+      'backlog_items: 1 rows (0 written, 1 deleted)',
+      'completed_into: 0 rows (0 written, 1 deleted)',
+      'filed_items: 1 rows (0 written, 1 deleted)',
+    ]);
+  } finally {
+    store.close();
+  }
 });
 
 test('a ticket is one row of the filed tickets however it was changed since', async (t) => {

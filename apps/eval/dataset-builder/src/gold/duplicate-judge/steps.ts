@@ -31,7 +31,7 @@ export default new View({
         SELECT item_id, list, opens, closes, -1, NULL, char(10) || text
         FROM "${tickets.name}"
         JOIN lists
-        WHERE source IN ('unchanged', 'command') AND length(text) <= 8000
+        WHERE proven AND length(text) <= 8000
         UNION ALL
         SELECT
           item_id, list, opens, closes, number + 1,

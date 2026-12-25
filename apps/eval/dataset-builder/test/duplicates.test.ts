@@ -112,6 +112,201 @@ const items = {
   28: { title: 'Find it, after #1', description: 'folded into #1' },
 };
 
+test('the published duplicates of items that the backlog recorded as completed into another', async (t) => {
+  await using home = await new TemporaryFiles().directory('duplicates-', {
+    files: {
+      'releases/agent-backlog-search/.gitkeep': '',
+      'releases/agent-backlog-duplicates/.gitkeep': '',
+      'releases/agent-backlog-duplicate-judge/.gitkeep': '',
+      'src/gold/search/card.md': '# The searches\n',
+      'src/gold/duplicates/card.md': '# The duplicates\n',
+      'src/gold/duplicate-judge/card.md': '# The pairs\n',
+    },
+  });
+  await mkdir(join(home.path, '.claude/projects'), { recursive: true });
+  const changeBacklog = (change: (store: BacklogRepository) => void) => {
+    const store = new BacklogRepository(join(home.path, '.agent-backlog'));
+    try {
+      change(store);
+    } finally {
+      store.close();
+    }
+  };
+  const run = (script: string) =>
+    new Command(
+      process.execPath,
+      [
+        '--conditions=@agent-backlog/source',
+        join(import.meta.dirname, '../src', script),
+      ],
+      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
+    ).run();
+  const publishedPairs = async () => {
+    const refresh = await run('refresh.ts');
+    assert.equal(refresh.exitCode, 0, refresh.output);
+    const draft = await run('draft.ts');
+    assert.equal(draft.exitCode, 0, draft.output);
+    assert.deepEqual(
+      Array.from(
+        draft.stdout.matchAll(
+          /^agent-backlog-duplicates (\S+ \S+): [1-9]\d* queries$/gm,
+        ),
+        ([, side]) => side,
+      ),
+      [
+        'duplicate dev',
+        'duplicate test',
+        'merged-later dev',
+        'merged-later test',
+      ],
+    );
+    const splits = await Promise.all(
+      ['duplicate', 'merged-later'].flatMap((subset) =>
+        ['dev', 'test'].map(async (split) => {
+          const { queries, qrels } = await new HfDatasetLayout({
+            subset,
+            split,
+            queries: {
+              fields: [],
+              parse: ({ text }) => ({ text }),
+              stringify: (query) => query,
+            },
+          }).read(
+            new DirFileSystem(
+              join(home.path, 'output/agent-backlog-duplicates'),
+            ),
+          );
+          return [...queries].map(([id, query]) => ({
+            ...query,
+            subset,
+            answers: Object.fromEntries(qrels.case(id).expected),
+          }));
+        }),
+      ),
+    );
+    return splits
+      .flat()
+      .toSorted((one, other) =>
+        JSON.stringify(one).localeCompare(JSON.stringify(other)),
+      );
+  };
+  // Group 1 is on test and group 2 on dev, and each subset has a pair of both in
+  // each build: a card that lists one split gives it for every split.
+  changeBacklog((store) => {
+    for (const [title, description] of [
+      ['Sort the results', 'by score'],
+      ['Search the backlog', 'by title'],
+      ['Find an item', 'by its words'],
+      ['Find an item by meaning', 'with a model'],
+      ['Look an item up', 'Closed: duplicate of #2.'],
+      ['Order the results', 'best first'],
+      ['Rank the results', 'by date'],
+      ['Reverse the results', 'worst first'],
+      ['Search by id', 'one item'],
+      ['Open an item', 'Closed: duplicate of #11.'],
+      ['Show an item', 'all of it'],
+      ['Filter the items', 'Closed: duplicate of #2.'],
+      ['Group the results', 'by kind'],
+      ['Nest the results', 'under the kind'],
+    ] as const)
+      store.create(
+        {
+          name: 'agent-backlog',
+          gitCommonDirectory: '/work/agent-backlog/.git',
+        },
+        { title, description, kind: 'feature', workType: 'change' },
+      );
+    store.complete(3, { kind: 'duplicate', itemId: 2 });
+    store.complete(4, { kind: 'merged', itemId: 2 });
+    store.complete(5, { kind: 'merged', itemId: 3 });
+    store.complete(1, { kind: 'duplicate', itemId: 6 });
+    store.complete(7, { kind: 'duplicate', itemId: 1 });
+    store.complete(8, { kind: 'merged', itemId: 1 });
+    store.complete(9, { kind: 'duplicate', itemId: 2 });
+    store.complete(10);
+    store.complete(11, { kind: 'merged', itemId: 10 });
+    store.complete(12, { kind: 'duplicate', itemId: 2 });
+    store.complete(13, { kind: 'merged', itemId: 14 });
+  });
+
+  const recorded = await publishedPairs();
+
+  await t.test(
+    'a record makes a pair of its kind with no note in the text, and it stands in place of a note of either item: one that names another item, and one that gives another kind',
+    () => {
+      assert.deepEqual(recorded, [
+        { text: 'Filter the items', subset: 'duplicate', answers: { 2: 1 } },
+        {
+          text: 'Find an item by meaning',
+          subset: 'merged-later',
+          answers: { 2: 1 },
+        },
+        { text: 'Find an item', subset: 'duplicate', answers: { 2: 1 } },
+        { text: 'Look an item up', subset: 'merged-later', answers: { 3: 1 } },
+        { text: 'Order the results', subset: 'duplicate', answers: { 1: 1 } },
+        { text: 'Rank the results', subset: 'duplicate', answers: { 1: 1 } },
+        {
+          text: 'Reverse the results',
+          subset: 'merged-later',
+          answers: { 1: 1 },
+        },
+        { text: 'Search by id', subset: 'duplicate', answers: { 2: 1 } },
+        { text: 'Show an item', subset: 'merged-later', answers: { 10: 1 } },
+      ]);
+    },
+  );
+
+  await t.test(
+    'an item that is recorded as merged into a later one is left out as answer_not_earlier',
+    async () => {
+      const lock: unknown = JSON.parse(
+        await readFile(
+          join(home.path, 'output/agent-backlog-duplicates/release.lock.json'),
+          'utf8',
+        ),
+      );
+      assert.partialDeepStrictEqual(lock, {
+        funnel: {
+          gold_duplicates_merged_later_queries: { answer_not_earlier: 1 },
+        },
+      });
+    },
+  );
+
+  await t.test(
+    'the next build has no pair of an item that was reopened, with a note or without one, only the new pair of an item whose record was replaced, at once or after a reopen, and the pair of its note for an item that was completed again with no record',
+    async () => {
+      changeBacklog((store) => {
+        store.reopen(3);
+        store.reopen(12);
+        store.complete(7, { kind: 'merged', itemId: 6 });
+        store.reopen(9);
+        store.complete(9, { kind: 'duplicate', itemId: 6 });
+        store.reopen(5);
+        store.complete(5);
+      });
+
+      assert.deepEqual(await publishedPairs(), [
+        {
+          text: 'Find an item by meaning',
+          subset: 'merged-later',
+          answers: { 2: 1 },
+        },
+        { text: 'Look an item up', subset: 'duplicate', answers: { 2: 1 } },
+        { text: 'Order the results', subset: 'duplicate', answers: { 1: 1 } },
+        { text: 'Rank the results', subset: 'merged-later', answers: { 6: 1 } },
+        {
+          text: 'Reverse the results',
+          subset: 'merged-later',
+          answers: { 1: 1 },
+        },
+        { text: 'Search by id', subset: 'duplicate', answers: { 6: 1 } },
+        { text: 'Show an item', subset: 'merged-later', answers: { 10: 1 } },
+      ]);
+    },
+  );
+});
+
 test('the published duplicates', async (t) => {
   await using home = await new TemporaryFiles().directory('duplicates-', {
     files: {
@@ -144,6 +339,7 @@ test('the published duplicates', async (t) => {
           { ...item, kind: 'feature', workType: 'change' },
         ),
       );
+    for (const { id } of filed) store.complete(id);
     store.remove(18);
   } finally {
     store.close();

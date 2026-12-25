@@ -6,6 +6,8 @@ import { getBacklogDatabasePath } from '@agent-backlog/backlog-store';
 import { destination } from '../destination.ts';
 
 export const backlogItems = destination.table('backlog_items');
+export const completedInto = destination.table('completed_into');
+export const filedItems = destination.table('filed_items');
 export const repositories = destination.table('repositories');
 
 export default new Connection({
@@ -18,6 +20,16 @@ export default new Connection({
   steps: [
     new Copy({ name: 'backlog_items' }, backlogItems, {
       id: 'backlog_items',
+      syncMode: 'incremental',
+      destinationSyncMode: 'append_dedup',
+    }),
+    new Copy({ name: 'completed_into' }, completedInto, {
+      id: 'completed_into',
+      syncMode: 'incremental',
+      destinationSyncMode: 'append_dedup',
+    }),
+    new Copy({ name: 'filed_items' }, filedItems, {
+      id: 'filed_items',
       syncMode: 'incremental',
       destinationSyncMode: 'append_dedup',
     }),

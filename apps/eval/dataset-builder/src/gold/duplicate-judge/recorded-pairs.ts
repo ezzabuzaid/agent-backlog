@@ -9,7 +9,7 @@ export default new View({
   into: destination,
   name: 'gold_duplicate_judge_recorded_pairs',
   description:
-    'Each kept same_work pair of silver_duplicate_pairs as the judge reads it, one row for a pair.',
+    'Each kept duplicate pair of silver_duplicate_pairs as the judge reads it, one row for a pair.',
   columns: {
     query_id:
       'The id of the pair: the id of the ticket that asks, a hyphen, and the id of the ticket that answers.',
@@ -32,12 +32,11 @@ export default new View({
           pair.answer_item_id,
           asking.whole AS query,
           answering.whole AS document,
-          asking.source IN ('unchanged', 'command')
-            AND answering.source IN ('unchanged', 'command') AS kept
+          asking.proven AND answering.proven AS kept
         FROM "${duplicatePairs.name}" AS pair
         JOIN "${tickets.name}" AS asking ON asking.item_id = pair.query_item_id
         JOIN "${tickets.name}" AS answering ON answering.item_id = pair.answer_item_id
-        WHERE pair.kept AND pair.note_kind = 'same_work'
+        WHERE pair.kept AND pair.kind = 'duplicate'
       )
       SELECT
         pairs.item_id || '-' || pairs.answer_item_id AS query_id,

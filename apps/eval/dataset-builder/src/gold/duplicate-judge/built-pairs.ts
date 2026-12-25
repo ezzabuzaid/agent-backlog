@@ -29,7 +29,9 @@ export default new View({
   },
   // The draw was read on 2026-12-25, over tickets up to 10415, filed on
   // 2026-12-24. Ids count up as tickets are filed, so a later ticket stays out: it
-  // could take the place of one that was read.
+  // could take the place of one that was read. A drawn ticket that a link or a
+  // note puts in a known pair leaves the draw, and another one takes its place, so
+  // the new pairs are read before an upload.
   // card.md says why each ticket of doubtful is there.
   // Two wordings are equal when they are the same after lower(), which folds the
   // letters A to Z, and with no white space at the ends (the steps have none).
@@ -47,7 +49,7 @@ export default new View({
         SELECT item_id, title, text, heading, whole, side, draw
         FROM "${tickets.name}"
         WHERE item_id <= 10415
-          AND source IN ('unchanged', 'command')
+          AND proven
           AND length(text) <= 8000
           AND item_id NOT IN (
             SELECT value
