@@ -107,7 +107,13 @@ export class BacklogRepository implements Backlog {
       this.#database = open(this.databasePath, { readOnly: true });
     } else {
       this.#database = open(this.databasePath);
-      this.#migrate();
+      try {
+        this.#migrate();
+      } catch (error) {
+        // The caller gets no store, so it has nothing to call close() on.
+        this.#database.close();
+        throw error;
+      }
     }
     this.conditions = new ConditionRepository(this.#database);
     this.#completedInto = new CompletedIntoRepository(this.#database);
