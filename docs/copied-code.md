@@ -91,8 +91,8 @@ The same parts: both wrap `textEmbeddingModel` of `@openrouter/ai-sdk-provider` 
 The different parts:
 
 - The model and the host: `perplexity/pplx-embed-v1-0.6b` at `perplexity` here, `qwen/qwen3-embedding-8b` at `deepinfra` in google-tasks.
-- The pin: `only` with `zdr: true` here, `order` with `allow_fallbacks: false` and no `zdr` in google-tasks, whose model id also names the host.
-- The budget: at most 16 texts a request here (`overrideMaxEmbeddingsPerCall`), because each text is cut or a window; 72,000 characters a request in google-tasks, which also halves a request that OpenRouter still refuses.
+- The pin: `only` with `zdr: true` in both; in google-tasks the model id also names the host.
+- The budget: at most 16 texts a request here (`overrideMaxEmbeddingsPerCall`), because each text is cut or a window; the AI SDK's byte limit per call, 32,000, in google-tasks.
 - The dimensions: google-tasks sends `dimensions`; the copy sends none.
 - The key: `OPENROUTER_API_KEY` alone here, that or the OS keyring in google-tasks.
 
