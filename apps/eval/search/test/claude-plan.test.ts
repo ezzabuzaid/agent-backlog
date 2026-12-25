@@ -523,6 +523,31 @@ test('a host that ends stops the send with its exit code, and no second one star
   assert.equal((await claude.pids()).length, 1);
 });
 
+test('a host that ends stops the send while a child of it still holds its stdout', async () => {
+  // In a group of its own, the child outlives the stop of the host.
+  await using claude = await standInClaude(
+    `const { spawn } = await import('node:child_process');
+    const child = spawn('sleep', ['120'], {
+      detached: true,
+      stdio: ['ignore', 'inherit', 'ignore'],
+    });
+    log({ pid: child.pid });
+    process.exit(3);`,
+  );
+  await using plan = planOn(claude.env);
+
+  try {
+    await assert.rejects(send(plan, ['a']), {
+      message: 'Claude Code ended (3)',
+    });
+
+    assert.deepEqual((await claude.pids()).map(isRunning), [false, true]);
+  } finally {
+    const [, child] = await claude.pids();
+    if (child !== undefined) process.kill(child, 'SIGKILL');
+  }
+});
+
 test('a host that never asks for a request is ended after a minute, and stops the send', async (t) => {
   await using clock = new TestClock(t, 0);
   await using claude = await standInClaude('', `await until(() => false);`);

@@ -189,7 +189,7 @@ export class ClaudeCodeHost implements AsyncDisposable {
         signal: this.#ended.signal,
       }),
     );
-    void claude.ended.then(({ signal, exitCode }) => {
+    void claude.exited.then(({ signal, exitCode }) => {
       this.#ended.abort(
         new Error(`Claude Code ended (${String(signal ?? exitCode)})`),
       );
