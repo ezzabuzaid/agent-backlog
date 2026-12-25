@@ -84,9 +84,12 @@ const backlogItem = z.object({
   createdAtMs: z.number(),
   updatedAtMs: z.number(),
   completedAtMs: z.number().nullable(),
+  // The server leaves the field out without a link. The client also reads a
+  // null as no link, so that a server at a later commit can send one.
   completedInto: completedIntoInput
     .extend({ itemTitle: z.string() })
-    .optional(),
+    .nullish()
+    .transform((into) => into ?? undefined),
 });
 const backlogFilters = z.object({
   kind: kind.optional(),

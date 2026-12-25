@@ -8,9 +8,10 @@ import type {
   BacklogFilters,
   BacklogItem,
   BacklogStats,
-  BacklogStatus,
   BacklogViews,
   CheckedCondition,
+  CompletedIntoInput,
+  CompletedIntoKind,
   EvaluatedItem,
   GitRepository,
   ItemAction,
@@ -26,6 +27,7 @@ import type {
   ViewScope,
 } from '@agent-backlog/backlog';
 import {
+  CompletedIntoItselfError,
   ConditionAlreadyMetError,
   STATS_WINDOW_DAYS,
 } from '@agent-backlog/backlog';
@@ -43,6 +45,7 @@ import {
   standaloneCommand,
 } from './command-layer.ts';
 import { runDoctor } from './doctor.ts';
+import { itemEndedIn } from './ended-in-note.ts';
 import {
   CliError,
   type NextCommand,
@@ -59,8 +62,11 @@ import {
 import {
   type ListedCondition,
   conditionLabel,
+  itemBox,
+  itemJson,
   printConditions,
   printItem,
+  printItemBox,
   printItemWithConditions,
   printItems,
   printJson,
@@ -77,6 +83,7 @@ import {
   collect,
   itemIds,
   nonBlank,
+  otherItemId,
   parseConditionId,
   parseConditionKind,
   parseConditionState,
@@ -237,7 +244,7 @@ export const COMMANDS: readonly CommandNode[] = [
               .map(withoutConditions)
               .filter((item) => inReadiness(options.readiness, item.readiness))
               .slice(0, options.limit);
-            if (modes.json) printJson(list('items', listed));
+            if (modes.json) printJson(list('items', listed.map(itemJson)));
             else printSessionItems(listed);
             return;
           }
@@ -256,7 +263,7 @@ export const COMMANDS: readonly CommandNode[] = [
               0,
               snapshot.select === 'similar' ? undefined : options.limit,
             );
-          if (modes.json) printJson(list('items', listed));
+          if (modes.json) printJson(list('items', listed.map(itemJson)));
           else printItems(listed);
         },
       }),
@@ -271,8 +278,8 @@ export const COMMANDS: readonly CommandNode[] = [
           command.argument('<item>', 'Item ID', parseItemId),
         async run(invocation) {
           const item = await itemView(invocation.views, invocation.operands[0]);
-          if (invocation.modes.json) printJson({ item });
-          else printEvaluatedItem(item);
+          if (invocation.modes.json) printJson({ item: itemJson(item) });
+          else await printEvaluatedItem(item, invocation.repository);
         },
       }),
       backlogCommand({
@@ -296,7 +303,7 @@ export const COMMANDS: readonly CommandNode[] = [
               .option('--source <TEXT>', 'Agent, task, or session reference'),
           ),
         async run(invocation) {
-          const { options, prompts, views, context } = invocation;
+          const { options, prompts, repository, views, context } = invocation;
           prompts.requireInputs([
             [['--title', '<TEXT>'], nonBlank(options.title)],
             [['--kind', '<KIND>'], options.kind],
@@ -320,11 +327,11 @@ export const COMMANDS: readonly CommandNode[] = [
           );
           if (invocation.modes.json) {
             printJson({
-              item: view,
+              item: itemJson(view),
               outcome: 'created',
               next: [inspectItem(view.id)],
             });
-          } else printEvaluatedItem(view);
+          } else await printEvaluatedItem(view, repository);
         },
       }),
       backlogCommand({
@@ -374,11 +381,11 @@ export const COMMANDS: readonly CommandNode[] = [
             : existing;
           if (modes.json) {
             printJson({
-              item,
+              item: itemJson(item),
               outcome: changes ? 'updated' : 'unchanged',
               next: [inspectItem(id)],
             });
-          } else printItem(item);
+          } else await printItem(item, repository);
         },
       }),
       backlogCommand({
@@ -389,9 +396,53 @@ export const COMMANDS: readonly CommandNode[] = [
         access: 'read-write',
         result: MUTATION_RESULT('item', '"completed" | "unchanged"'),
         declare: (command) =>
-          command.argument('<item>', 'Item ID', parseItemId),
+          command
+            .argument('<item>', 'Item ID', parseItemId)
+            .option(
+              '--duplicate-of <ITEM>',
+              'It was filed for the same problem or change as this item',
+              otherItemId('--duplicate-of'),
+            )
+            .option(
+              '--merged-into <ITEM>',
+              'It was a different request, and this item took over its work',
+              otherItemId('--merged-into'),
+            ),
         async run(invocation) {
-          await setItemStatus(invocation, invocation.operands[0], 'done');
+          const { operands, options, repository, modes } = invocation;
+          const [id] = operands;
+          const into = namedInto(options);
+          const existing = await repository.get(id);
+          const completes =
+            existing.status === 'open' ||
+            (into !== undefined && !isLinkedTo(existing, into));
+          const item = completes
+            ? await completeItem(invocation, id, into)
+            : existing;
+          const replaced = completes ? existing.completedInto : undefined;
+          const noted =
+            completes && into === undefined ? itemEndedIn(item) : undefined;
+          const links = noted === undefined ? [] : linkCommands(id, noted);
+          if (modes.json) {
+            printJson({
+              item: {
+                ...itemJson(item),
+                ...(into === undefined
+                  ? {}
+                  : { replacedLink: replaced ?? null }),
+              },
+              outcome: completes ? 'completed' : 'unchanged',
+              next: [...links, inspectItem(id)],
+            });
+            return;
+          }
+          printItemBox(await itemBox(item, repository, replaced));
+          if (noted !== undefined) {
+            const next = links.map(({ command }) => `Next: ${command}\n`);
+            process.stderr.write(
+              `The description of #${id} names #${noted} as the item it ended in, but no link records it.\n${next.join('')}`,
+            );
+          }
         },
       }),
       backlogCommand({
@@ -404,7 +455,20 @@ export const COMMANDS: readonly CommandNode[] = [
         declare: (command) =>
           command.argument('<item>', 'Item ID', parseItemId),
         async run(invocation) {
-          await setItemStatus(invocation, invocation.operands[0], 'open');
+          const { operands, repository, modes, session } = invocation;
+          const [id] = operands;
+          const existing = await repository.get(id);
+          const reopens = existing.status === 'done';
+          const item = reopens
+            ? await repository.reopen(id, session)
+            : existing;
+          if (modes.json) {
+            printJson({
+              item: itemJson(item),
+              outcome: reopens ? 'reopened' : 'unchanged',
+              next: [inspectItem(id)],
+            });
+          } else await printItem(item, repository);
         },
       }),
       backlogCommand({
@@ -426,7 +490,7 @@ export const COMMANDS: readonly CommandNode[] = [
             `Deletes item #${id} "${existing.title}" and its conditions; this cannot be undone.`,
           ];
           if (options.dryRun) {
-            planned(modes.json, { item: existing }, effects);
+            planned(modes.json, { item: itemJson(existing) }, effects);
             return;
           }
           await confirm({
@@ -435,17 +499,19 @@ export const COMMANDS: readonly CommandNode[] = [
             effects,
             target: String(id),
           });
-          const item = await repository.remove(
-            id,
-            writtenBy(invocation, 'remove'),
-          );
+          const remove = async () =>
+            await repository.remove(id, writtenBy(invocation, 'remove'));
           if (modes.json) {
             printJson({
-              item,
+              item: itemJson(await remove()),
               outcome: 'deleted',
               next: [nextCommand(['items', 'list'])],
             });
-          } else printItem(item);
+            return;
+          }
+          const box = await itemBox(existing, repository);
+          await remove();
+          printItemBox(box);
         },
       }),
       backlogCommand({
@@ -551,7 +617,7 @@ export const COMMANDS: readonly CommandNode[] = [
         declare: (command) =>
           conditionOptions(command.argument('<item>', 'Item ID', parseItemId)),
         async run(invocation) {
-          const { operands, options, views, modes } = invocation;
+          const { operands, options, repository, views, modes } = invocation;
           const [id] = operands;
           const conditions = namedConditions(options);
           if (conditions.length === 0) {
@@ -583,12 +649,12 @@ export const COMMANDS: readonly CommandNode[] = [
           );
           if (modes.json) {
             printJson({
-              item: view,
+              item: itemJson(view),
               conditions: added,
               outcome: added.length > 0 ? 'added' : 'unchanged',
               next: [inspectItem(id)],
             });
-          } else printEvaluatedItem(view);
+          } else await printEvaluatedItem(view, repository);
         },
       }),
       backlogCommand({
@@ -639,7 +705,10 @@ export const COMMANDS: readonly CommandNode[] = [
             });
             return;
           }
-          printEvaluatedItem(await itemView(views, removed.itemId));
+          await printEvaluatedItem(
+            await itemView(views, removed.itemId),
+            repository,
+          );
         },
       }),
       backlogCommand({
@@ -671,7 +740,7 @@ export const COMMANDS: readonly CommandNode[] = [
               outcome: resolved ? 'resolved' : 'unchanged',
               next: [inspectItem(condition.itemId)],
             });
-          } else printEvaluatedItem(view);
+          } else await printEvaluatedItem(view, repository);
         },
       }),
     ],
@@ -784,7 +853,7 @@ export const COMMANDS: readonly CommandNode[] = [
         listUnregistered(invocation, answer.checkout, 'items');
         return;
       }
-      if (modes.json) printJson(list('items', answer.items));
+      if (modes.json) printJson(list('items', answer.items.map(itemJson)));
       else printReady(answer.items);
     },
   }),
@@ -1167,8 +1236,13 @@ async function checkedView(
   return checkedItem;
 }
 
-function printEvaluatedItem(item: EvaluatedItem) {
-  printItemWithConditions(item, item.readiness, item.conditions);
+async function printEvaluatedItem(item: EvaluatedItem, repository: Backlog) {
+  await printItemWithConditions(
+    item,
+    item.readiness,
+    item.conditions,
+    repository,
+  );
 }
 
 /**
@@ -1198,26 +1272,77 @@ function withoutConditions<Item extends EvaluatedItem>({
   return item;
 }
 
-async function setItemStatus(
-  invocation: Session,
+const INTO_OPTIONS = {
+  duplicate: '--duplicate-of',
+  merged: '--merged-into',
+} as const satisfies Record<CompletedIntoKind, string>;
+
+/** The item of --duplicate-of or --merged-into; none without either. */
+function namedInto({
+  duplicateOf,
+  mergedInto,
+}: {
+  readonly duplicateOf?: number;
+  readonly mergedInto?: number;
+}): CompletedIntoInput | undefined {
+  if (duplicateOf !== undefined && mergedInto !== undefined) {
+    throw new CliError({
+      reason: 'invalid_arguments',
+      message: 'Give --duplicate-of or --merged-into, not both.',
+      data: { fields: Object.values(INTO_OPTIONS) },
+      next: [nextCommand(['items', 'complete', '--help'])],
+    });
+  }
+  if (duplicateOf !== undefined) {
+    return { kind: 'duplicate', itemId: duplicateOf };
+  }
+  if (mergedInto !== undefined) return { kind: 'merged', itemId: mergedInto };
+  return undefined;
+}
+
+function isLinkedTo(
+  { completedInto }: BacklogItem,
+  into: CompletedIntoInput,
+): boolean {
+  return (
+    completedInto?.kind === into.kind && completedInto.itemId === into.itemId
+  );
+}
+
+async function completeItem(
+  { repository, session }: Session,
   id: number,
-  status: BacklogStatus,
-) {
-  const { repository, modes } = invocation;
-  const existing = await repository.get(id);
-  const changed = existing.status !== status;
-  const item = changed
-    ? await repository.setStatus(
-        id,
-        status,
-        writtenBy(invocation, status === 'done' ? 'done' : 'reopen'),
-      )
-    : existing;
-  let outcome: 'unchanged' | 'completed' | 'reopened' = 'unchanged';
-  if (changed) outcome = status === 'done' ? 'completed' : 'reopened';
-  if (modes.json) {
-    printJson({ item, outcome, next: [inspectItem(id)] });
-  } else printItem(item);
+  into: CompletedIntoInput | undefined,
+): Promise<BacklogItem> {
+  try {
+    return await repository.complete(id, into, session);
+  } catch (error) {
+    if (into === undefined || !(error instanceof CompletedIntoItselfError)) {
+      throw error;
+    }
+    throw new CliError({
+      reason: 'invalid_arguments',
+      message: error.message,
+      data: { fields: [INTO_OPTIONS[into.kind]] },
+      next: [inspectItem(id)],
+      cause: error,
+    });
+  }
+}
+
+/** The commands that link item `id` to `other`, one for each kind of link. */
+function linkCommands(id: number, other: number): NextCommand[] {
+  const complete = ['items', 'complete', String(id)];
+  return [
+    nextCommand(
+      [...complete, INTO_OPTIONS.duplicate, String(other)],
+      `#${id} was filed for the same problem or change as #${other}`,
+    ),
+    nextCommand(
+      [...complete, INTO_OPTIONS.merged, String(other)],
+      `#${id} was a different request, and #${other} took over its work`,
+    ),
+  ];
 }
 
 interface ConditionOptions {

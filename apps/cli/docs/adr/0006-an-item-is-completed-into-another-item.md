@@ -53,10 +53,12 @@ and the trigger, and changes no row.
 - A link says that the caller who completed the item gave it. It does not prove
   that the caller was right: the wrong item or the wrong kind is still possible.
 - An answer carries the link of an item as `completedInto`, with the title of the
-  other item. An item with no link has no such field.
+  other item. An item with no link has no such field. The CLI prints the field
+  for every item with `--json`: `null` when the item has no link.
 - A link changes neither the version nor the update time of an item, as a
   condition does not. A reader of the links reads the table.
-- A replaced link leaves no copy of the old one.
+- A replaced link leaves no copy of the old one. Only the output of the command
+  that replaced it names the old link.
 - To complete a done item again without naming another item keeps the link that
   it has. Only a reopen removes the link of an item that stays, and the item then
   loses its completion time too.

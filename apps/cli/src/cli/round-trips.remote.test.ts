@@ -1,7 +1,8 @@
 // How many requests each hot command sends to the server of
 // AGENT_BACKLOG_URL: one when no npm or Git check is stale, and one more,
 // which saves the checks the CLI ran, when one is (#7364). A proxy between
-// the CLI and `agent-backlog serve` counts the requests.
+// the CLI and `agent-backlog serve` counts the requests. The same proxy drops
+// the connection for a read that follows a write.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,6 +16,7 @@ import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
@@ -85,7 +87,7 @@ async function servedCheckout() {
     }>();
     const child = execFile(
       process.execPath,
-      ['--no-warnings', CLI, ...args, '--json'],
+      ['--no-warnings', CLI, ...args],
       {
         cwd: checkoutPath,
         env: { ...env, AGENT_BACKLOG_URL: url },
@@ -100,7 +102,10 @@ async function servedCheckout() {
   };
   const run = async (args: readonly string[]) => {
     const sent = posts.length;
-    const { status, stdout, stderr } = await agentBacklog(args, proxy.origin);
+    const { status, stdout, stderr } = await agentBacklog(
+      [...args, '--json'],
+      proxy.origin,
+    );
     assert.equal(status, 0, stderr);
     return { posts: posts.slice(sent), json: () => parseJson(stdout) };
   };
@@ -147,6 +152,7 @@ async function itemWithUncheckedClean(
       String(item.id),
       '--clean',
       `${item.repositoryName}:src/**`,
+      '--json',
     ],
     losing.origin,
   );
@@ -304,5 +310,63 @@ test('conditions add sends one request, and one more that saves the check of an 
       .parse(stale.json())
       .conditions.map((condition) => [condition.kind, condition.state]),
     [['clean', 'met']],
+  );
+});
+
+test('a command that wrote an item shows its link and succeeds when only the read of the other item fails, and items delete reads that item before the removal', async () => {
+  await using served = await servedCheckout();
+  const [stays = 0, ended = 0] = [
+    await served.run([
+      ...['items', 'create', '--title', 'the original'],
+      ...['--kind', 'debt', '--work-type', 'internal'],
+    ]),
+    await served.run([
+      ...['items', 'create', '--title', 'filed twice'],
+      ...['--kind', 'debt', '--work-type', 'internal'],
+    ]),
+  ].map((created) => itemResult.parse(created.json()).item.id);
+  const runLosing = async (write: string, args: readonly string[]) => {
+    let written = false;
+    let lost = false;
+    await using losing = await new HttpServer(async (request, response) => {
+      if (written && request.url === '/backlog/get') {
+        lost = true;
+        response.destroy();
+        return;
+      }
+      if (request.url === write) written = true;
+      await forward(served.origin, request, response);
+    }).serve(new TcpEndpoint());
+    const { status, stdout, stderr } = await served.agentBacklog(
+      args,
+      losing.origin,
+    );
+    const link = stripVTControlCharacters(stdout)
+      .split('\n')
+      .map((line) => line.replaceAll('│', '').trim())
+      .find((line) => line.startsWith('Duplicate of'));
+    return { status, stderr, written, lost, link };
+  };
+  const item = String(ended);
+
+  const completed = await runLosing('/backlog/complete', [
+    ...['items', 'complete', item, '--duplicate-of', String(stays)],
+  ]);
+  const updated = await runLosing('/backlog/update', [
+    ...['items', 'update', item, '--title', 'filed two times'],
+  ]);
+  const deleted = await runLosing('/backlog/remove', [
+    ...['items', 'delete', item, '--yes'],
+  ]);
+
+  const succeeded = { status: 0, stderr: '', written: true };
+  const link = `Duplicate of #${stays} the original`;
+  assert.deepEqual(
+    [completed, updated, deleted],
+    [
+      { ...succeeded, lost: true, link },
+      { ...succeeded, lost: true, link },
+      { ...succeeded, lost: false, link: `${link} · open` },
+    ],
   );
 });

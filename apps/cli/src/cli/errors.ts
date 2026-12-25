@@ -3,6 +3,7 @@ import {
   BacklogItemNotFoundError,
   BlockedByCycleError,
   BlockingItemRemovalError,
+  CompletedIntoCycleError,
   CompletedIntoItemRemovalError,
   ConditionAlreadyMetError,
   ConditionNotFoundError,
@@ -55,6 +56,7 @@ interface ReasonData {
     cleanConditionCount: number;
   };
   blocked_by_cycle: NoData;
+  completed_into_cycle: NoData;
   decision_already_open: { condition: number };
   no_open_decision: NoData;
   condition_already_met: NoData;
@@ -85,6 +87,7 @@ const REASONS = {
   item_has_dependents: 'conflict',
   repository_not_empty: 'conflict',
   blocked_by_cycle: 'conflict',
+  completed_into_cycle: 'conflict',
   decision_already_open: 'conflict',
   no_open_decision: 'conflict',
   condition_already_met: 'conflict',
@@ -254,6 +257,13 @@ export function toCliError(error: unknown): CliError {
   }
   if (error instanceof BlockedByCycleError) {
     return new CliError({ ...known, reason: 'blocked_by_cycle' });
+  }
+  if (error instanceof CompletedIntoCycleError) {
+    return new CliError({
+      ...known,
+      reason: 'completed_into_cycle',
+      next: [nextCommand(['items', 'inspect', String(error.chain[0])])],
+    });
   }
   if (error instanceof OpenDecisionExistsError) {
     return new CliError({

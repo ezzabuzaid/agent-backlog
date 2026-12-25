@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 
 import {
   type InspectedItem,
@@ -20,7 +21,7 @@ const CLI = cliUnderTest(import.meta.url);
 
 // HOME points the CLI at a backlog database inside the test's own folder; the
 // CLI runs outside any Claude Code session and opens no npm registry.
-function agentBacklog(home: string, cwd: string, args: string[]) {
+async function agentBacklog(home: string, cwd: string, args: string[]) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       ([name]) =>
@@ -29,11 +30,15 @@ function agentBacklog(home: string, cwd: string, args: string[]) {
         name !== 'OPENROUTER_API_KEY',
     ),
   );
-  const { status, stdout, stderr } = spawnSync(
+  const {
+    exitCode: status,
+    stdout,
+    stderr,
+  } = await new Command(
     process.execPath,
     ['--no-warnings', CLI, ...args, '--json'],
-    { cwd, env: { ...env, HOME: home }, encoding: 'utf8' },
-  );
+    { cwd, env: { ...env, HOME: home }, clock: globalThis },
+  ).run();
   return { status, stdout, stderr };
 }
 
@@ -44,8 +49,13 @@ async function gitRepository(root: string, name: string) {
   return directory;
 }
 
-function create(home: string, cwd: string, title: string, ...more: string[]) {
-  const created = agentBacklog(home, cwd, [
+async function create(
+  home: string,
+  cwd: string,
+  title: string,
+  ...more: string[]
+) {
+  const created = await agentBacklog(home, cwd, [
     'items',
     'create',
     '--title',
@@ -60,10 +70,10 @@ function create(home: string, cwd: string, title: string, ...more: string[]) {
   return inspectedItemResult.parse(JSON.parse(created.stdout)).item;
 }
 
-function inspect(home: string, cwd: string, id: number) {
+async function inspect(home: string, cwd: string, id: number) {
   return inspectedItemResult.parse(
     JSON.parse(
-      agentBacklog(home, cwd, ['items', 'inspect', String(id)]).stdout,
+      (await agentBacklog(home, cwd, ['items', 'inspect', String(id)])).stdout,
     ),
   ).item;
 }
@@ -80,8 +90,8 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const first = create(home, alpha, 'should wait');
-  const second = create(
+  const first = await create(home, alpha, 'should wait');
+  const second = await create(
     home,
     alpha,
     'was blocked by mistake',
@@ -96,15 +106,15 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
     '--blocked-by',
     String(second.id),
   ];
-  const refused = agentBacklog(home, alpha, reverse);
+  const refused = await agentBacklog(home, alpha, reverse);
 
-  const removed = agentBacklog(home, alpha, [
+  const removed = await agentBacklog(home, alpha, [
     'conditions',
     'remove',
     String(mistake.id),
   ]);
-  const freed = inspect(home, alpha, second.id);
-  const added = agentBacklog(home, alpha, reverse);
+  const freed = await inspect(home, alpha, second.id);
+  const added = await agentBacklog(home, alpha, reverse);
 
   assert.equal(second.readiness, 'waiting');
   assert.equal(
@@ -161,9 +171,9 @@ test('removing an answered decision needs --yes, because it holds the answer, an
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const item = create(home, alpha, 'asks', '--question', 'Now or later?');
+  const item = await create(home, alpha, 'asks', '--question', 'Now or later?');
   const decision = firstCondition(item);
-  const answered = agentBacklog(home, alpha, [
+  const answered = await agentBacklog(home, alpha, [
     'conditions',
     'resolve',
     String(decision.id),
@@ -172,13 +182,13 @@ test('removing an answered decision needs --yes, because it holds the answer, an
   ]);
   assert.equal(answered.status, 0, answered.stderr);
 
-  const unconfirmed = agentBacklog(home, alpha, [
+  const unconfirmed = await agentBacklog(home, alpha, [
     'conditions',
     'remove',
     String(decision.id),
   ]);
-  const kept = inspect(home, alpha, item.id);
-  const confirmed = agentBacklog(home, alpha, [
+  const kept = await inspect(home, alpha, item.id);
+  const confirmed = await agentBacklog(home, alpha, [
     'conditions',
     'remove',
     String(decision.id),
@@ -226,7 +236,7 @@ test('removing an answered decision needs --yes, because it holds the answer, an
     outcome: 'removed',
     condition: { answer: { text: 'Later' } },
   });
-  assert.deepEqual(inspect(home, alpha, item.id).conditions, []);
+  assert.deepEqual((await inspect(home, alpha, item.id)).conditions, []);
 });
 
 test('conditions remove --dry-run plans the removal and changes nothing', async () => {
@@ -235,10 +245,16 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const item = create(home, alpha, 'held', '--event', 'the release ships');
+  const item = await create(
+    home,
+    alpha,
+    'held',
+    '--event',
+    'the release ships',
+  );
   const event = firstCondition(item);
 
-  const planned = agentBacklog(home, alpha, [
+  const planned = await agentBacklog(home, alpha, [
     'conditions',
     'remove',
     String(event.id),
@@ -262,7 +278,7 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
       ],
     },
   );
-  const after = inspect(home, alpha, item.id);
+  const after = await inspect(home, alpha, item.id);
   assert.deepEqual(
     {
       readiness: after.readiness,
@@ -278,8 +294,8 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const blocker = create(home, alpha, 'blocker');
-  const blocked = create(
+  const blocker = await create(home, alpha, 'blocker');
+  const blocked = await create(
     home,
     alpha,
     'blocked',
@@ -288,7 +304,7 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
   );
   const condition = firstCondition(blocked);
 
-  const resolved = agentBacklog(home, alpha, [
+  const resolved = await agentBacklog(home, alpha, [
     'conditions',
     'resolve',
     String(condition.id),
@@ -318,7 +334,7 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
       ],
     },
   );
-  assert.equal(inspect(home, alpha, blocked.id).readiness, 'waiting');
+  assert.equal((await inspect(home, alpha, blocked.id)).readiness, 'waiting');
 });
 
 test('conditions remove of a condition that does not exist fails with condition_not_found', async () => {
@@ -328,7 +344,11 @@ test('conditions remove of a condition that does not exist fails with condition_
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const removed = agentBacklog(home, alpha, ['conditions', 'remove', '4242']);
+  const removed = await agentBacklog(home, alpha, [
+    'conditions',
+    'remove',
+    '4242',
+  ]);
 
   assert.deepEqual(
     { status: removed.status, stderr: parseJson(removed.stderr) },
@@ -356,7 +376,7 @@ test('a second question on an item whose first is not answered names the open de
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const item = create(
+  const item = await create(
     home,
     alpha,
     'needs a ruling',
@@ -365,7 +385,7 @@ test('a second question on an item whose first is not answered names the open de
   );
   const open = firstCondition(item);
 
-  const second = agentBacklog(home, alpha, [
+  const second = await agentBacklog(home, alpha, [
     'conditions',
     'add',
     String(item.id),
@@ -382,5 +402,5 @@ test('a second question on an item whose first is not answered names the open de
     refusal.next.map((next) => next.command),
     [`agent-backlog conditions resolve ${open.id} --message <TEXT>`],
   );
-  assert.equal(inspect(home, alpha, item.id).conditions.length, 1);
+  assert.equal((await inspect(home, alpha, item.id)).conditions.length, 1);
 });

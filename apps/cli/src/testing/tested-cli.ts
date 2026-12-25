@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
  * command runs through `agent-backlog serve` over that same database. schema-migration has no
  * sibling: one server migrates the database once, so migration under
  * contention is the local store's property.
+ *
+ * Run the script with an awaited Command, not with spawnSync. The tests of a
+ * file start at the same time in one process, and so do their time limits:
+ * a run that blocks the process makes each test take as long as the file.
  */
 export function cliUnderTest(testFileUrl: string): string {
   const remote = new URL(testFileUrl).searchParams.get('backend') === 'remote';

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { TemporaryFiles } from '@zukhruf/fs';
+import { Command } from '@zukhruf/process';
 import z from 'zod';
 
 import {
@@ -19,26 +20,26 @@ const CLI = cliUnderTest(import.meta.url);
 
 // HOME points the CLI at a backlog in the test's own folder. The CLI gets no
 // OPENROUTER_API_KEY of the machine, so no test makes a paid call.
-function agentBacklog(
+async function agentBacklog(
   home: string,
   cwd: string,
   args: string[],
   openRouterKey?: '',
 ) {
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    ['--no-warnings', CLI, ...args],
-    {
-      cwd,
-      env: {
-        ...process.env,
-        HOME: home,
-        AGENT_BACKLOG_URL: undefined,
-        OPENROUTER_API_KEY: openRouterKey,
-      },
-      encoding: 'utf8',
+  const {
+    exitCode: status,
+    stdout,
+    stderr,
+  } = await new Command(process.execPath, ['--no-warnings', CLI, ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      HOME: home,
+      AGENT_BACKLOG_URL: undefined,
+      OPENROUTER_API_KEY: openRouterKey,
     },
-  );
+    clock: globalThis,
+  }).run();
   return { status, stdout, stderr };
 }
 
@@ -49,8 +50,8 @@ async function gitRepository(root: string, name: string) {
   return directory;
 }
 
-function add(home: string, cwd: string, title: string) {
-  const added = agentBacklog(home, cwd, [
+async function add(home: string, cwd: string, title: string) {
+  const added = await agentBacklog(home, cwd, [
     'items',
     'create',
     '--title',
@@ -72,11 +73,15 @@ test('items list --query lists the items of the search index with their filters'
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
   const beta = await gitRepository(home, 'beta');
-  const inAlpha = add(home, alpha, '@nx/dependency-checks errors in alpha');
-  const inBeta = add(home, beta, '@nx/dependency-checks errors in beta');
-  add(home, alpha, 'flaky reaper on CI');
+  const inAlpha = await add(
+    home,
+    alpha,
+    '@nx/dependency-checks errors in alpha',
+  );
+  const inBeta = await add(home, beta, '@nx/dependency-checks errors in beta');
+  await add(home, alpha, 'flaky reaper on CI');
 
-  const everywhere = agentBacklog(home, alpha, [
+  const everywhere = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--all',
@@ -84,7 +89,7 @@ test('items list --query lists the items of the search index with their filters'
     'dependency-checks',
     '--json',
   ]);
-  const inRepository = agentBacklog(home, alpha, [
+  const inRepository = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--repository',
@@ -116,11 +121,11 @@ test('items list --similar with no key, or an empty one, exits 2 and names OPENR
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const item = add(home, alpha, 'session ends after token expiry');
+  const item = await add(home, alpha, 'session ends after token expiry');
 
   const keys = [undefined, ''] as const;
-  const similar = keys.map((key) => {
-    const refused = agentBacklog(
+  const similar = await Array.fromAsync(keys, async (key) => {
+    const refused = await agentBacklog(
       home,
       alpha,
       [
@@ -138,8 +143,8 @@ test('items list --similar with no key, or an empty one, exits 2 and names OPENR
       stderr: errorResult.parse(JSON.parse(refused.stderr)),
     };
   });
-  const byWords = keys.map((key) => {
-    const { stdout } = agentBacklog(
+  const byWords = await Array.fromAsync(keys, async (key) => {
+    const { stdout } = await agentBacklog(
       home,
       alpha,
       ['items', 'list', '--query', 'token', '--json'],
@@ -171,7 +176,7 @@ test('items list refuses --query with --similar and --limit below 1, and -n alon
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const both = agentBacklog(home, alpha, [
+  const both = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--query',
@@ -179,16 +184,16 @@ test('items list refuses --query with --similar and --limit below 1, and -n alon
     '--similar',
     'docker',
   ]);
-  add(home, alpha, 'first of two');
-  add(home, alpha, 'second of two');
-  const limitAlone = agentBacklog(home, alpha, [
+  await add(home, alpha, 'first of two');
+  await add(home, alpha, 'second of two');
+  const limitAlone = await agentBacklog(home, alpha, [
     'items',
     'list',
     '-n',
     '1',
     '--json',
   ]);
-  const zero = agentBacklog(home, alpha, [
+  const zero = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--similar',
@@ -214,15 +219,19 @@ test('items list --query lists the best match first', async () => {
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const medium = add(home, alpha, 'docker build fails on the arm64 runner');
-  const best = add(home, alpha, 'docker docker');
-  const worst = add(
+  const medium = await add(
+    home,
+    alpha,
+    'docker build fails on the arm64 runner',
+  );
+  const best = await add(home, alpha, 'docker docker');
+  const worst = await add(
     home,
     alpha,
     'docker build fails on the arm64 runner after the upgrade of the base image',
   );
 
-  const found = agentBacklog(home, alpha, [
+  const found = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--query',
@@ -243,10 +252,10 @@ test('items list --item lists the items of the ids in any repository and status,
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
   const beta = await gitRepository(home, 'beta');
-  const inAlpha = add(home, alpha, 'flaky reaper on CI');
-  const inBeta = add(home, beta, 'docker build fails on arm64');
-  const unasked = add(home, alpha, 'slow typecheck');
-  const done = agentBacklog(home, beta, [
+  const inAlpha = await add(home, alpha, 'flaky reaper on CI');
+  const inBeta = await add(home, beta, 'docker build fails on arm64');
+  const unasked = await add(home, alpha, 'slow typecheck');
+  const done = await agentBacklog(home, beta, [
     'items',
     'complete',
     String(inBeta),
@@ -254,14 +263,14 @@ test('items list --item lists the items of the ids in any repository and status,
   ]);
   assert.equal(done.status, 0, done.stderr);
 
-  const listed = agentBacklog(home, alpha, [
+  const listed = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
     `${inAlpha},${inBeta},99999`,
     '--json',
   ]);
-  const everything = agentBacklog(home, alpha, [
+  const everything = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--all',
@@ -289,9 +298,9 @@ test('items list --item with an existing and a missing ID exits 0 and lists only
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  const existing = add(home, alpha, 'an item that exists');
+  const existing = await add(home, alpha, 'an item that exists');
 
-  const listed = agentBacklog(home, alpha, [
+  const listed = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
@@ -325,10 +334,10 @@ test('items list --item keeps only the ids within --repository and --status', as
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
   const beta = await gitRepository(home, 'beta');
-  const openInAlpha = add(home, alpha, 'flaky reaper on CI');
-  const doneInAlpha = add(home, alpha, 'slow typecheck');
-  const openInBeta = add(home, beta, 'docker build fails on arm64');
-  const done = agentBacklog(home, alpha, [
+  const openInAlpha = await add(home, alpha, 'flaky reaper on CI');
+  const doneInAlpha = await add(home, alpha, 'slow typecheck');
+  const openInBeta = await add(home, beta, 'docker build fails on arm64');
+  const done = await agentBacklog(home, alpha, [
     'items',
     'complete',
     String(doneInAlpha),
@@ -337,7 +346,7 @@ test('items list --item keeps only the ids within --repository and --status', as
   assert.equal(done.status, 0, done.stderr);
   const ids = `${openInAlpha},${doneInAlpha},${openInBeta}`;
 
-  const inBeta = agentBacklog(home, alpha, [
+  const inBeta = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
@@ -346,7 +355,7 @@ test('items list --item keeps only the ids within --repository and --status', as
     'beta',
     '--json',
   ]);
-  const open = agentBacklog(home, alpha, [
+  const open = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
@@ -376,21 +385,21 @@ test('items list --item with an id that is no positive whole number, a search or
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
 
-  const notAnId = agentBacklog(home, alpha, [
+  const notAnId = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
     '12,#13',
     '--json',
   ]);
-  const zero = agentBacklog(home, alpha, [
+  const zero = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
     '0',
     '--json',
   ]);
-  const withSearch = agentBacklog(home, alpha, [
+  const withSearch = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
@@ -399,7 +408,7 @@ test('items list --item with an id that is no positive whole number, a search or
     'docker',
     '--json',
   ]);
-  const withSession = agentBacklog(home, alpha, [
+  const withSession = await agentBacklog(home, alpha, [
     'items',
     'list',
     '--item',
@@ -442,7 +451,7 @@ test('items list --json exits quietly with 141 when its reader closes the pipe e
   );
   const home = folder.path;
   const alpha = await gitRepository(home, 'alpha');
-  add(home, alpha, 'a pipe reader that stops early');
+  await add(home, alpha, 'a pipe reader that stops early');
 
   const child = spawn(
     process.execPath,

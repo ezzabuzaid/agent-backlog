@@ -107,6 +107,7 @@ agent-backlog items list --all --similar "agents edit generated files" --limit 5
 agent-backlog items list --item 4203,4210 --json
 agent-backlog items inspect 4203
 agent-backlog items complete 4203
+agent-backlog items complete 4203 --duplicate-of 4100
 agent-backlog repos list
 agent-backlog repos relink alpha --path ../alpha-moved
 agent-backlog items stats
@@ -140,6 +141,40 @@ Every item is classified on two axes:
 completed-last-30-days unplanned share — the ratio the work-type axis exists to
 measure.
 
+### An item that ended in another item
+
+`items complete` takes one of two options that name the item where the work
+lives now ([ADR 0006](./docs/adr/0006-an-item-is-completed-into-another-item.md)):
+
+- `--duplicate-of <ITEM>`: the item was filed for the same problem or the same
+  change as that item.
+- `--merged-into <ITEM>`: the item was a different request, and that item took
+  over its work.
+
+```sh
+agent-backlog items complete 1184 --duplicate-of 682
+agent-backlog items complete 5585 --merged-into 5400
+```
+
+The box of the item then has the line `Duplicate of #682 <title> · done` or
+`Merged into #5400 <title> · done`, with the title and the status of the other
+item. Read the title: it shows a wrong ID. On an item that is done already, the
+option writes the link or replaces the one it has, and the completion time
+stays. When it replaces a link, the box also has the line
+`Replaced: Duplicate of #700 <title>`, and with `--json` the item has the old
+link as `replacedLink`, which is `null` when the option replaced none.
+`items reopen` deletes the link.
+
+When the item is completed without an option and its description says that it
+ended in another item, such as "Closed as a duplicate of #682", stderr names the
+two commands that record the link. With `--json` they stand first in `next`. The
+tool never records a link from the description.
+
+These calls fail and change nothing: both options together or the item itself
+(`invalid_arguments`), an item that does not exist (`item_not_found`), and an
+item that was itself completed into this one, directly or through others
+(`completed_into_cycle`).
+
 ### Which repository
 
 `items create`, `items list`, `items stats`, `conditions list` and `ready` act
@@ -172,11 +207,14 @@ or clean conditions name it.
 With `--json`, a command writes one JSON document to stdout. A result has the
 noun as its key:
 
-- A read of one: `{ "item": { …, "readiness", "conditions": [ … ] } }`.
+- A read of one: `{ "item": { …, "readiness", "conditions": [ … ] } }`. Each item
+  of a result has `completedInto`: `{ "kind", "itemId", "itemTitle" }`, where
+  the kind is `duplicate` or `merged`, or `null` when it was completed into
+  none.
 - A list: `{ "items" | "conditions" | "repositories": [ … ], "pagination": { "next": null } }`.
   In a checkout that is not registered, the list also has a `next` that names
   `items create`.
-- A write: `{ "<noun>": { … }, "outcome", "next": [{ "command", "argv" }] }`.
+- A write: `{ "<noun>": { … }, "outcome", "next": [{ "command", "argv", "when"? }] }`.
   The outcome is the verb in the past tense (`created`, `updated`, `completed`,
   `reopened`, `deleted`, `added`, `removed`, `resolved`, `relinked`), or
   `unchanged` when the write changes nothing. `next` names `items inspect` after
@@ -194,8 +232,8 @@ it writes nothing to stdout and one single-line JSON document to stderr:
 command run, and `error` otherwise. `reason` is one typed word, such as
 `unknown_command`, `unknown_option`, `invalid_arguments`, `missing_value`,
 `missing_repository`, `confirmation_required`, `item_not_found`,
-`condition_not_found`, `item_has_dependents`, `condition_checked_by_tool` or
-`network_error`.
+`condition_not_found`, `item_has_dependents`, `completed_into_cycle`,
+`condition_checked_by_tool` or `network_error`.
 
 Exit codes: 0 for success; 2 for a usage error or a missing input; 1 for any
 other failure, and for `doctor` when a check fails; 130 for a cancel, also when
@@ -279,7 +317,9 @@ with `npm view`, and clean conditions with `git status`. If a check cannot
 answer, the condition is unknown, and the item is not ready. `conditions
 resolve` on one of these three kinds fails with `condition_checked_by_tool`.
 `items delete` of an item that other items wait on fails with
-`item_has_dependents`, and its `next` names the `conditions remove` of each.
+`item_has_dependents`, and its `next` names the `conditions remove` of each. It
+fails with the same reason when other items were completed into the item:
+`data.completedItems` has their IDs, and `next` inspects each.
 
 `ready` tells you that the work can start. It does not tell you that the work
 is still necessary. Check the premise of the item before you start.
@@ -291,7 +331,8 @@ Each write of an item records one event when the CLI runs with
 session and its subagents. The action of the event is the name it had before
 ADR 0004: `items create` records `add`, `items update` `update`,
 `conditions add` `wait` (or `ask`, for a question), `conditions resolve` `met`
-(or `decide`, for an answer), `items complete` `done`, `items reopen` `reopen`,
+(or `decide`, for an answer), `items complete` `done` (or `update`, for a link
+that it writes on a done item), `items reopen` `reopen`,
 `items delete` `remove`, and `conditions remove` `remove-condition`.
 `items update`, `items complete` and `items reopen` record no event when the
 outcome is `unchanged`. Without the variable, a write records no event. The event and its write commit in one transaction.

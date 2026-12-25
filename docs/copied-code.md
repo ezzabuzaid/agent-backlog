@@ -153,3 +153,18 @@ Source: `apps/eval/dataset-builder/project.json`, the target `stage`: the addres
 The same parts: the four variables and their values, and the upload with the `hf` CLI. The different part: the source starts the hub from `compose.dev.yml`; the copy only checks that the hub answers, since one hub serves both repositories.
 
 Interim rule: a change of the port, the token or a pinned variable goes into both targets. `docker compose down -v` here also deletes the draft of the copy, which only its own `stage` uploads again.
+
+## C29: the phrases that say an item ended in another item
+
+Source: `apps/eval/dataset-builder/src/silver/duplicate-notes.ts` (the view `silver_duplicate_notes`). Copy: `apps/cli/src/cli/ended-in-note.ts` (`itemEndedIn`), made 2026-12-25 for #9808.
+
+The same parts: the phrases (`duplicate of`, `dup of`, `same as`, `superseded`, `replaced`, `subsumed` or `covered by`, `merged`, `folded` or `subsumed into`, `subsumed` or `covered in`, each with `#N` after it) and the guards. A note counts when it opens its sentence, after no more than closing words, a date or a bracketed remark, or when its sentence starts with "Closed", has no "not" and names no other item before it. A possessive (`#N's`) is no note. The first such note counts.
+
+The different parts:
+
+- The copy gives the ID of the other item and not the kind. The CLI advises two commands, one for each kind, and the caller chooses; the dataset needs the kind (`same_work` or `taken_over`).
+- The copy leaves out a note that names its own item, as no command can record it.
+- The source is SQL over the whole backlog, and the copy is two regular expressions over one description.
+- The copy empties a bracketed remark before it cuts the description into sentences, unless the remark is itself the note. The source also cuts inside the brackets, so it misses "CLOSED 2026-12-25 (session x; second read: a.md): Duplicate of #7354" (items 4451, 5395, 6880 and 9107). Backlog #10538 holds this owed change of the source.
+
+The copy exists because the CLI must not import an evaluation app, and the source is a view that elt runs. On the 9,652 items of 2026-12-25 both name the same item in the same 60 descriptions, and the copy also in those four. Interim rule: mirror every change of the phrases or the guards in both files and name both files in the commit. Backlog #10538 holds the trigger, a third consumer.

@@ -130,10 +130,13 @@ export const helpResult = z.looseObject({
   commands: z.array(commandHelpResult),
 });
 
+/** The commands that a result or an error gives to run next. */
+export const nextResult = z.array(z.looseObject({ command: z.string() }));
+
 /** The document that a failed command writes on stderr. */
 export const errorResult = z.looseObject({
   reason: z.string(),
-  next: z.array(z.looseObject({ command: z.string() })),
+  next: nextResult,
 });
 
 /** A document that a test compares whole. */

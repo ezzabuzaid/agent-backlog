@@ -1349,6 +1349,22 @@ test('an item completed into another carries the kind, the ID and the title of t
   );
 });
 
+test('a client reads an answer whose completedInto is null as an item that was completed into none', async () => {
+  await using backlog = await servedBacklog();
+  const { store } = backlog;
+  const [plain = 0] = filed(store, 'done alone');
+  const item = store.complete(plain);
+  // No server sends null, so a listener answers in the place of one.
+  await using serving = await new HttpServer((_request, response) => {
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    response.end(JSON.stringify({ result: { ...item, completedInto: null } }));
+  }).serve(new TcpEndpoint());
+
+  const read = await new RemoteBacklog(serving.origin).get(plain);
+
+  assert.deepEqual(read, { ...item, completedInto: undefined });
+});
+
 test('a link given to a done item is written or replaced, keeps the completion time, gets the time of its own record, and records an update; the same link or none changes nothing', async () => {
   await using backlog = await servedBacklog();
   const { store, remote } = backlog;

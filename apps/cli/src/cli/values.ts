@@ -20,6 +20,11 @@ export function nonBlank(text: string | undefined): string | undefined {
   return trimmed === '' ? undefined : trimmed;
 }
 
+function positiveInteger(text: string): number | undefined {
+  const number = Number(text);
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined;
+}
+
 // The parsers of operand and option values: each gives the typed value or
 // fails with invalid_arguments before the command does any work.
 
@@ -123,16 +128,16 @@ export function parseReadinesses(value: string): Readiness[] {
 }
 
 export function parseItemId(value: string): number {
-  const id = Number(value);
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  const id = positiveInteger(value);
+  if (id === undefined) {
     throw invalidArguments('A positive item ID is required.', '<item>');
   }
   return id;
 }
 
 export function parseConditionId(value: string): number {
-  const id = Number(value);
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  const id = positiveInteger(value);
+  if (id === undefined) {
     throw invalidArguments(
       'A positive condition ID is required.',
       '<condition>',
@@ -155,8 +160,8 @@ export function itemIds(
       const trimmed = part.trim();
       const word =
         option === '--blocked-by' ? trimmed.replace(/^#/, '') : trimmed;
-      const id = Number(word);
-      if (!word || !Number.isSafeInteger(id) || id <= 0) {
+      const id = positiveInteger(word);
+      if (id === undefined) {
         throw invalidArguments(
           `${option} takes positive item IDs separated by commas; got "${value}".`,
           option,
@@ -167,9 +172,25 @@ export function itemIds(
   ];
 }
 
+/** The parser of an option that names one other item: `682` or `#682`. */
+export function otherItemId(
+  option: '--duplicate-of' | '--merged-into',
+): (value: string) => number {
+  return (value) => {
+    const id = positiveInteger(value.trim().replace(/^#/, ''));
+    if (id === undefined) {
+      throw invalidArguments(
+        `${option} takes a positive item ID; got "${value}".`,
+        option,
+      );
+    }
+    return id;
+  };
+}
+
 export function parseLimit(value: string): number {
-  const limit = Number(value);
-  if (!Number.isSafeInteger(limit) || limit <= 0) {
+  const limit = positiveInteger(value);
+  if (limit === undefined) {
     throw invalidArguments(
       `--limit takes a positive whole number; got "${value}".`,
       '--limit',

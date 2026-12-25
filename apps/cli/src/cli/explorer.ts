@@ -16,15 +16,13 @@ export async function exploreBacklog(
     if (selectedId === null || selectedId === EXIT_ID) return;
 
     const item = await repository.get(selectedId);
-    printItem(item);
+    await printItem(item, repository);
 
     const action = await selectAction(item);
     if (action === 'exit' || action === null) return;
     if (action === 'toggle') {
-      await repository.setStatus(
-        item.id,
-        item.status === 'open' ? 'done' : 'open',
-      );
+      if (item.status === 'open') await repository.complete(item.id);
+      else await repository.reopen(item.id);
     }
     items = await matching();
   }

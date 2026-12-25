@@ -3,8 +3,11 @@ import { formatDistanceToNowStrict } from 'date-fns';
 
 import { STATS_WINDOW_DAYS } from '@agent-backlog/backlog';
 import type {
+  Backlog,
   BacklogItem,
   BacklogStats,
+  CompletedInto,
+  CompletedIntoKind,
   Condition,
   ConditionCheck,
   ConditionState,
@@ -31,16 +34,41 @@ export type ListedCondition = Condition & {
   itemRepositoryName: string;
 };
 
-export function printItem(item: BacklogItem): void {
-  clack.note(formatItem(item), `#${item.id} · ${item.kind} · ${item.workType}`);
+export interface ItemBox {
+  readonly text: string;
+  readonly title: string;
 }
 
-export function printItemWithConditions(
+/** The box of an item; `replaced` is the link that the command replaced. */
+export async function itemBox(
+  item: BacklogItem,
+  backlog: Backlog,
+  replaced?: CompletedInto,
+): Promise<ItemBox> {
+  return {
+    text: await formatItem(item, backlog, replaced),
+    title: `#${item.id} · ${item.kind} · ${item.workType}`,
+  };
+}
+
+export function printItemBox({ text, title }: ItemBox): void {
+  clack.note(text, title);
+}
+
+export async function printItem(
+  item: BacklogItem,
+  backlog: Backlog,
+): Promise<void> {
+  printItemBox(await itemBox(item, backlog));
+}
+
+export async function printItemWithConditions(
   item: BacklogItem,
   readiness: Readiness,
   conditions: Condition[],
-): void {
-  const lines = [formatItem(item)];
+  backlog: Backlog,
+): Promise<void> {
+  const lines = [await formatItem(item, backlog)];
   if (conditions.length > 0) {
     lines.push('', 'Conditions', ...conditions.map(formatCondition));
   }
@@ -166,6 +194,14 @@ export function printDoctorReport(report: DoctorReport, json: boolean): void {
   }
 }
 
+/**
+ * An item as --json gives it: `completedInto` is null for an item with no
+ * link, where the backlog leaves it out.
+ */
+export function itemJson<Item extends BacklogItem>(item: Item) {
+  return { ...item, completedInto: item.completedInto ?? null };
+}
+
 export function printJson(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
@@ -222,19 +258,49 @@ function formatDistribution(
     .join('\n');
 }
 
-function formatItem(item: BacklogItem): string {
+async function formatItem(
+  item: BacklogItem,
+  backlog: Backlog,
+  replaced?: CompletedInto,
+) {
   const lines = [
     item.title,
     '',
     `${item.repositoryName} · ${item.kind} · ${item.workType} · ${item.status}`,
-    `Updated ${formatAge(item.updatedAtMs)}`,
   ];
+  if (item.completedInto) {
+    lines.push(await formatCompletedInto(item.completedInto, backlog));
+  }
+  if (replaced) lines.push(`Replaced: ${formatLink(replaced)}`);
+  lines.push(`Updated ${formatAge(item.updatedAtMs)}`);
 
   if (item.description) lines.push('', item.description);
   if (item.source !== null && item.source !== '')
     lines.push('', `Source: ${item.source}`);
 
   return lines.join('\n');
+}
+
+const COMPLETED_INTO_LABELS: Record<CompletedIntoKind, string> = {
+  duplicate: 'Duplicate of',
+  merged: 'Merged into',
+};
+
+function formatLink({ kind, itemId, itemTitle }: CompletedInto): string {
+  return `${COMPLETED_INTO_LABELS[kind]} #${itemId} ${itemTitle}`;
+}
+
+/** The link has the title of the other item; its status takes a read. */
+async function formatCompletedInto(into: CompletedInto, backlog: Backlog) {
+  const link = formatLink(into);
+  try {
+    const { status } = await backlog.get(into.itemId);
+    return `${link} · ${status}`;
+  } catch {
+    // Any failure: the write that this box reports is done, so a failed read
+    // of another item's status must not make its command fail.
+    return link;
+  }
 }
 
 const STATE_LABELS: Record<ConditionState, string> = {
