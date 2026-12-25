@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -402,26 +400,14 @@ test('items list --json exits quietly with 141 when its reader closes the pipe e
   const alpha = await home.gitRepository('alpha');
   await home.filedItem(alpha, 'a pipe reader that stops early');
 
-  // A started Command keeps the pipe open when its stdout is destroyed, so the
-  // test spawns the CLI itself.
-  const { file, args } = home.command(alpha, [
-    'items',
-    'list',
-    '--all',
-    '--json',
-  ]);
-  const child = spawn(file, args, {
-    cwd: alpha,
-    env: home.env,
-    signal: t.signal,
-  });
-  child.stdout.destroy();
-  let stderr = '';
-  child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-    stderr += chunk;
-  });
-  const closed: unknown[] = await once(child, 'close');
+  await using cli = await home
+    .command(alpha, ['items', 'list', '--all', '--json'])
+    .start({ stdin: 'ignore', stdout: 'stream', signal: t.signal });
+  cli.stdout.destroy();
+  const end = await cli.ended;
 
-  assert.equal(closed[0], 141);
-  assert.equal(stderr, '');
+  assert.deepEqual(
+    { end, stderr: cli.stderrTail() },
+    { end: { exitCode: 141 }, stderr: '' },
+  );
 });
