@@ -180,8 +180,9 @@ const sessions: readonly Session[] = [
 const stepAt = (start: number, call: number) =>
   new Date(start + (call + 1) * 1000).toISOString();
 
-// refresh.test.ts and coding-agent-sessions.test.ts hold copies; a fix goes to
-// each. #9556 extracts them.
+// refresh.test.ts, duplicate-judge.test.ts, duplicates.test.ts and
+// coding-agent-sessions.test.ts hold copies; a fix goes to each. #9556 extracts
+// them.
 function transcript({
   id: session,
   cwd,
