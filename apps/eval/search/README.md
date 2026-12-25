@@ -4,7 +4,7 @@ The eval of agent-backlog's search (#7515). It compares search methods, its syst
 
 - `lookup-search`: the keyword searches (`agent-backlog items list -q`). The baseline is `search`, the command the agent used.
 - `lookup-similar`: the searches by meaning (`items list --similar`). The baseline is `similar`, the method and the embedding model that the command has today.
-- `duplicate`, **duplicate question retrieval** (BEIR's CQADupStack and Quora): before an agent files an item, it searches for one that is already filed. The query is the title of an item that was closed as a duplicate, and the relevant item is the one its note names.
+- `duplicate`, **duplicate question retrieval** (BEIR's CQADupStack and Quora): before an agent files an item, it searches for one that is already filed. The query is the title of an item that was closed as a duplicate, and the relevant item is the other item of its pair. The dataset takes the pair from the link that `agent-backlog items complete --duplicate-of` recorded (the store's table `completed_into`), and from the note in the item's description, such as "duplicate of #682", only for a done item with no such record.
 
 ## Data
 
