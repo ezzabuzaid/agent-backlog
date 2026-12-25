@@ -8,7 +8,7 @@ The eval of agent-backlog's search (#7515). It compares search methods, its syst
 
 ## Data
 
-[`apps/eval/dataset-builder`](../dataset-builder/README.md) builds the two datasets, and this project shares no code with it. `src/collections/agent-backlog.ts` names them and the Hub they come from, and `src/hf-download.ts` reads them with `hf download`:
+[`apps/eval/dataset-builder`](../dataset-builder/README.md) builds the datasets, of which this eval reads two (search and duplicates), and this project shares no code with it. `src/collections/agent-backlog.ts` names them and the Hub they come from, and `src/hf-download.ts` reads them with `hf download`:
 
 | Dataset                               | Collections                       | Answers                                        |
 | ------------------------------------- | --------------------------------- | ---------------------------------------------- |
