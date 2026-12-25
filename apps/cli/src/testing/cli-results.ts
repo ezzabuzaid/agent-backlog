@@ -139,7 +139,7 @@ export const errorResult = z.looseObject({
   next: nextResult,
 });
 
-/** A document that a test compares whole. */
+/** JSON that is not the whole output of a command. */
 export function parseJson(text: string): unknown {
   return JSON.parse(text);
 }

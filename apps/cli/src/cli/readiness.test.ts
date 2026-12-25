@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -7,6 +6,7 @@ import { test } from 'node:test';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
+import type { Environment } from '@zukhruf/process';
 import { open } from '@zukhruf/sqlite-open';
 import z from 'zod';
 
@@ -20,90 +20,28 @@ import {
   doctorResult,
   inspectedItemResult,
   itemsResult,
-  parseJson,
 } from '../testing/cli-results.ts';
-import { cliUnderTest } from '../testing/tested-cli.ts';
+import { type CliHome, type CliRun, TestedCli } from '../testing/tested-cli.ts';
 
-const CLI = cliUnderTest(import.meta.url);
+const CLI = new TestedCli(import.meta.url);
 
-interface Registry {
-  url: string;
+interface Registry extends AsyncDisposable {
+  /** Points the npm that the CLI starts at this registry. */
+  env: Environment;
   requests: string[];
-  close(): Promise<void>;
 }
 
-// HOME points the CLI at a backlog database inside the test's own folder, and
-// npm, which the CLI starts, at the test's fake registry.
-async function agentBacklog(
-  home: string,
-  cwd: string,
-  args: string[],
-  registry?: Registry,
-) {
-  const env = {
-    ...process.env,
-    HOME: home,
-    AGENT_BACKLOG_URL: undefined,
-    OPENROUTER_API_KEY: undefined,
-    npm_config_fetch_retries: '0',
-    npm_config_update_notifier: 'false',
-    ...(registry ? { npm_config_registry: registry.url } : {}),
-  };
-  // The callback runs after the child closes, so its exit code is set; a
-  // failing command is a result here, not an error.
-  const { promise, resolve } = Promise.withResolvers<{
-    stdout: string;
-    stderr: string;
-  }>();
-  const child = execFile(
-    process.execPath,
-    ['--no-warnings', CLI, ...args, '--json'],
-    { cwd, env, encoding: 'utf8' },
-    (_error, stdout, stderr) => {
-      resolve({ stdout, stderr });
-    },
-  );
-  const { stdout, stderr } = await promise;
-  return {
-    status: child.exitCode,
-    stdout,
-    stderr,
-    json: () => parseJson(stdout),
-    // The item of a read one or a mutation, and the items of a list.
-    item: () => inspectedItemResult.parse(JSON.parse(stdout)).item,
-    items: () => itemsResult.parse(JSON.parse(stdout)).items,
-  };
-}
+/** The item of a command that read or wrote one. */
+const itemIn = (run: CliRun) => inspectedItemResult.parse(run.json()).item;
 
-async function gitRepository(root: string, name: string) {
-  const directory = join(root, name);
-  await mkdir(directory);
-  execFileSync('git', ['init', '--quiet'], {
-    cwd: directory,
-    env: { ...process.env, HOME: root },
-  });
-  return directory;
-}
+const itemsIn = (run: CliRun) => itemsResult.parse(run.json()).items;
 
-// HOME keeps the user's global Git config, such as commit signing, out of the
-// test repository.
-function commitAll(root: string, directory: string) {
-  const env = { ...process.env, HOME: root };
-  execFileSync('git', ['add', '--all'], { cwd: directory, env });
-  execFileSync(
-    'git',
-    [
-      '-c',
-      'user.name=test',
-      '-c',
-      'user.email=test@example.com',
-      'commit',
-      '--quiet',
-      '--message',
-      'commit',
-    ],
-    { cwd: directory, env },
-  );
+async function commitAll(home: CliHome, directory: string) {
+  await home.git(directory, ['add', '--all']);
+  await home.git(directory, [
+    ...['-c', 'user.name=test', '-c', 'user.email=test@example.com'],
+    ...['commit', '--quiet', '--message', 'commit'],
+  ]);
 }
 
 /**
@@ -139,9 +77,13 @@ async function fakeRegistry(
     );
   }).serve(new TcpEndpoint());
   return {
-    url: `${server.origin}/`,
+    env: {
+      npm_config_registry: `${server.origin}/`,
+      npm_config_fetch_retries: '0',
+      npm_config_update_notifier: 'false',
+    },
     requests,
-    close: () => server[Symbol.asyncDispose](),
+    [Symbol.asyncDispose]: () => server[Symbol.asyncDispose](),
   };
 }
 
@@ -156,14 +98,14 @@ function add(title: string, ...flags: string[]) {
     '--work-type',
     'internal',
     ...flags,
+    '--json',
   ];
 }
 
 // A clean condition names a registered repository; an item filed there
 // registers it, as a read does not.
-async function register(root: string, directory: string) {
-  const created = await agentBacklog(
-    root,
+async function register(home: CliHome, directory: string) {
+  const created = await home.agentBacklog(
     directory,
     add('registers the repository'),
   );
@@ -177,23 +119,24 @@ function readyIds(entries: ListedItem[]) {
 }
 
 test('an item with no conditions is ready, and an item blocked by an open item waits until that item is done', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const blocker = (await agentBacklog(root, repo, add('blocker'))).item();
-  const blocked = (
-    await agentBacklog(
-      root,
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const blocker = itemIn(await home.agentBacklog(repo, add('blocker')));
+  const blocked = itemIn(
+    await home.agentBacklog(
       repo,
       add('blocked', '--blocked-by', String(blocker.id)),
-    )
-  ).item();
+    ),
+  );
 
-  const before = (await agentBacklog(root, repo, ['ready'])).items();
-  await agentBacklog(root, repo, ['items', 'complete', String(blocker.id)]);
-  const after = (await agentBacklog(root, repo, ['ready'])).items();
+  const before = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
+  await home.agentBacklog(repo, [
+    'items',
+    'complete',
+    String(blocker.id),
+    '--json',
+  ]);
+  const after = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
 
   assert.equal(blocked.readiness, 'waiting');
   assert.deepEqual(
@@ -204,16 +147,12 @@ test('an item with no conditions is ready, and an item blocked by an open item w
 });
 
 test('an item blocked by two open items waits until both are done', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const first = (await agentBacklog(root, repo, add('first'))).item();
-  const second = (await agentBacklog(root, repo, add('second'))).item();
-  const blocked = (
-    await agentBacklog(
-      root,
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const first = itemIn(await home.agentBacklog(repo, add('first')));
+  const second = itemIn(await home.agentBacklog(repo, add('second')));
+  const blocked = itemIn(
+    await home.agentBacklog(
       repo,
       add(
         'blocked',
@@ -222,17 +161,37 @@ test('an item blocked by two open items waits until both are done', async () => 
         '--blocked-by',
         String(second.id),
       ),
-    )
-  ).item();
+    ),
+  );
 
-  await agentBacklog(root, repo, ['items', 'complete', String(first.id)]);
-  const oneDone = (
-    await agentBacklog(root, repo, ['items', 'inspect', String(blocked.id)])
-  ).item();
-  await agentBacklog(root, repo, ['items', 'complete', String(second.id)]);
-  const bothDone = (
-    await agentBacklog(root, repo, ['items', 'inspect', String(blocked.id)])
-  ).item();
+  await home.agentBacklog(repo, [
+    'items',
+    'complete',
+    String(first.id),
+    '--json',
+  ]);
+  const oneDone = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(blocked.id),
+      '--json',
+    ]),
+  );
+  await home.agentBacklog(repo, [
+    'items',
+    'complete',
+    String(second.id),
+    '--json',
+  ]);
+  const bothDone = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(blocked.id),
+      '--json',
+    ]),
+  );
 
   assert.equal(oneDone.conditions.length, 2);
   assert.equal(oneDone.readiness, 'waiting');
@@ -240,181 +199,162 @@ test('an item blocked by two open items waits until both are done', async () => 
 });
 
 test('a blocked-by condition that closes a cycle is refused and stores nothing', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const first = (await agentBacklog(root, repo, add('first'))).item();
-  const second = (
-    await agentBacklog(
-      root,
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const first = itemIn(await home.agentBacklog(repo, add('first')));
+  const second = itemIn(
+    await home.agentBacklog(
       repo,
       add('second', '--blocked-by', String(first.id)),
-    )
-  ).item();
-  const third = (
-    await agentBacklog(
-      root,
+    ),
+  );
+  const third = itemIn(
+    await home.agentBacklog(
       repo,
       add('third', '--blocked-by', String(second.id)),
-    )
-  ).item();
+    ),
+  );
 
-  const refused = await agentBacklog(root, repo, [
+  const refused = await home.agentBacklog(repo, [
     'conditions',
     'add',
     String(first.id),
     '--blocked-by',
     String(third.id),
+    '--json',
   ]);
 
   assert.equal(refused.status, 1);
   assert.equal(refused.stdout, '');
   assert.match(refused.stderr, /already waits on/);
-  const shown = (
-    await agentBacklog(root, repo, ['items', 'inspect', String(first.id)])
-  ).item();
+  const shown = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(first.id),
+      '--json',
+    ]),
+  );
   assert.deepEqual(shown.conditions, []);
   assert.equal(shown.readiness, 'ready');
 });
 
 test('a published condition is met when npm has a version in the range, and not met when it has none or no such package', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  await using registry = await fakeRegistry({
+    '@fake/pkg': ['1.0.0', '1.2.0'],
+  });
+  const repo = await home.gitRepository('repo');
+
+  const inRange = itemIn(
+    await home.agentBacklog(
+      repo,
+      add('in range', '--published', '@fake/pkg@>=1.1.0'),
+      registry.env,
+    ),
   );
-  const root = folder.path;
-  const registry = await fakeRegistry({ '@fake/pkg': ['1.0.0', '1.2.0'] });
-  try {
-    const repo = await gitRepository(root, 'repo');
+  const aboveRange = itemIn(
+    await home.agentBacklog(
+      repo,
+      add('above range', '--published', '@fake/pkg@>=2.0.0'),
+      registry.env,
+    ),
+  );
+  const missing = itemIn(
+    await home.agentBacklog(
+      repo,
+      add('missing', '--published', '@fake/missing@1'),
+      registry.env,
+    ),
+  );
 
-    const inRange = (
-      await agentBacklog(
-        root,
-        repo,
-        add('in range', '--published', '@fake/pkg@>=1.1.0'),
-        registry,
-      )
-    ).item();
-    const aboveRange = (
-      await agentBacklog(
-        root,
-        repo,
-        add('above range', '--published', '@fake/pkg@>=2.0.0'),
-        registry,
-      )
-    ).item();
-    const missing = (
-      await agentBacklog(
-        root,
-        repo,
-        add('missing', '--published', '@fake/missing@1'),
-        registry,
-      )
-    ).item();
-
-    assert.equal(inRange.readiness, 'ready');
-    const [satisfied] = inRange.conditions;
-    assert.equal(satisfied?.state, 'met');
-    assert.equal(satisfied.kind, 'published');
-    assert.match(satisfied.check?.detail ?? '', /1\.2\.0/);
-    assert.equal(aboveRange.readiness, 'waiting');
-    assert.equal(aboveRange.conditions[0]?.state, 'not-met');
-    assert.equal(missing.readiness, 'waiting');
-    assert.equal(missing.conditions[0]?.state, 'not-met');
-    const entries = (
-      await agentBacklog(root, repo, ['ready'], registry)
-    ).items();
-    assert.deepEqual(
-      entries.map((entry) => entry.id),
-      [inRange.id],
-    );
-  } finally {
-    await registry.close();
-  }
+  assert.equal(inRange.readiness, 'ready');
+  const [satisfied] = inRange.conditions;
+  assert.equal(satisfied?.state, 'met');
+  assert.equal(satisfied.kind, 'published');
+  assert.match(satisfied.check?.detail ?? '', /1\.2\.0/);
+  assert.equal(aboveRange.readiness, 'waiting');
+  assert.equal(aboveRange.conditions[0]?.state, 'not-met');
+  assert.equal(missing.readiness, 'waiting');
+  assert.equal(missing.conditions[0]?.state, 'not-met');
+  const entries = itemsIn(
+    await home.agentBacklog(repo, ['ready', '--json'], registry.env),
+  );
+  assert.deepEqual(
+    entries.map((entry) => entry.id),
+    [inRange.id],
+  );
 });
 
 test('a published check that npm cannot answer is unknown, ready shows it apart, and ready reuses the stored answer within its window', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  await using registry = await fakeRegistry({ '@fake/broken': 500 });
+  const repo = await home.gitRepository('repo');
+  const item = itemIn(
+    await home.agentBacklog(
+      repo,
+      add('broken registry', '--published', '@fake/broken@1'),
+      registry.env,
+    ),
   );
-  const root = folder.path;
-  const registry = await fakeRegistry({ '@fake/broken': 500 });
-  try {
-    const repo = await gitRepository(root, 'repo');
-    const item = (
-      await agentBacklog(
-        root,
-        repo,
-        add('broken registry', '--published', '@fake/broken@1'),
-        registry,
-      )
-    ).item();
-    const requestsAfterAdd = registry.requests.filter(
-      (name) => name === '@fake/broken',
-    ).length;
+  const requestsAfterAdd = registry.requests.filter(
+    (name) => name === '@fake/broken',
+  ).length;
 
-    const entries = (
-      await agentBacklog(root, repo, ['ready'], registry)
-    ).items();
+  const entries = itemsIn(
+    await home.agentBacklog(repo, ['ready', '--json'], registry.env),
+  );
 
-    assert.equal(item.readiness, 'unknown');
-    assert.equal(item.conditions[0]?.state, 'unknown');
-    assert.deepEqual(
-      entries.map((entry) => [entry.id, entry.readiness]),
-      [[item.id, 'unknown']],
-    );
-    assert.deepEqual(
-      z
-        .array(z.looseObject({ packageName: z.string() }))
-        .parse(entries[0]?.unknownConditions)
-        .map((condition) => condition.packageName),
-      ['@fake/broken'],
-    );
-    assert.equal(requestsAfterAdd, 1);
-    assert.equal(
-      registry.requests.filter((name) => name === '@fake/broken').length,
-      1,
-    );
-  } finally {
-    await registry.close();
-  }
+  assert.equal(item.readiness, 'unknown');
+  assert.equal(item.conditions[0]?.state, 'unknown');
+  assert.deepEqual(
+    entries.map((entry) => [entry.id, entry.readiness]),
+    [[item.id, 'unknown']],
+  );
+  assert.deepEqual(
+    z
+      .array(z.looseObject({ packageName: z.string() }))
+      .parse(entries[0]?.unknownConditions)
+      .map((condition) => condition.packageName),
+    ['@fake/broken'],
+  );
+  assert.equal(requestsAfterAdd, 1);
+  assert.equal(
+    registry.requests.filter((name) => name === '@fake/broken').length,
+    1,
+  );
 });
 
 test('a clean condition waits while a matching file is changed or new, ignores files outside its glob, and a new condition is met once they are committed', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const held = await gitRepository(root, 'held');
-  const repo = await gitRepository(root, 'repo');
-  await register(root, held);
+  await using home = await CLI.home();
+  const held = await home.gitRepository('held');
+  const repo = await home.gitRepository('repo');
+  await register(home, held);
   await mkdir(join(held, 'docs'));
   await mkdir(join(held, 'notes'));
   await writeFile(join(held, 'docs', 'guide.md'), 'first');
-  commitAll(root, held);
+  await commitAll(home, held);
   await writeFile(join(held, 'docs', 'guide.md'), 'changed');
   await writeFile(join(held, 'notes', 'new.md'), 'new');
 
-  const changed = (
-    await agentBacklog(root, repo, add('changed', '--clean', 'held:docs/**'))
-  ).item();
-  const untracked = (
-    await agentBacklog(root, repo, add('new', '--clean', 'held:notes/**'))
-  ).item();
-  const unrelated = (
-    await agentBacklog(root, repo, add('unrelated', '--clean', 'held:src/**'))
-  ).item();
-  commitAll(root, held);
+  const changed = itemIn(
+    await home.agentBacklog(repo, add('changed', '--clean', 'held:docs/**')),
+  );
+  const untracked = itemIn(
+    await home.agentBacklog(repo, add('new', '--clean', 'held:notes/**')),
+  );
+  const unrelated = itemIn(
+    await home.agentBacklog(repo, add('unrelated', '--clean', 'held:src/**')),
+  );
+  await commitAll(home, held);
   // A stored answer is kept for a minute, so the test reads the committed
   // repository through a new condition.
-  const afterCommit = (
-    await agentBacklog(
-      root,
+  const afterCommit = itemIn(
+    await home.agentBacklog(
       repo,
       add('after commit', '--clean', 'held:docs/**'),
-    )
-  ).item();
+    ),
+  );
 
   assert.equal(changed.readiness, 'waiting');
   assert.equal(changed.conditions[0]?.state, 'not-met');
@@ -424,49 +364,48 @@ test('a clean condition waits while a matching file is changed or new, ignores f
 });
 
 test('a clean condition on a repository whose checkout is gone is unknown, not met', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const gone = await gitRepository(root, 'gone');
-  const repo = await gitRepository(root, 'repo');
-  await register(root, gone);
+  await using home = await CLI.home();
+  const gone = await home.gitRepository('gone');
+  const repo = await home.gitRepository('repo');
+  await register(home, gone);
   await rm(gone, { recursive: true, force: true });
 
-  const item = (
-    await agentBacklog(root, repo, add('needs gone', '--clean', 'gone:src/**'))
-  ).item();
+  const item = itemIn(
+    await home.agentBacklog(repo, add('needs gone', '--clean', 'gone:src/**')),
+  );
 
   assert.equal(item.readiness, 'unknown');
   assert.equal(item.conditions[0]?.state, 'unknown');
 });
 
 test('an until condition waits until someone marks it met, and keeps the note', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const item = (
-    await agentBacklog(
-      root,
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const item = itemIn(
+    await home.agentBacklog(
       repo,
       add('extract', '--event', 'a third copy appears'),
-    )
-  ).item();
+    ),
+  );
   const [event] = item.conditions;
   assert.ok(event);
 
-  const resolved = await agentBacklog(root, repo, [
+  const resolved = await home.agentBacklog(repo, [
     'conditions',
     'resolve',
     String(event.id),
     '--message',
     'packages/x is the third copy',
+    '--json',
   ]);
-  const met = (
-    await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
-  ).item();
+  const met = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(item.id),
+      '--json',
+    ]),
+  );
 
   assert.equal(item.readiness, 'waiting');
   assert.partialDeepStrictEqual(resolved.json(), {
@@ -480,53 +419,58 @@ test('an until condition waits until someone marks it met, and keeps the note', 
 });
 
 test('an until condition marked met a second time is refused and keeps the first note', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const item = itemIn(
+    await home.agentBacklog(repo, add('extract', '--event', 'a third copy')),
   );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const item = (
-    await agentBacklog(root, repo, add('extract', '--event', 'a third copy'))
-  ).item();
   const [event] = item.conditions;
   assert.ok(event);
   const conditionId = event.id;
-  await agentBacklog(root, repo, [
+  await home.agentBacklog(repo, [
     'conditions',
     'resolve',
     String(conditionId),
     '--message',
     'first',
+    '--json',
   ]);
 
-  const same = await agentBacklog(root, repo, [
+  const same = await home.agentBacklog(repo, [
     'conditions',
     'resolve',
     String(conditionId),
     '--message',
     'first',
+    '--json',
   ]);
-  const again = await agentBacklog(root, repo, [
+  const again = await home.agentBacklog(repo, [
     'conditions',
     'resolve',
     String(conditionId),
     '--message',
     'second',
+    '--json',
   ]);
 
   assert.partialDeepStrictEqual(same.json(), { outcome: 'unchanged' });
   assert.equal(again.status, 1);
   assert.equal(again.stdout, '');
-  assert.deepEqual(parseJson(again.stderr), {
+  assert.deepEqual(again.refusal().stderr, {
     status: 'error',
     reason: 'condition_already_met',
     message: `Until condition #${conditionId} is already met.`,
     data: {},
     next: [],
   });
-  const shown = (
-    await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
-  ).item();
+  const shown = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(item.id),
+      '--json',
+    ]),
+  );
   assert.partialDeepStrictEqual(shown.conditions[0], {
     met: { note: 'first' },
   });
@@ -561,12 +505,9 @@ test('a blocked-by condition on an item that does not exist is refused as not fo
 });
 
 test('a decision waits among the open decisions until the user answers, and the answer is kept word for word', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
-  );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const item = (await agentBacklog(root, repo, add('clock'))).item();
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const item = itemIn(await home.agentBacklog(repo, add('clock')));
   const answer = '  Backlog, "not now" — after #12  ';
 
   const openDecisions = [
@@ -576,36 +517,44 @@ test('a decision waits among the open decisions until the user answers, and the 
     'decision',
     '--state',
     'not-met',
+    '--json',
   ];
 
   const asked = addedConditionsResult.parse(
     (
-      await agentBacklog(root, repo, [
+      await home.agentBacklog(repo, [
         'conditions',
         'add',
         String(item.id),
         '--question',
         'Make ContextEngine take a clock now?',
+        '--json',
       ])
     ).json(),
   );
   const [question] = asked.conditions;
   assert.ok(question);
   const queue = conditionsResult.parse(
-    (await agentBacklog(root, repo, openDecisions)).json(),
+    (await home.agentBacklog(repo, openDecisions)).json(),
   ).conditions;
-  await agentBacklog(root, repo, [
+  await home.agentBacklog(repo, [
     'conditions',
     'resolve',
     String(question.id),
     '--message',
     answer,
+    '--json',
   ]);
-  const decided = (
-    await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
-  ).item();
+  const decided = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(item.id),
+      '--json',
+    ]),
+  );
   const queueAfter = conditionsResult.parse(
-    (await agentBacklog(root, repo, openDecisions)).json(),
+    (await home.agentBacklog(repo, openDecisions)).json(),
   ).conditions;
 
   assert.equal(asked.outcome, 'added');
@@ -622,15 +571,12 @@ test('a decision waits among the open decisions until the user answers, and the 
 });
 
 test('ready marks the items that became ready since the last ready', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const free = itemIn(await home.agentBacklog(repo, add('free')));
+  const held = itemIn(
+    await home.agentBacklog(repo, add('held', '--event', 'the release ships')),
   );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const free = (await agentBacklog(root, repo, add('free'))).item();
-  const held = (
-    await agentBacklog(root, repo, add('held', '--event', 'the release ships'))
-  ).item();
   const [release] = held.conditions;
   assert.ok(release);
   const newly = (entries: ListedItem[]) =>
@@ -638,16 +584,17 @@ test('ready marks the items that became ready since the last ready', async () =>
       .filter((entry) => entry.newlyReady === true)
       .map((entry) => entry.id);
 
-  const first = (await agentBacklog(root, repo, ['ready'])).items();
-  const second = (await agentBacklog(root, repo, ['ready'])).items();
-  await agentBacklog(root, repo, [
+  const first = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
+  const second = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
+  await home.agentBacklog(repo, [
     'conditions',
     'resolve',
     String(release.id),
     '--message',
     'shipped',
+    '--json',
   ]);
-  const third = (await agentBacklog(root, repo, ['ready'])).items();
+  const third = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
 
   assert.deepEqual(newly(first), [free.id]);
   assert.deepEqual(newly(second), []);
@@ -659,19 +606,23 @@ test('ready marks the items that became ready since the last ready', async () =>
 });
 
 test('items list shows the readiness of every item and hides none, done items included', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  const repo = await home.gitRepository('repo');
+  const done = itemIn(await home.agentBacklog(repo, add('done')));
+  const waiting = itemIn(
+    await home.agentBacklog(repo, add('waiting', '--event', 'later')),
   );
-  const root = folder.path;
-  const repo = await gitRepository(root, 'repo');
-  const done = (await agentBacklog(root, repo, add('done'))).item();
-  const waiting = (
-    await agentBacklog(root, repo, add('waiting', '--event', 'later'))
-  ).item();
-  const ready = (await agentBacklog(root, repo, add('ready'))).item();
-  await agentBacklog(root, repo, ['items', 'complete', String(done.id)]);
+  const ready = itemIn(await home.agentBacklog(repo, add('ready')));
+  await home.agentBacklog(repo, [
+    'items',
+    'complete',
+    String(done.id),
+    '--json',
+  ]);
 
-  const items = (await agentBacklog(root, repo, ['items', 'list'])).items();
+  const items = itemsIn(
+    await home.agentBacklog(repo, ['items', 'list', '--json']),
+  );
 
   assert.deepEqual(
     items
@@ -686,185 +637,169 @@ test('items list shows the readiness of every item and hides none, done items in
 });
 
 test('doctor reports a missing package, an unreadable checkout, a condition not met after 30 days, and trigger prose without a condition', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  await using registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
+  const repo = await home.gitRepository('repo');
+  const gone = await home.gitRepository('gone');
+  await register(home, gone);
+  const missing = itemIn(
+    await home.agentBacklog(
+      repo,
+      add('missing', '--published', '@fake/missing@1'),
+      registry.env,
+    ),
   );
-  const root = folder.path;
-  const registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
-  try {
-    const repo = await gitRepository(root, 'repo');
-    const gone = await gitRepository(root, 'gone');
-    await register(root, gone);
-    const missing = (
-      await agentBacklog(
-        root,
-        repo,
-        add('missing', '--published', '@fake/missing@1'),
-        registry,
-      )
-    ).item();
-    await agentBacklog(
-      root,
+  await home.agentBacklog(
+    repo,
+    add('present', '--published', '@fake/pkg@1'),
+    registry.env,
+  );
+  const cleanGone = itemIn(
+    await home.agentBacklog(repo, add('clean gone', '--clean', 'gone:src/**')),
+  );
+  await rm(gone, { recursive: true, force: true });
+  const old = itemIn(
+    await home.agentBacklog(repo, add('old', '--event', 'someday')),
+  );
+  const prose = itemIn(
+    await home.agentBacklog(
       repo,
-      add('present', '--published', '@fake/pkg@1'),
-      registry,
-    );
-    const cleanGone = (
-      await agentBacklog(
-        root,
-        repo,
-        add('clean gone', '--clean', 'gone:src/**'),
+      add('prose', '--description', 'Trigger: a third copy appears.'),
+    ),
+  );
+  await home.agentBacklog(
+    repo,
+    add(
+      'filed',
+      '--description',
+      'Trigger: a third copy appears.',
+      '--event',
+      'a third copy appears',
+    ),
+  );
+  // No command sets the time a condition was added, so the test moves it
+  // back 31 days in the database itself.
+  {
+    using database = open(join(home.path, '.agent-backlog', 'backlog.sqlite'));
+    database
+      .prepare(
+        `UPDATE conditions
+         SET created_at_ms = created_at_ms - 31 * 24 * 60 * 60 * 1000
+         WHERE item_id = ? AND kind = 'until'`,
       )
-    ).item();
-    await rm(gone, { recursive: true, force: true });
-    const old = (
-      await agentBacklog(root, repo, add('old', '--event', 'someday'))
-    ).item();
-    const prose = (
-      await agentBacklog(
-        root,
-        repo,
-        add('prose', '--description', 'Trigger: a third copy appears.'),
-      )
-    ).item();
-    await agentBacklog(
-      root,
-      repo,
-      add(
-        'filed',
-        '--description',
-        'Trigger: a third copy appears.',
-        '--event',
-        'a third copy appears',
-      ),
-    );
-    // No command sets the time a condition was added, so the test moves it
-    // back 31 days in the database itself.
-    {
-      using database = open(join(root, '.agent-backlog', 'backlog.sqlite'));
-      database
-        .prepare(
-          `UPDATE conditions
-           SET created_at_ms = created_at_ms - 31 * 24 * 60 * 60 * 1000
-           WHERE item_id = ? AND kind = 'until'`,
-        )
-        .run(old.id);
-    }
-
-    const report = await agentBacklog(root, repo, ['doctor'], registry);
-
-    const { checks } = doctorResult.parse(report.json());
-    const namedCheck = (label: string) => {
-      const found = checks.find((check) => check.label === label);
-      assert.ok(found, `doctor has no check "${label}"`);
-      return found;
-    };
-    const publishedCheck = namedCheck('Published conditions');
-    const cleanCheck = namedCheck('Clean conditions');
-    const waitCheck = namedCheck('Long waits');
-    const proseCheck = namedCheck('Trigger prose');
-    assert.equal(publishedCheck.status, 'warn');
-    assert.match(
-      publishedCheck.detail,
-      new RegExp(`@fake/missing.*#${missing.id}\\b`),
-    );
-    assert.doesNotMatch(publishedCheck.detail, /@fake\/pkg/);
-    assert.equal(cleanCheck.status, 'warn');
-    assert.match(cleanCheck.detail, new RegExp(`#${cleanGone.id} names gone`));
-    assert.equal(waitCheck.status, 'warn');
-    assert.match(waitCheck.detail, new RegExp(`#${old.id} \\(until\\)`));
-    assert.doesNotMatch(waitCheck.detail, new RegExp(`#${missing.id}\\b`));
-    assert.equal(proseCheck.status, 'warn');
-    assert.match(
-      proseCheck.detail,
-      new RegExp(`1 open item says .*: #${prose.id}$`),
-    );
-  } finally {
-    await registry.close();
+      .run(old.id);
   }
+
+  const report = await home.agentBacklog(
+    repo,
+    ['doctor', '--json'],
+    registry.env,
+  );
+
+  const { checks } = doctorResult.parse(report.json());
+  const namedCheck = (label: string) => {
+    const found = checks.find((check) => check.label === label);
+    assert.ok(found, `doctor has no check "${label}"`);
+    return found;
+  };
+  const publishedCheck = namedCheck('Published conditions');
+  const cleanCheck = namedCheck('Clean conditions');
+  const waitCheck = namedCheck('Long waits');
+  const proseCheck = namedCheck('Trigger prose');
+  assert.equal(publishedCheck.status, 'warn');
+  assert.match(
+    publishedCheck.detail,
+    new RegExp(`@fake/missing.*#${missing.id}\\b`),
+  );
+  assert.doesNotMatch(publishedCheck.detail, /@fake\/pkg/);
+  assert.equal(cleanCheck.status, 'warn');
+  assert.match(cleanCheck.detail, new RegExp(`#${cleanGone.id} names gone`));
+  assert.equal(waitCheck.status, 'warn');
+  assert.match(waitCheck.detail, new RegExp(`#${old.id} \\(until\\)`));
+  assert.doesNotMatch(waitCheck.detail, new RegExp(`#${missing.id}\\b`));
+  assert.equal(proseCheck.status, 'warn');
+  assert.match(
+    proseCheck.detail,
+    new RegExp(`1 open item says .*: #${prose.id}$`),
+  );
 });
 
 test('removing a met published condition leaves readiness to the conditions that remain (#8736)', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-ready-',
+  await using home = await CLI.home();
+  await using registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
+  const repo = await home.gitRepository('repo');
+  const item = itemIn(
+    await home.agentBacklog(
+      repo,
+      add(
+        'two conditions',
+        '--published',
+        '@fake/pkg@1',
+        '--event',
+        'the review lands',
+      ),
+      registry.env,
+    ),
   );
-  const root = folder.path;
-  const registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
-  try {
-    const repo = await gitRepository(root, 'repo');
-    const item = (
-      await agentBacklog(
-        root,
+  const published = item.conditions.find(
+    (condition) => condition.kind === 'published',
+  );
+  assert.ok(published);
+  const event = item.conditions.find((condition) => condition.kind === 'until');
+  assert.ok(event);
+
+  const removed = conditionResult.parse(
+    (
+      await home.agentBacklog(
         repo,
-        add(
-          'two conditions',
-          '--published',
-          '@fake/pkg@1',
-          '--event',
-          'the review lands',
-        ),
-        registry,
+        ['conditions', 'remove', String(published.id), '--json'],
+        registry.env,
       )
-    ).item();
-    const published = item.conditions.find(
-      (condition) => condition.kind === 'published',
-    );
-    assert.ok(published);
-    const event = item.conditions.find(
-      (condition) => condition.kind === 'until',
-    );
-    assert.ok(event);
+    ).json(),
+  );
+  const stillWaiting = itemIn(
+    await home.agentBacklog(repo, [
+      'items',
+      'inspect',
+      String(item.id),
+      '--json',
+    ]),
+  );
+  await home.agentBacklog(repo, [
+    'conditions',
+    'resolve',
+    String(event.id),
+    '--message',
+    'it landed',
+    '--json',
+  ]);
+  const ready = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
 
-    const removed = conditionResult.parse(
-      (
-        await agentBacklog(
-          root,
-          repo,
-          ['conditions', 'remove', String(published.id)],
-          registry,
-        )
-      ).json(),
-    );
-    const stillWaiting = (
-      await agentBacklog(root, repo, ['items', 'inspect', String(item.id)])
-    ).item();
-    await agentBacklog(root, repo, [
-      'conditions',
-      'resolve',
-      String(event.id),
-      '--message',
-      'it landed',
-    ]);
-    const ready = (await agentBacklog(root, repo, ['ready'])).items();
-
-    assert.equal(published.state, 'met');
-    assert.equal(item.readiness, 'waiting');
-    assert.deepEqual(
-      {
-        outcome: removed.outcome,
-        id: removed.condition.id,
-        next: removed.next,
-      },
-      {
-        outcome: 'removed',
-        id: published.id,
-        next: [
-          {
-            command: `agent-backlog items inspect ${item.id}`,
-            argv: ['items', 'inspect', String(item.id)],
-          },
-        ],
-      },
-    );
-    assert.deepEqual(
-      {
-        readiness: stillWaiting.readiness,
-        kinds: stillWaiting.conditions.map((condition) => condition.kind),
-      },
-      { readiness: 'waiting', kinds: ['until'] },
-    );
-    assert.deepEqual(readyIds(ready), [item.id]);
-  } finally {
-    await registry.close();
-  }
+  assert.equal(published.state, 'met');
+  assert.equal(item.readiness, 'waiting');
+  assert.deepEqual(
+    {
+      outcome: removed.outcome,
+      id: removed.condition.id,
+      next: removed.next,
+    },
+    {
+      outcome: 'removed',
+      id: published.id,
+      next: [
+        {
+          command: `agent-backlog items inspect ${item.id}`,
+          argv: ['items', 'inspect', String(item.id)],
+        },
+      ],
+    },
+  );
+  assert.deepEqual(
+    {
+      readiness: stillWaiting.readiness,
+      kinds: stillWaiting.conditions.map((condition) => condition.kind),
+    },
+    { readiness: 'waiting', kinds: ['until'] },
+  );
+  assert.deepEqual(readyIds(ready), [item.id]);
 });

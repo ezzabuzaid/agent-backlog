@@ -2,7 +2,7 @@
 
 Each entry is a piece of knowledge that two or more places hold as copies. Mirror each fix to the parts that an entry calls the same, in every copy, and name every copy's file in the commit message.
 
-agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04. google-tasks stayed in agent-plugin (`apps/personal/cli/google-tasks`), so C4 and M4 have one copy in each repo: a fix lands in both repos, and agent-plugin's `docs/copied-code.md` holds the same entries. M3's copies are all in this repo.
+agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04. google-tasks stayed in agent-plugin (`apps/personal/cli/google-tasks`), so C4 and M4 have one copy in each repo: a fix lands in both repos, and agent-plugin's `docs/copied-code.md` holds the same entries.
 
 ## C4: the keywords-only warning of a search
 
@@ -43,10 +43,6 @@ The old scripts of `apps/eval/dataset-builder` were deleted on 2026-12-22, so C1
 `packages/backlog-store/src/database/schema.ts`: the `kind` CHECK of `conditions` (the source, schema 8, ADR 0002) and of `condition_tombstones` (the copy, schema 9, ADR 0003, #8815 step 2a).
 
 The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision')`. The different part: none. Interim rule: a new or renamed condition kind changes both CHECKs, and the domain's `ConditionInput` and `StoredCondition` unions, in one commit that names both. #8827 holds the trigger, a third place.
-
-## M3: run the agent-backlog CLI in a child with its own HOME
-
-Seven test files in `apps/cli/src/cli/` copy `agentBacklog` and `gitRepository`: `add`, `conditions`, `errors`, `readiness`, `schema-migration`, `search` and `serve` (each `*.test.ts`). `ended-in-note.test.ts` and `round-trips.remote.test.ts` copy `agentBacklog` only, so it has nine copies. The different parts: `readiness.test.ts` runs the CLI with `execFile` and a fake npm registry as `npm_config_registry`; `readiness.test.ts` and `conditions.test.ts` add `--json` to each command, where the callers of the others pass it; `serve.test.ts` passes the server URL as `AGENT_BACKLOG_URL`, where the others remove `AGENT_BACKLOG_URL` from the environment; `round-trips.remote.test.ts` runs the CLI with `execFile` too, and takes the server URL as an argument; `ended-in-note.test.ts` asserts exit code 0 and returns the parsed item, where the others return the status and the output; `serve.test.ts` and `ended-in-note.test.ts` use `spawnSync`, and `add`, `conditions`, `errors`, `schema-migration` and `search` an awaited `Command` of `@zukhruf/process`. The third place passed long ago, so the extraction is due: backlog #4210 moves them into a module named for its domain (not a `src/testing/` folder).
 
 ## M4: the stand-in for the embedding model
 

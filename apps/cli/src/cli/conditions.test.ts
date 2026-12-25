@@ -1,11 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-
-import { TemporaryFiles } from '@zukhruf/fs';
-import { Command } from '@zukhruf/process';
 
 import {
   type InspectedItem,
@@ -13,49 +7,18 @@ import {
   conditionResult,
   errorResult,
   inspectedItemResult,
-  parseJson,
 } from '../testing/cli-results.ts';
-import { cliUnderTest } from '../testing/tested-cli.ts';
+import { type CliHome, TestedCli } from '../testing/tested-cli.ts';
 
-const CLI = cliUnderTest(import.meta.url);
-
-// HOME points the CLI at a backlog database inside the test's own folder; the
-// CLI runs outside any Claude Code session and opens no npm registry.
-async function agentBacklog(home: string, cwd: string, args: string[]) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) =>
-        name !== 'CLAUDE_CODE_SESSION_ID' &&
-        name !== 'AGENT_BACKLOG_URL' &&
-        name !== 'OPENROUTER_API_KEY',
-    ),
-  );
-  const {
-    exitCode: status,
-    stdout,
-    stderr,
-  } = await new Command(
-    process.execPath,
-    ['--no-warnings', CLI, ...args, '--json'],
-    { cwd, env: { ...env, HOME: home }, clock: globalThis },
-  ).run();
-  return { status, stdout, stderr };
-}
-
-async function gitRepository(root: string, name: string) {
-  const directory = join(root, name);
-  await mkdir(directory);
-  execFileSync('git', ['init', '--quiet'], { cwd: directory });
-  return directory;
-}
+const CLI = new TestedCli(import.meta.url);
 
 async function create(
-  home: string,
+  home: CliHome,
   cwd: string,
   title: string,
   ...more: string[]
 ) {
-  const created = await agentBacklog(home, cwd, [
+  const created = await home.agentBacklog(cwd, [
     'items',
     'create',
     '--title',
@@ -65,16 +28,17 @@ async function create(
     '--work-type',
     'internal',
     ...more,
+    '--json',
   ]);
   assert.equal(created.status, 0, created.stderr);
-  return inspectedItemResult.parse(JSON.parse(created.stdout)).item;
+  return inspectedItemResult.parse(created.json()).item;
 }
 
-async function inspect(home: string, cwd: string, id: number) {
+async function inspect(home: CliHome, cwd: string, id: number) {
   return inspectedItemResult.parse(
-    JSON.parse(
-      (await agentBacklog(home, cwd, ['items', 'inspect', String(id)])).stdout,
-    ),
+    (
+      await home.agentBacklog(cwd, ['items', 'inspect', String(id), '--json'])
+    ).json(),
   ).item;
 }
 
@@ -85,11 +49,8 @@ function firstCondition(item: InspectedItem) {
 }
 
 test('removing a mistaken blocked-by condition makes its item ready and lets the reverse condition in (#8707, #8253)', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-conditions-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const first = await create(home, alpha, 'should wait');
   const second = await create(
     home,
@@ -105,23 +66,25 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
     String(first.id),
     '--blocked-by',
     String(second.id),
+    '--json',
   ];
-  const refused = await agentBacklog(home, alpha, reverse);
+  const refused = await home.agentBacklog(alpha, reverse);
 
-  const removed = await agentBacklog(home, alpha, [
+  const removed = await home.agentBacklog(alpha, [
     'conditions',
     'remove',
     String(mistake.id),
+    '--json',
   ]);
   const freed = await inspect(home, alpha, second.id);
-  const added = await agentBacklog(home, alpha, reverse);
+  const added = await home.agentBacklog(alpha, reverse);
 
   assert.equal(second.readiness, 'waiting');
   assert.equal(
-    errorResult.parse(JSON.parse(refused.stderr)).reason,
+    errorResult.parse(refused.refusal().stderr).reason,
     'blocked_by_cycle',
   );
-  const result = conditionResult.parse(JSON.parse(removed.stdout));
+  const result = conditionResult.parse(removed.json());
   assert.deepEqual(
     {
       status: removed.status,
@@ -145,7 +108,7 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
     { readiness: freed.readiness, conditions: freed.conditions },
     { readiness: 'ready', conditions: [] },
   );
-  const reversed = addedConditionsResult.parse(JSON.parse(added.stdout));
+  const reversed = addedConditionsResult.parse(added.json());
   assert.deepEqual(
     {
       status: added.status,
@@ -166,40 +129,40 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
 });
 
 test('removing an answered decision needs --yes, because it holds the answer, and then removes it', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-conditions-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const item = await create(home, alpha, 'asks', '--question', 'Now or later?');
   const decision = firstCondition(item);
-  const answered = await agentBacklog(home, alpha, [
+  const answered = await home.agentBacklog(alpha, [
     'conditions',
     'resolve',
     String(decision.id),
     '--message',
     'Later',
+    '--json',
   ]);
   assert.equal(answered.status, 0, answered.stderr);
 
-  const unconfirmed = await agentBacklog(home, alpha, [
+  const unconfirmed = await home.agentBacklog(alpha, [
     'conditions',
     'remove',
     String(decision.id),
+    '--json',
   ]);
   const kept = await inspect(home, alpha, item.id);
-  const confirmed = await agentBacklog(home, alpha, [
+  const confirmed = await home.agentBacklog(alpha, [
     'conditions',
     'remove',
     String(decision.id),
     '--yes',
+    '--json',
   ]);
 
   const effects = [
     `Removes condition #${decision.id} (decision "Now or later?") of item #${item.id}.`,
     'Its answer "Later" is kept only in the record of removed conditions.',
   ];
-  const refusal = parseJson(unconfirmed.stderr);
+  const refusal = unconfirmed.refusal().stderr;
   assert.deepEqual(
     { status: unconfirmed.status, stdout: unconfirmed.stdout, refusal },
     {
@@ -232,7 +195,7 @@ test('removing an answered decision needs --yes, because it holds the answer, an
     [decision.id],
   );
   assert.equal(confirmed.status, 0);
-  assert.partialDeepStrictEqual(parseJson(confirmed.stdout), {
+  assert.partialDeepStrictEqual(confirmed.json(), {
     outcome: 'removed',
     condition: { answer: { text: 'Later' } },
   });
@@ -240,11 +203,8 @@ test('removing an answered decision needs --yes, because it holds the answer, an
 });
 
 test('conditions remove --dry-run plans the removal and changes nothing', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-conditions-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const item = await create(
     home,
     alpha,
@@ -254,14 +214,15 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
   );
   const event = firstCondition(item);
 
-  const planned = await agentBacklog(home, alpha, [
+  const planned = await home.agentBacklog(alpha, [
     'conditions',
     'remove',
     String(event.id),
     '--dry-run',
+    '--json',
   ]);
 
-  const result = conditionResult.parse(JSON.parse(planned.stdout));
+  const result = conditionResult.parse(planned.json());
   assert.deepEqual(
     {
       status: planned.status,
@@ -289,11 +250,8 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
 });
 
 test('conditions resolve of a blocked-by condition fails with condition_checked_by_tool and names conditions remove', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-conditions-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const blocker = await create(home, alpha, 'blocker');
   const blocked = await create(
     home,
@@ -304,15 +262,16 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
   );
   const condition = firstCondition(blocked);
 
-  const resolved = await agentBacklog(home, alpha, [
+  const resolved = await home.agentBacklog(alpha, [
     'conditions',
     'resolve',
     String(condition.id),
     '--message',
     'it is fine',
+    '--json',
   ]);
 
-  const error = errorResult.parse(JSON.parse(resolved.stderr));
+  const error = errorResult.parse(resolved.refusal().stderr);
   assert.deepEqual(
     {
       status: resolved.status,
@@ -338,20 +297,18 @@ test('conditions resolve of a blocked-by condition fails with condition_checked_
 });
 
 test('conditions remove of a condition that does not exist fails with condition_not_found', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-conditions-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
 
-  const removed = await agentBacklog(home, alpha, [
+  const removed = await home.agentBacklog(alpha, [
     'conditions',
     'remove',
     '4242',
+    '--json',
   ]);
 
   assert.deepEqual(
-    { status: removed.status, stderr: parseJson(removed.stderr) },
+    { status: removed.status, stderr: removed.refusal().stderr },
     {
       status: 1,
       stderr: {
@@ -371,11 +328,8 @@ test('conditions remove of a condition that does not exist fails with condition_
 });
 
 test('a second question on an item whose first is not answered names the open decision and the command that answers it', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-conditions-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const item = await create(
     home,
     alpha,
@@ -385,17 +339,18 @@ test('a second question on an item whose first is not answered names the open de
   );
   const open = firstCondition(item);
 
-  const second = await agentBacklog(home, alpha, [
+  const second = await home.agentBacklog(alpha, [
     'conditions',
     'add',
     String(item.id),
     '--question',
     'Which name?',
+    '--json',
   ]);
 
   assert.equal(second.status, 1, second.stdout);
   assert.equal(second.stdout, '');
-  const refusal = errorResult.parse(JSON.parse(second.stderr));
+  const refusal = errorResult.parse(second.refusal().stderr);
   assert.equal(refusal.reason, 'decision_already_open');
   assert.deepEqual(refusal.data, { condition: open.id });
   assert.deepEqual(

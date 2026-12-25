@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readdirSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-import { TemporaryFiles } from '@zukhruf/fs';
-import { Command, type Completed } from '@zukhruf/process';
 import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
@@ -22,12 +18,13 @@ import {
   parseJson,
   sessionItemsResult,
 } from '../testing/cli-results.ts';
-import { cliUnderTest } from '../testing/tested-cli.ts';
+import { type CliRun, TestedCli } from '../testing/tested-cli.ts';
 
-const CLI = cliUnderTest(import.meta.url);
-const SCHEMA_READ_MARKER = fileURLToPath(
-  new URL('../testing/schema-read-marker.ts', import.meta.url),
-);
+const CLI = new TestedCli(import.meta.url);
+const SCHEMA_READ_MARKER = new URL(
+  '../testing/schema-read-marker.ts',
+  import.meta.url,
+).href;
 
 // The readiness tables as schemas 4 to 6 held them (git history of
 // src/database/schema.ts).
@@ -673,74 +670,28 @@ async function schema4Backlog(home: string) {
   return directory;
 }
 
-// HOME points the CLI at a backlog database inside the test's own folder.
-// The CLI gets no OPENROUTER_API_KEY, so no search makes a paid call. It runs
-// as the Claude Code session of `session`, or outside Claude Code without it.
-function cliEnvironment(home: string, session?: string) {
-  return {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([name]) =>
-          name !== 'OPENROUTER_API_KEY' &&
-          name !== 'CLAUDE_CODE_SESSION_ID' &&
-          name !== 'AGENT_BACKLOG_URL',
-      ),
-    ),
-    HOME: home,
-    ...(session === undefined ? {} : { CLAUDE_CODE_SESSION_ID: session }),
-  };
-}
-
-async function agentBacklog(
-  home: string,
-  cwd: string,
-  args: string[],
-  session?: string,
-) {
-  const {
-    exitCode: status,
-    stdout,
-    stderr,
-  } = await new Command(process.execPath, ['--no-warnings', CLI, ...args], {
-    cwd,
-    env: cliEnvironment(home, session),
-    clock: globalThis,
-  }).run();
-  return { status, stdout, stderr };
-}
-
-async function gitRepository(root: string, name: string) {
-  const directory = join(root, name);
-  await mkdir(directory);
-  execFileSync('git', ['init', '--quiet'], { cwd: directory });
-  return directory;
-}
-
-const ids = (stdout: string) =>
+const ids = (run: CliRun) =>
   itemsResult
-    .parse(JSON.parse(stdout))
+    .parse(run.json())
     .items.map((item) => item.id)
     .sort((left, right) => left - right);
 
 test('a schema-4 backlog opens as schema 11 with its items, their ids and their search', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  await schema4Backlog(home);
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  await schema4Backlog(home.path);
+  const alpha = await home.gitRepository('alpha');
 
-  const opened = await agentBacklog(home, alpha, ['items', 'list', '--json']);
+  const opened = await home.agentBacklog(alpha, ['items', 'list', '--json']);
 
   assert.equal(opened.status, 0, opened.stderr || opened.stdout);
-  const listed = await agentBacklog(home, alpha, [
+  const listed = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--all',
     '--json',
   ]);
-  assert.deepEqual(ids(listed.stdout), [3, 7]);
-  const found = await agentBacklog(home, alpha, [
+  assert.deepEqual(ids(listed), [3, 7]);
+  const found = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--all',
@@ -748,9 +699,9 @@ test('a schema-4 backlog opens as schema 11 with its items, their ids and their 
     'zebra',
     '--json',
   ]);
-  assert.deepEqual(ids(found.stdout), [7]);
-  const doctor = await agentBacklog(home, alpha, ['doctor', '--json']);
-  const report = doctorResult.parse(JSON.parse(doctor.stdout));
+  assert.deepEqual(ids(found), [7]);
+  const doctor = await home.agentBacklog(alpha, ['doctor', '--json']);
+  const report = doctorResult.parse(doctor.json());
   assert.equal(report.ok, true, doctor.stdout);
   assert.deepEqual(
     report.checks
@@ -778,14 +729,11 @@ async function schema6Backlog(home: string) {
 }
 
 test('a schema-6 backlog opens as schema 11 with its items and no session events, and records the writes of a session after', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  await schema6Backlog(home);
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  await schema6Backlog(home.path);
+  const alpha = await home.gitRepository('alpha');
 
-  const opened = await agentBacklog(home, alpha, [
+  const opened = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--session',
@@ -794,8 +742,8 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
   ]);
 
   assert.equal(opened.status, 0, opened.stderr || opened.stdout);
-  assert.deepEqual(itemsResult.parse(JSON.parse(opened.stdout)).items, []);
-  const listed = await agentBacklog(home, alpha, [
+  assert.deepEqual(itemsResult.parse(opened.json()).items, []);
+  const listed = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--all',
@@ -803,7 +751,7 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
   ]);
   assert.deepEqual(
     itemsResult
-      .parse(JSON.parse(listed.stdout))
+      .parse(listed.json())
       .items.sort((left, right) => left.id - right.id)
       .map((item) => [item.id, item.title, item.status]),
     [
@@ -811,8 +759,8 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
       [7, 'zebra crossing timeout', 'done'],
     ],
   );
-  const doctor = await agentBacklog(home, alpha, ['doctor', '--json']);
-  const report = doctorResult.parse(JSON.parse(doctor.stdout));
+  const doctor = await home.agentBacklog(alpha, ['doctor', '--json']);
+  const report = doctorResult.parse(doctor.json());
   assert.equal(report.ok, true, doctor.stdout);
   assert.deepEqual(
     report.checks
@@ -820,14 +768,13 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
       .map((check) => check.detail),
     ['Version 11', 'PRAGMA integrity_check passed'],
   );
-  const done = await agentBacklog(
-    home,
+  const done = await home.agentBacklog(
     alpha,
     ['items', 'complete', '3', '--json'],
-    'session-a',
+    { CLAUDE_CODE_SESSION_ID: 'session-a' },
   );
   assert.equal(done.status, 0, done.stderr || done.stdout);
-  const written = await agentBacklog(home, alpha, [
+  const written = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--session',
@@ -837,7 +784,7 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
   ]);
   assert.deepEqual(
     sessionItemsResult
-      .parse(JSON.parse(written.stdout))
+      .parse(written.json())
       .items.map((item) => [
         item.id,
         item.sessionEvents.map((event) => event.action),
@@ -847,13 +794,10 @@ test('a schema-6 backlog opens as schema 11 with its items and no session events
 });
 
 test('after a schema-4 backlog opens, its changes give every old item, then each later write and delete after them', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const directory = await schema4Backlog(home);
-  const alpha = await gitRepository(home, 'alpha');
-  await agentBacklog(home, alpha, ['items', 'list', '--all', '--json']);
+  await using home = await CLI.home();
+  const directory = await schema4Backlog(home.path);
+  const alpha = await home.gitRepository('alpha');
+  await home.agentBacklog(alpha, ['items', 'list', '--all', '--json']);
   const changes = (since: number | null) => {
     const repository = new BacklogRepository(directory, { readOnly: true });
     try {
@@ -864,7 +808,7 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
   };
 
   const old = changes(null);
-  const added = await agentBacklog(home, alpha, [
+  const added = await home.agentBacklog(alpha, [
     'items',
     'create',
     '--title',
@@ -875,8 +819,8 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
     'internal',
     '--json',
   ]);
-  await agentBacklog(home, alpha, ['items', 'complete', '3', '--json']);
-  await agentBacklog(home, alpha, ['items', 'delete', '7', '--yes', '--json']);
+  await home.agentBacklog(alpha, ['items', 'complete', '3', '--json']);
+  await home.agentBacklog(alpha, ['items', 'delete', '7', '--yes', '--json']);
   const later = changes(old.at(-1)?.version ?? null);
 
   const shape = (change: (typeof old)[number]) =>
@@ -892,7 +836,7 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
   // order, so a cursor saved at the last old item misses none of them.
   assert.deepEqual(later.map(shape), [
     [
-      itemResult.parse(JSON.parse(added.stdout)).item.id,
+      itemResult.parse(added.json()).item.id,
       'filed after the migration',
       'open',
     ],
@@ -903,17 +847,14 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
 });
 
 test('sessions that wait on a write lock to open a schema-4 backlog all succeed', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const directory = await schema4Backlog(home);
-  const alpha = await gitRepository(home, 'alpha');
-  const reads = join(home, 'schema-reads');
+  await using home = await CLI.home();
+  const directory = await schema4Backlog(home.path);
+  const alpha = await home.gitRepository('alpha');
+  const reads = join(home.path, 'schema-reads');
   await mkdir(reads);
   // Another session holds the write lock, as a session does while it
   // migrates, so every CLI read schema 4 before it waits for the lock.
-  const runs: Promise<Completed>[] = [];
+  const runs: Promise<CliRun>[] = [];
   {
     using holder = open(join(directory, 'backlog.sqlite'));
     holder.exec('BEGIN IMMEDIATE');
@@ -934,24 +875,10 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
 
     runs.push(
       ...Array.from({ length: 4 }, () =>
-        new Command(
-          process.execPath,
-          [
-            '--no-warnings',
-            '--import',
-            SCHEMA_READ_MARKER,
-            CLI,
-            'items',
-            'list',
-            '--all',
-            '--json',
-          ],
-          {
-            cwd: alpha,
-            env: { ...cliEnvironment(home), SCHEMA_READS: reads },
-            clock: globalThis,
-          },
-        ).run(),
+        home.agentBacklog(alpha, ['items', 'list', '--all', '--json'], {
+          NODE_OPTIONS: `${home.env['NODE_OPTIONS'] ?? ''} --import=${SCHEMA_READ_MARKER}`,
+          SCHEMA_READS: reads,
+        }),
       ),
     );
     // A CLI's failure shows in the assertion below.
@@ -961,7 +888,7 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
   const completed = await Promise.all(runs);
 
   assert.deepEqual(
-    completed.map((run) => (run.exitCode === 0 ? ids(run.stdout) : run)),
+    completed.map((run) => (run.status === 0 ? ids(run) : run)),
     Array.from({ length: 4 }, () => [3, 7]),
   );
 });
@@ -1023,14 +950,11 @@ async function schema7Backlog(home: string, gitCommonDirectory: string) {
 }
 
 test('a schema-7 backlog opens as schema 11 with one id for each condition across the kinds, and keeps every condition, its check, note and answer, and the readiness of each item', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
-  await schema7Backlog(home, join(alpha, '.git'));
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
+  await schema7Backlog(home.path, join(alpha, '.git'));
 
-  const listed = await agentBacklog(home, alpha, [
+  const listed = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--all',
@@ -1039,7 +963,7 @@ test('a schema-7 backlog opens as schema 11 with one id for each condition acros
 
   assert.equal(listed.status, 0, listed.stderr || listed.stdout);
   const doctor = doctorResult.parse(
-    JSON.parse((await agentBacklog(home, alpha, ['doctor', '--json'])).stdout),
+    (await home.agentBacklog(alpha, ['doctor', '--json'])).json(),
   );
   assert.equal(doctor.ok, true, JSON.stringify(doctor));
   assert.deepEqual(
@@ -1050,7 +974,7 @@ test('a schema-7 backlog opens as schema 11 with one id for each condition acros
   );
   assert.deepEqual(
     itemsResult
-      .parse(JSON.parse(listed.stdout))
+      .parse(listed.json())
       .items.sort((left, right) => left.id - right.id)
       .map((item) => [item.id, item.readiness]),
     [
@@ -1065,16 +989,14 @@ test('a schema-7 backlog opens as schema 11 with one id for each condition acros
     [2, 3, 4, 5],
     async (id) =>
       inspectedItemResult.parse(
-        JSON.parse(
-          (
-            await agentBacklog(home, alpha, [
-              'items',
-              'inspect',
-              String(id),
-              '--json',
-            ])
-          ).stdout,
-        ),
+        (
+          await home.agentBacklog(alpha, [
+            'items',
+            'inspect',
+            String(id),
+            '--json',
+          ])
+        ).json(),
       ).item,
   );
   const conditions = inspected.flatMap((item) => item.conditions);
@@ -1145,29 +1067,25 @@ test('a schema-7 backlog opens as schema 11 with one id for each condition acros
     ],
   );
   const decisions = conditionsResult.parse(
-    JSON.parse(
-      (
-        await agentBacklog(home, alpha, [
-          'conditions',
-          'list',
-          '--kind',
-          'decision',
-          '--state',
-          'not-met',
-          '--all',
-          '--json',
-        ])
-      ).stdout,
-    ),
+    (
+      await home.agentBacklog(alpha, [
+        'conditions',
+        'list',
+        '--kind',
+        'decision',
+        '--state',
+        'not-met',
+        '--all',
+        '--json',
+      ])
+    ).json(),
   ).conditions;
   assert.deepEqual(
     decisions.map((decision) => [decision.id, decision.itemId]),
     [[47, 4]],
   );
   const ready = itemsResult.parse(
-    JSON.parse(
-      (await agentBacklog(home, alpha, ['ready', '--all', '--json'])).stdout,
-    ),
+    (await home.agentBacklog(alpha, ['ready', '--all', '--json'])).json(),
   ).items;
   assert.deepEqual(
     ready.map((entry) => [entry.id, entry.newlyReady]),
@@ -1179,14 +1097,11 @@ test('a schema-7 backlog opens as schema 11 with one id for each condition acros
 });
 
 test('after a schema-7 backlog opens, an until condition is met by its new id, its old id names no condition, and a new item does not take the id of the removed last item', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
-  await schema7Backlog(home, join(alpha, '.git'));
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
+  await schema7Backlog(home.path, join(alpha, '.git'));
 
-  const metByOldId = await agentBacklog(home, alpha, [
+  const metByOldId = await home.agentBacklog(alpha, [
     'conditions',
     'resolve',
     '40',
@@ -1194,7 +1109,7 @@ test('after a schema-7 backlog opens, an until condition is met by its new id, i
     'v2 is out',
     '--json',
   ]);
-  const met = await agentBacklog(home, alpha, [
+  const met = await home.agentBacklog(alpha, [
     'conditions',
     'resolve',
     '46',
@@ -1202,7 +1117,7 @@ test('after a schema-7 backlog opens, an until condition is met by its new id, i
     'v2 is out',
     '--json',
   ]);
-  const added = await agentBacklog(home, alpha, [
+  const added = await home.agentBacklog(alpha, [
     'items',
     'create',
     '--title',
@@ -1218,27 +1133,23 @@ test('after a schema-7 backlog opens, an until condition is met by its new id, i
   assert.match(metByOldId.stderr, /40/);
   assert.equal(met.status, 0, met.stderr || met.stdout);
   const { item: shown } = inspectedItemResult.parse(
-    JSON.parse(
-      (await agentBacklog(home, alpha, ['items', 'inspect', '5', '--json']))
-        .stdout,
-    ),
+    (
+      await home.agentBacklog(alpha, ['items', 'inspect', '5', '--json'])
+    ).json(),
   );
   assert.deepEqual([shown.id, shown.readiness], [5, 'ready']);
   assert.partialDeepStrictEqual(shown.conditions[0], {
     met: { note: 'v2 is out' },
   });
   assert.equal(added.status, 0, added.stderr || added.stdout);
-  assert.equal(itemResult.parse(JSON.parse(added.stdout)).item.id, 10);
+  assert.equal(itemResult.parse(added.json()).item.id, 10);
 });
 
 test('an item added after the greatest item is removed does not take its id', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const add = async (title: string): Promise<number> => {
-    const added = await agentBacklog(home, alpha, [
+    const added = await home.agentBacklog(alpha, [
       'items',
       'create',
       '--title',
@@ -1249,11 +1160,11 @@ test('an item added after the greatest item is removed does not take its id', as
       'internal',
       '--json',
     ]);
-    return itemResult.parse(JSON.parse(added.stdout)).item.id;
+    return itemResult.parse(added.json()).item.id;
   };
   await add('first');
   const removed = await add('removed');
-  await agentBacklog(home, alpha, [
+  await home.agentBacklog(alpha, [
     'items',
     'delete',
     String(removed),
@@ -1267,13 +1178,10 @@ test('an item added after the greatest item is removed does not take its id', as
 });
 
 test('a condition added after the greatest condition is removed with its item does not take its id', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
   const addWaiting = async (title: string) => {
-    const added = await agentBacklog(home, alpha, [
+    const added = await home.agentBacklog(alpha, [
       'items',
       'create',
       '--title',
@@ -1286,10 +1194,10 @@ test('a condition added after the greatest condition is removed with its item do
       'a third copy appears',
       '--json',
     ]);
-    return inspectedItemResult.parse(JSON.parse(added.stdout)).item;
+    return inspectedItemResult.parse(added.json()).item;
   };
   const removed = await addWaiting('removed');
-  await agentBacklog(home, alpha, [
+  await home.agentBacklog(alpha, [
     'items',
     'delete',
     String(removed.id),
@@ -1332,14 +1240,11 @@ async function schema8Backlog(home: string, gitCommonDirectory: string) {
 }
 
 test('a schema-8 backlog opens as schema 11 with its session events in their order, and a condition removed after it leaves its event and frees its item', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
-  const directory = await schema8Backlog(home, join(alpha, '.git'));
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
+  const directory = await schema8Backlog(home.path, join(alpha, '.git'));
 
-  const opened = await agentBacklog(home, alpha, [
+  const opened = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--session',
@@ -1349,15 +1254,15 @@ test('a schema-8 backlog opens as schema 11 with its session events in their ord
   ]);
 
   assert.equal(opened.status, 0, opened.stderr || opened.stdout);
-  const events = (stdout: string) =>
+  const events = (run: CliRun) =>
     sessionItemsResult
-      .parse(JSON.parse(stdout))
+      .parse(run.json())
       .items.sort((left, right) => left.id - right.id)
       .map((item) => [
         item.id,
         item.sessionEvents.map((event) => [event.action, event.atMs]),
       ]);
-  assert.deepEqual(events(opened.stdout), [
+  assert.deepEqual(events(opened), [
     [1, [['add', 200]]],
     [
       2,
@@ -1368,7 +1273,7 @@ test('a schema-8 backlog opens as schema 11 with its session events in their ord
     ],
   ]);
   const doctor = doctorResult.parse(
-    JSON.parse((await agentBacklog(home, alpha, ['doctor', '--json'])).stdout),
+    (await home.agentBacklog(alpha, ['doctor', '--json'])).json(),
   );
   assert.equal(doctor.ok, true, JSON.stringify(doctor));
   assert.deepEqual(
@@ -1426,7 +1331,7 @@ test('a schema-8 backlog opens as schema 11 with its session events in their ord
   } finally {
     store.close();
   }
-  const listed = await agentBacklog(home, alpha, [
+  const listed = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--all',
@@ -1434,7 +1339,7 @@ test('a schema-8 backlog opens as schema 11 with its session events in their ord
   ]);
   assert.deepEqual(
     itemsResult
-      .parse(JSON.parse(listed.stdout))
+      .parse(listed.json())
       .items.sort((left, right) => left.id - right.id)
       .map((item) => [item.id, item.readiness]),
     [
@@ -1465,14 +1370,11 @@ async function schema9Backlog(home: string, gitCommonDirectory: string) {
 }
 
 test('a schema-9 backlog opens as schema 11 with no filed text for its items, also after an update, and with the filed text of an item filed after', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
-  const directory = await schema9Backlog(home, join(alpha, '.git'));
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
+  const directory = await schema9Backlog(home.path, join(alpha, '.git'));
 
-  const updated = await agentBacklog(home, alpha, [
+  const updated = await home.agentBacklog(alpha, [
     'items',
     'update',
     '1',
@@ -1480,7 +1382,7 @@ test('a schema-9 backlog opens as schema 11 with no filed text for its items, al
     'edited after the migration',
     '--json',
   ]);
-  const added = await agentBacklog(home, alpha, [
+  const added = await home.agentBacklog(alpha, [
     'items',
     'create',
     '--title',
@@ -1495,7 +1397,7 @@ test('a schema-9 backlog opens as schema 11 with no filed text for its items, al
   assert.equal(updated.status, 0, updated.stderr || updated.stdout);
   assert.equal(added.status, 0, added.stderr || added.stdout);
   const doctor = doctorResult.parse(
-    JSON.parse((await agentBacklog(home, alpha, ['doctor', '--json'])).stdout),
+    (await home.agentBacklog(alpha, ['doctor', '--json'])).json(),
   );
   assert.equal(doctor.ok, true, JSON.stringify(doctor));
   assert.deepEqual(
@@ -1504,10 +1406,10 @@ test('a schema-9 backlog opens as schema 11 with no filed text for its items, al
       .map((check) => check.detail),
     ['Version 11', 'PRAGMA integrity_check passed'],
   );
-  const listed = await agentBacklog(home, alpha, ['items', 'list', '--json']);
+  const listed = await home.agentBacklog(alpha, ['items', 'list', '--json']);
   assert.deepEqual(
     itemsResult
-      .parse(JSON.parse(listed.stdout))
+      .parse(listed.json())
       .items.map((item) => item.title)
       .sort(),
     ['edited after the migration', 'filed after the migration'],
@@ -1521,7 +1423,7 @@ test('a schema-9 backlog opens as schema 11 with no filed text for its items, al
       .map((row) => ({ ...row })),
     [
       {
-        item_id: itemResult.parse(JSON.parse(added.stdout)).item.id,
+        item_id: itemResult.parse(added.json()).item.id,
         title: 'filed after the migration',
       },
     ],
@@ -1529,12 +1431,9 @@ test('a schema-9 backlog opens as schema 11 with no filed text for its items, al
 });
 
 test('a schema-10 backlog opens as schema 11 with its items, their filed text and no link, and a done item of it can then be completed into another', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-migration-',
-  );
-  const home = folder.path;
-  const alpha = await gitRepository(home, 'alpha');
-  const directory = join(home, '.agent-backlog');
+  await using home = await CLI.home();
+  const alpha = await home.gitRepository('alpha');
+  const directory = join(home.path, '.agent-backlog');
   await mkdir(directory);
   {
     // An owner's open sets the write-ahead log.
@@ -1550,21 +1449,19 @@ test('a schema-10 backlog opens as schema 11 with its items, their filed text an
     `);
   }
 
-  const listed = await agentBacklog(home, alpha, [
+  const listed = await home.agentBacklog(alpha, [
     'items',
     'list',
     '--all',
     '--json',
   ]);
   const doctor = doctorResult.parse(
-    JSON.parse((await agentBacklog(home, alpha, ['doctor', '--json'])).stdout),
+    (await home.agentBacklog(alpha, ['doctor', '--json'])).json(),
   );
 
-  assert.deepEqual(ids(listed.stdout), [1, 2]);
+  assert.deepEqual(ids(listed), [1, 2]);
   assert.deepEqual(
-    itemsResult
-      .parse(JSON.parse(listed.stdout))
-      .items.map((item) => item['completedInto']),
+    itemsResult.parse(listed.json()).items.map((item) => item['completedInto']),
     [null, null],
   );
   assert.equal(doctor.ok, true, JSON.stringify(doctor));

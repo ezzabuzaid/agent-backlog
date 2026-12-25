@@ -4,21 +4,16 @@
 // the CLI and `agent-backlog serve` counts the requests. The same proxy drops
 // the connection for a read that follows a write.
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
 import {
   IncomingMessage,
   type ServerResponse,
   request as httpRequest,
 } from 'node:http';
-import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
-import { TemporaryFiles } from '@zukhruf/fs';
 import { TcpEndpoint } from '@zukhruf/net';
 import { HttpServer } from '@zukhruf/net/http';
 
@@ -27,11 +22,11 @@ import {
   inspectedItemResult,
   itemResult,
   itemsResult,
-  parseJson,
 } from '../testing/cli-results.ts';
 import { startServer } from '../testing/started-server.ts';
+import { TestedCli } from '../testing/tested-cli.ts';
 
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+const CLI = new TestedCli(import.meta.url);
 
 /** Sends the request on to the server at `origin`, and its answer back. */
 async function forward(
@@ -59,19 +54,9 @@ async function forward(
  */
 async function servedCheckout() {
   await using stack = new AsyncDisposableStack();
-  const folder = stack.use(
-    await new TemporaryFiles().directory('agent-backlog-round-trips-'),
-  );
-  const checkoutPath = join(folder.path, 'checkout');
-  await mkdir(checkoutPath);
-  const env = {
-    ...process.env,
-    HOME: folder.path,
-    AGENT_BACKLOG_URL: undefined,
-    OPENROUTER_API_KEY: undefined,
-  };
-  execFileSync('git', ['init', '--quiet'], { cwd: checkoutPath, env });
-  const server = await startServer(env);
+  const home = stack.use(await CLI.home());
+  const checkout = await home.gitRepository('checkout');
+  const server = await startServer(home.env);
   stack.use(server.process);
   const posts: string[] = [];
   const proxy = stack.use(
@@ -80,34 +65,13 @@ async function servedCheckout() {
       await forward(server.origin, request, response);
     }).serve(new TcpEndpoint()),
   );
-  const agentBacklog = async (args: readonly string[], url: string) => {
-    const { promise, resolve } = Promise.withResolvers<{
-      stdout: string;
-      stderr: string;
-    }>();
-    const child = execFile(
-      process.execPath,
-      ['--no-warnings', CLI, ...args],
-      {
-        cwd: checkoutPath,
-        env: { ...env, AGENT_BACKLOG_URL: url },
-        encoding: 'utf8',
-      },
-      (_error, stdout, stderr) => {
-        resolve({ stdout, stderr });
-      },
-    );
-    const output = await promise;
-    return { ...output, status: child.exitCode };
-  };
+  const agentBacklog = (args: readonly string[], url: string) =>
+    home.agentBacklog(checkout, args, { AGENT_BACKLOG_URL: url });
   const run = async (args: readonly string[]) => {
     const sent = posts.length;
-    const { status, stdout, stderr } = await agentBacklog(
-      [...args, '--json'],
-      proxy.origin,
-    );
-    assert.equal(status, 0, stderr);
-    return { posts: posts.slice(sent), json: () => parseJson(stdout) };
+    const ended = await agentBacklog([...args, '--json'], proxy.origin);
+    assert.equal(ended.status, 0, ended.stderr);
+    return { posts: posts.slice(sent), json: () => ended.json() };
   };
   const moved = stack.move();
   return {

@@ -3,14 +3,13 @@ import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
-
-import { TemporaryFiles } from '@zukhruf/fs';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+import { type CliHome, TestedCli } from '../testing/tested-cli.ts';
+
+const CLI = new TestedCli(import.meta.url);
 
 // explore runs only at a terminal, so Python's pty module gives it one, wide
 // enough that no line wraps.
@@ -28,25 +27,18 @@ const ENTER = '\r';
 const CTRL_C = '\u0003';
 
 /** Runs explore as a person at a terminal, on the backlog of `home`. */
-function explore(home: string) {
-  const unset = new Set([
-    'AGENT_BACKLOG_URL',
-    'AI_AGENT',
-    'CI',
-    'CLAUDECODE',
-    'CLAUDE_CODE_ENTRYPOINT',
-    'CLAUDE_CODE_SESSION_ID',
-    'OPENROUTER_API_KEY',
-  ]);
-  const env = Object.entries(process.env).filter(([name]) => !unset.has(name));
-  const terminal = spawn(
-    'python3',
-    [
-      ...AT_A_TERMINAL,
-      ...[process.execPath, '--no-warnings', CLI, 'explore', '--no-color'],
-    ],
-    { env: { ...Object.fromEntries(env), HOME: home, TERM: 'xterm' } },
-  );
+function explore(home: CliHome) {
+  const { file, args } = home.command(home.path, ['explore', '--no-color']);
+  const terminal = spawn('python3', [...AT_A_TERMINAL, file, ...args], {
+    env: {
+      ...home.env,
+      AI_AGENT: undefined,
+      CI: undefined,
+      CLAUDECODE: undefined,
+      CLAUDE_CODE_ENTRYPOINT: undefined,
+      TERM: 'xterm',
+    },
+  });
   terminal.stdout.setEncoding('utf8');
   return terminal;
 }
@@ -85,11 +77,8 @@ async function press(
 }
 
 test('explore shows the item that an item was completed into, reopens that item without its link, and marks another done', async (t) => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-explorer-',
-  );
-  const home = folder.path;
-  const store = new BacklogRepository(join(home, '.agent-backlog'));
+  await using home = await CLI.home();
+  const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   try {
     const [stays = 0, ended = 0] = ['the original', 'filed twice'].map(
       (title) =>

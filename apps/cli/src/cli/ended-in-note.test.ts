@@ -1,51 +1,28 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-
-import { TemporaryFiles } from '@zukhruf/fs';
 
 import { itemResult, nextResult } from '../testing/cli-results.ts';
-
-const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
+import { TestedCli } from '../testing/tested-cli.ts';
 
 // The CLI reads the note itself, so this file has no run through the server.
-function agentBacklog(home: string, cwd: string, args: string[]) {
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    ['--no-warnings', CLI, ...args],
-    {
-      cwd,
-      env: {
-        ...process.env,
-        HOME: home,
-        AGENT_BACKLOG_URL: undefined,
-        CLAUDE_CODE_SESSION_ID: undefined,
-        OPENROUTER_API_KEY: undefined,
-      },
-      encoding: 'utf8',
-    },
-  );
-  assert.equal(status, 0, stderr);
-  return itemResult.parse(JSON.parse(stdout));
-}
+const CLI = new TestedCli(import.meta.url);
 
 test('items complete advises a link for a description that says its item ended in another, and for no denial, mention, note about another item, possessive or note that names the item itself', async () => {
-  await using folder = await new TemporaryFiles().directory(
-    'agent-backlog-cli-',
-  );
-  const root = folder.path;
-  const beta = join(root, 'beta');
-  await mkdir(beta);
-  execFileSync('git', ['init', '--quiet'], { cwd: beta });
-  const create = (title: string, description: string) =>
-    agentBacklog(root, beta, [
+  await using home = await CLI.home();
+  const beta = await home.gitRepository('beta');
+  const run = async (...args: string[]) => {
+    const ended = await home.agentBacklog(beta, [...args, '--json']);
+    assert.equal(ended.status, 0, ended.stderr);
+    return itemResult.parse(ended.json());
+  };
+  const create = async (title: string, description: string) => {
+    const { item } = await run(
       ...['items', 'create', '--title', title, '--description', description],
-      ...['--kind', 'debt', '--work-type', 'internal', '--json'],
-    ]).item.id;
-  const stays = create('the original', 'The work.');
+      ...['--kind', 'debt', '--work-type', 'internal'],
+    );
+    return item.id;
+  };
+  const stays = await create('the original', 'The work.');
   const advised = [
     `The plan.\n2026-12-10 DONE as a duplicate of #${stays}: the empty row.`,
     `Dup of #${stays}.`,
@@ -75,13 +52,14 @@ test('items complete advises a link for a description that says its item ended i
     `Duplicate of #${stays}'s first rule.`,
   ];
 
-  const advice = [...advised, ...quiet].map((description) => {
-    const id = create('ends', description);
-    const { item, next } = agentBacklog(root, beta, [
-      ...['items', 'complete', String(id), '--json'],
-    ]);
-    return { description, status: item.status, next, id };
-  });
+  const advice = await Array.fromAsync(
+    [...advised, ...quiet],
+    async (description) => {
+      const id = await create('ends', description);
+      const { item, next } = await run('items', 'complete', String(id));
+      return { description, status: item.status, next, id };
+    },
+  );
 
   assert.equal(advice[advised.length]?.id, itself);
   const linkCommands = (id: number) =>
