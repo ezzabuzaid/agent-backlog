@@ -18,6 +18,9 @@ import {
 
 const yes = `answer({ rationale: 'same work', score: 1 })`;
 const sameWork = { rationale: 'same work', score: 1 };
+/** The start of a host that only a SIGKILL ends. */
+const stubborn = `endsWithStdin = false;
+  process.on('SIGTERM', () => logEvent('SIGTERM'));`;
 const MINUTE = 60_000;
 // The session window of the plan, and a quarter of an hour.
 const LONGEST_WAIT = 315 * MINUTE;
@@ -640,7 +643,10 @@ test('a host that ends before it says anything stops the send with its exit code
 test('without a claude program, the send stops and names it', async () => {
   await using plan = planOn({ PATH: '/nowhere' });
 
-  await assert.rejects(send(plan, ['a']), { message: 'spawn claude ENOENT' });
+  await assert.rejects(send(plan, ['a']), {
+    name: 'ProgramNotFoundError',
+    message: /claude.*PATH/,
+  });
 });
 
 test('a disposal ends the host, and a later request starts no new one', async () => {
@@ -672,6 +678,24 @@ test('a disposal while the host starts ends the host and rejects the request', a
   assert.deepEqual((await claude.pids()).map(isRunning), [false]);
 });
 
+test('a disposal with a request in flight ends a host that ignores SIGTERM', async (t) => {
+  await using claude = await standInClaude(
+    `await until(() => false);`,
+    stubborn,
+  );
+  const plan = planOn(claude.env);
+  const rejected = assert.rejects(send(plan, ['a']), {
+    message: 'The Claude Code session was stopped',
+  });
+  await claude.asked('a', 1, t.signal);
+
+  await plan[Symbol.asyncDispose]();
+
+  await rejected;
+  assert.ok(await claude.hasLogged('SIGTERM'));
+  assert.deepEqual((await claude.pids()).map(isRunning), [false]);
+});
+
 test('a disposal leaves no folder and no socket', async () => {
   await using claude = await standInClaude(`return ${yes};`);
 
@@ -690,10 +714,14 @@ test('a disposal leaves no folder and no socket', async () => {
   assert.deepEqual(await readdir(caller.temporary), []);
 });
 
-test('the host ends when its caller is killed with a request in flight', async (t) => {
+test('a host that ignores SIGTERM and the end of its stdin ends when its caller is killed with a request in flight', async (t) => {
   await using claude = await standInClaude(
-    `if (ask.prompt === 'b') await until(() => false);
+    `if (ask.prompt === 'b') {
+      isPolling = false;
+      await until(() => false);
+    }
     return ${yes};`,
+    stubborn,
   );
   await using caller = await startCaller(
     claude.env,
@@ -707,6 +735,7 @@ test('the host ends when its caller is killed with a request in flight', async (
   const pids = await claude.pids();
   assert.equal(pids.length, 1);
   await allGone(pids, t.signal);
+  assert.ok(await claude.hasLogged('SIGTERM'));
 });
 
 test('a caller that disposes nothing still ends by itself, and the host with it', async (t) => {

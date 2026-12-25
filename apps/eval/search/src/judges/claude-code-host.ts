@@ -1,5 +1,3 @@
-import { ok } from 'node:assert/strict';
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { addAbortListener, once } from 'node:events';
 import {
@@ -7,10 +5,9 @@ import {
   type ServerResponse,
   createServer,
 } from 'node:http';
-import { Socket } from 'node:net';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Readable, Writable } from 'node:stream';
+import type { Readable } from 'node:stream';
 import { json } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +21,7 @@ import {
   untilAborted,
 } from '@zukhruf/async';
 import { TemporaryFiles, isErrno } from '@zukhruf/fs';
+import { Command, type Process } from '@zukhruf/process';
 import { z } from 'zod';
 
 // With an open stdin and no prompt, the session does only what its mod does.
@@ -81,14 +79,14 @@ const planLogin = z.object({
   apiKeySource: z.literal('none').optional(),
 });
 
-type Session = ChildProcessByStdio<Writable, Readable, null>;
+type Session = Process<'pipe', 'stream', 'inherit'>;
 type Call = { readonly id: string; readonly ask: unknown };
 
 /**
  * One Claude Code session, whose mod in `plan-mod/` fetches each request from a
  * socket here and posts the reply back. It starts at the first request and
- * ends with its disposal, or with this process, which holds its stdin. An idle
- * session does not keep this process alive. A session that spends another
+ * ends with its disposal, or with this process, also when that is killed. An
+ * idle session does not keep this process alive. A session that spends another
  * credential than the plan login, or that asks for no request for a minute, is
  * ended. One that ended is not started again: each later request rejects with
  * the reason.
@@ -179,25 +177,22 @@ export class ClaudeCodeHost implements AsyncDisposable {
     await once(server, 'listening');
     server.unref();
 
-    const claude = spawn('claude', SESSION, {
-      cwd: folder.path,
-      stdio: ['pipe', 'pipe', 'inherit'],
-      env: { ...this.#env, ...OTHER_CREDENTIALS, CLAUDE_PLAN_SOCKET: socket },
-    });
-    await once(claude, 'spawn');
-    const exited = new Latch();
-    claude.once('exit', (code, signal) => {
+    const claude = this.#resources.use(
+      await new Command('claude', SESSION, {
+        cwd: folder.path,
+        env: { ...this.#env, ...OTHER_CREDENTIALS, CLAUDE_PLAN_SOCKET: socket },
+        // A process ends in real time, whatever clock a test gives the host.
+        clock: globalThis,
+      }).start({
+        stdout: 'stream',
+        stderr: 'inherit',
+        signal: this.#ended.signal,
+      }),
+    );
+    void claude.ended.then(({ signal, exitCode }) => {
       this.#ended.abort(
-        new Error(`Claude Code ended (${String(signal ?? code)})`),
+        new Error(`Claude Code ended (${String(signal ?? exitCode)})`),
       );
-      exited.open();
-    });
-    addAbortListener(this.#ended.signal, () => {
-      claude.kill();
-    });
-    this.#resources.defer(async () => {
-      claude.ref();
-      await exited.wait();
     });
 
     const session = new RefCount(claude);
@@ -208,8 +203,6 @@ export class ClaudeCodeHost implements AsyncDisposable {
   }
 
   async #provePlanLogin({ stdin, stdout }: Session) {
-    ok(stdout instanceof Socket);
-    stdout.unref();
     using _limit = this.#deadline('did not say which credential it spends');
     stdin.on('error', (error) => {
       // With EPIPE the session has ended, and its exit gives the reason.

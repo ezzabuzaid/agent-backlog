@@ -199,7 +199,8 @@ const logLine = z.union([
 
 /**
  * A program named `claude`, first on the PATH of `env`. It talks to its caller
- * as Claude Code with the mod in `plan-mod/` does, and ends with its stdin.
+ * as Claude Code with the mod in `plan-mod/` does, and ends with its stdin
+ * while `endsWithStdin`.
  *
  * `body` answers one request: it returns what the mod replies. It reads `ask`,
  * `times` (how often this prompt was asked, this time included) and `asked`
@@ -207,8 +208,9 @@ const logLine = z.union([
  * status)`, `until(isTrue)`, `logEvent(event)`, `tellFailure(reason)` and
  * `dropPoll()`, which closes the open poll. The mod polls while `isPolling`.
  *
- * `start` runs before anything else. It can set `credential`, which is the
- * answer to the question which credential the session spends.
+ * `start` runs before anything else. It can set `endsWithStdin`, and
+ * `credential`, which is the answer to the question which credential the
+ * session spends.
  *
  * The program also ends when its folder is gone, so a caller that fails to end
  * it leaves no process behind.
@@ -415,6 +417,7 @@ const reply = async (ask, times) => {
 
 let credential = { subtype: 'success', response: { account: { subscriptionType: 'Claude Ultra', apiProvider: 'firstParty' } } };
 let isPolling = true;
+let endsWithStdin = true;
 const start = async () => {
   ${start}
 };
@@ -429,7 +432,7 @@ createInterface({ input: process.stdin })
     console.log(JSON.stringify({ type: 'keep_alive' }));
     console.log(JSON.stringify({ type: 'control_response', response: { ...credential, request_id } }));
   })
-  .on('close', () => process.exit());
+  .on('close', () => endsWithStdin && process.exit());
 await started;
 while (isPolling) {
   const poll = await nextCall();
