@@ -5,15 +5,68 @@ import { readFileSync } from 'node:fs';
 import { chmod, readFile } from 'node:fs/promises';
 import { ServerResponse } from 'node:http';
 import { delimiter, join } from 'node:path';
-import { text } from 'node:stream/consumers';
 
-import { type AttachableClock, type WallClock, poll } from '@zukhruf/async';
+import {
+  type AttachableClock,
+  type WallClock,
+  poll,
+  timeout,
+  untilAborted,
+} from '@zukhruf/async';
 import { type BatchResult, LocalBatch } from '@zukhruf/batch';
 import { TemporaryFiles, isErrno } from '@zukhruf/fs';
 import { Output } from 'ai';
 import { z } from 'zod';
 
 import { ClaudePlan } from '../judges/claude-plan.ts';
+
+/**
+ * How long, in real time, a test waits for something that a broken provider
+ * never gives: then the wait fails and says what is missing. The whole test
+ * file takes 5 seconds at a load of 150 on 32 cores, so a healthy wait never
+ * comes near it, and the runner's own limit is ten times as long.
+ */
+const WAIT_LIMIT = 30_000;
+
+const missed = (awaited: string) =>
+  new Error(`Waited ${WAIT_LIMIT / 1000} seconds for ${awaited}`);
+
+/** Settles as `outcome` does, or rejects when that takes too long. */
+async function inTime<T>(
+  outcome: Promise<T>,
+  awaited: () => string,
+): Promise<T> {
+  // It does not keep the process alive, or a caller that ends too early, with
+  // its request open, would look healthy.
+  using limit = timeout(WAIT_LIMIT, { clock: globalThis });
+  try {
+    return await untilAborted(outcome, limit.signal);
+  } catch (error) {
+    throw error === limit.signal.reason ? missed(awaited()) : error;
+  }
+}
+
+/** Resolves when `isTrue`, or rejects when that takes too long. */
+async function eventually(
+  isTrue: () => Promise<boolean>,
+  {
+    interval,
+    signal,
+    awaited,
+  }: {
+    readonly interval: number;
+    readonly signal: AbortSignal;
+    readonly awaited: () => string | Promise<string>;
+  },
+) {
+  const isMet = await poll(async () => (await isTrue()) || undefined, {
+    interval,
+    clock: globalThis,
+    signal,
+    deadline: performance.now() + WAIT_LIMIT,
+  });
+  if (isMet === undefined) throw missed(await awaited());
+}
 
 /** The settings of a judge's request. */
 export const settings = {
@@ -24,8 +77,32 @@ export const settings = {
   }),
 };
 
-export const planOn = (env: NodeJS.ProcessEnv, clock: WallClock = globalThis) =>
-  new ClaudePlan({ env, clock });
+/** A plan whose requests and whose disposal fail when they never settle. */
+class PlanInTime extends ClaudePlan {
+  override languageModel(modelId: string) {
+    const model = super.languageModel(modelId);
+    return {
+      ...model,
+      doGenerate: (options: Parameters<typeof model.doGenerate>[0]) =>
+        inTime(
+          Promise.resolve(model.doGenerate(options)),
+          () => `the outcome of the request ${JSON.stringify(options.prompt)}`,
+        ),
+    };
+  }
+
+  override async [Symbol.asyncDispose]() {
+    await inTime(
+      super[Symbol.asyncDispose](),
+      () => 'the disposal of the plan',
+    );
+  }
+}
+
+export const planOn = (
+  env: NodeJS.ProcessEnv,
+  clock: WallClock = globalThis,
+): ClaudePlan => new PlanInTime({ env, clock });
 
 function outcome(result: BatchResult): unknown {
   if (result.status !== 'succeeded') return result.error;
@@ -101,10 +178,11 @@ async function attach(
     await clock.attach({
       idle: async () => {
         if (isIdle()) return false;
-        await poll(async () => isIdle() || undefined, {
+        await eventually(() => Promise.resolve(isIdle()), {
           interval: 1,
-          clock: globalThis,
           signal,
+          awaited: () =>
+            'the stand-in to reply to each call and ask for the next one',
         });
         return true;
       },
@@ -129,8 +207,11 @@ const logLine = z.union([
  * status)`, `until(isTrue)`, `logEvent(event)`, `tellFailure(reason)` and
  * `dropPoll()`, which closes the open poll. The mod polls while `isPolling`.
  *
- * `start` runs before anything else. It can set `account`, which is what the
- * session says of its credential.
+ * `start` runs before anything else. It can set `credential`, which is the
+ * answer to the question which credential the session spends.
+ *
+ * The program also ends when its folder is gone, so a caller that fails to end
+ * it leaves no process behind.
  */
 export async function standInClaude(body: string, start = '') {
   const id = randomUUID();
@@ -165,12 +246,6 @@ export async function standInClaude(body: string, start = '') {
     (await lines()).flatMap((line) => ('pid' in line ? line.pid : []));
   const prompts = async () =>
     (await lines()).flatMap((line) => ('prompt' in line ? line.prompt : []));
-  const until = (isTrue: () => Promise<boolean>, signal: AbortSignal) =>
-    poll(async () => (await isTrue()) || undefined, {
-      interval: 20,
-      clock: globalThis,
-      signal,
-    });
   return {
     env: {
       ...process.env,
@@ -194,13 +269,22 @@ export async function standInClaude(body: string, start = '') {
     prompts,
     /** Resolves when the program runs. */
     started: (signal: AbortSignal) =>
-      until(async () => (await pids()).length > 0, signal),
+      eventually(async () => (await pids()).length > 0, {
+        interval: 20,
+        signal,
+        awaited: () => 'the stand-in to start',
+      }),
     /** Resolves when `prompt` was asked `times` times. */
     asked: (prompt: string, times: number, signal: AbortSignal) =>
-      until(
+      eventually(
         async () =>
           (await prompts()).filter((each) => each === prompt).length >= times,
-        signal,
+        {
+          interval: 20,
+          signal,
+          awaited: async () =>
+            `${JSON.stringify(prompt)} to be asked ${times} times; asked: ${JSON.stringify(await prompts())}`,
+        },
       ),
     hasLogged: async (event: string) => hasEvent(await lines(), event),
     /** Blocks this whole process until `event` was logged, so nothing here hears of it before. */
@@ -227,34 +311,58 @@ export function isRunning(pid: number) {
 
 /** Resolves when no process has one of the ids. */
 export const allGone = (pids: readonly number[], signal: AbortSignal) =>
-  poll(async () => !pids.some(isRunning) || undefined, {
+  eventually(() => Promise.resolve(!pids.some(isRunning)), {
     interval: 20,
-    clock: globalThis,
     signal,
+    awaited: () => `the end of process ${pids.filter(isRunning).join(', ')}`,
   });
 
 /**
  * Another process, which runs `act` with the exports of this module at hand.
- * `exitCode` is null when a signal ended it. `stderr` is all that it and its
- * host wrote there.
+ * Its disposal kills it when it still runs, and removes its temp folder
+ * `temporary`, with what a caller that never disposed its plan left there.
  */
-export function startCaller(env: NodeJS.ProcessEnv, act: string) {
+export async function startCaller(env: NodeJS.ProcessEnv, act: string) {
+  const temporary = await new TemporaryFiles().directory('caller-');
   const source = `
     import { planOn, send, standInClaude } from ${JSON.stringify(import.meta.url)};
     ${act}`;
   const caller = spawn(
     process.execPath,
     ['--no-warnings', '--input-type=module', '--eval', source],
-    { env, stdio: ['inherit', 'inherit', 'pipe'] },
+    {
+      env: { ...env, TMPDIR: temporary.path },
+      stdio: ['inherit', 'inherit', 'pipe'],
+    },
   );
-  const { promise: exitCode, resolve } = Promise.withResolvers<number | null>();
-  caller.once('exit', (code) => {
-    resolve(code);
+  let written = '';
+  caller.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+    written += chunk;
   });
+  const exited = Promise.withResolvers<number | null>();
+  caller.once('exit', exited.resolve);
+  const closed = Promise.withResolvers<unknown>();
+  caller.once('close', closed.resolve);
+  const seen = () => `; it wrote ${JSON.stringify(written)}`;
   return {
-    exitCode,
-    stderr: text(caller.stderr),
+    temporary: temporary.path,
+    /** Its exit code, null when a signal ended it. */
+    exitCode: () =>
+      inTime(exited.promise, () => `the end of the caller${seen()}`),
+    /** All that it and its host wrote to stderr. */
+    stderr: async () => {
+      await inTime(
+        closed.promise,
+        () => `the end of the stderr of the caller${seen()}`,
+      );
+      return written;
+    },
     kill: () => caller.kill('SIGKILL'),
+    [Symbol.asyncDispose]: async () => {
+      caller.kill('SIGKILL');
+      await exited.promise;
+      await temporary.cleanup();
+    },
   };
 }
 
@@ -263,7 +371,7 @@ const program = (
   body: string,
   start: string,
 ) => `#!/usr/bin/env node
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -305,12 +413,13 @@ const reply = async (ask, times) => {
   ${body}
 };
 
-let account = { subscriptionType: 'Claude Ultra', apiProvider: 'firstParty' };
+let credential = { subtype: 'success', response: { account: { subscriptionType: 'Claude Ultra', apiProvider: 'firstParty' } } };
 let isPolling = true;
 const start = async () => {
   ${start}
 };
 log({ pid: process.pid });
+setInterval(() => existsSync(import.meta.dirname) || process.exit(), 1000).unref();
 const started = start();
 createInterface({ input: process.stdin })
   .on('line', async (line) => {
@@ -318,7 +427,7 @@ createInterface({ input: process.stdin })
     if (request.subtype !== 'initialize') return;
     await started;
     console.log(JSON.stringify({ type: 'keep_alive' }));
-    console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response: { account } } }));
+    console.log(JSON.stringify({ type: 'control_response', response: { ...credential, request_id } }));
   })
   .on('close', () => process.exit());
 await started;

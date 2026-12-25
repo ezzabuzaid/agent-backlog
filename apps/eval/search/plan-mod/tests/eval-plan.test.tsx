@@ -25,46 +25,49 @@ const call = (id: string) => ({
   },
 });
 
+type Answer = { readonly status: number; readonly text: string };
+
+const asking = (id: string): Answer => ({
+  status: 200,
+  text: JSON.stringify(call(id)),
+});
+const taken: Answer = { status: 204, text: '' };
+const refused: Answer = { status: 403, text: '' };
+
 /**
- * The program that started the session: it gives each poll the next of `polls`,
- * is gone after the last one, and resolves `replies` when `count` have come.
+ * The program that started the session. It gives each poll the next of `polls`
+ * and then holds a poll open, as a program with no request does. A reply gets
+ * `toReply`. `received` holds each message by its URL, and `polled` counts the
+ * polls. After `clock.settle()`, what the mod has not sent, it never sends.
  */
-function caller(
-  on: On,
-  polls: { readonly status: number; readonly text: string }[],
-  count: number,
-) {
+function caller(on: On, polls: readonly Answer[], toReply = taken) {
   const received: Record<string, unknown> = {};
   const sockets = new Set<string | undefined>();
+  const polled = { times: 0, afterFailure: 0 };
+  const clock = mock.clock(on);
   mock.env(on, { CLAUDE_PLAN_SOCKET: '/private/socket' });
-  on('session.start', (_, e) => ({ cwd: e.cwd }));
-  const replies = new Promise<Record<string, unknown>>((resolve) => {
-    on('http.fetch', (_, { url, init }) => {
-      if (url === 'http://caller/failed')
-        throw new Error('connect ECONNREFUSED');
-      sockets.add(init?.socketPath);
-      const response = { ok: true, headers: {} };
-      if (typeof init?.body === 'string') {
-        received[url] = JSON.parse(init.body);
-        if (Object.keys(received).length === count) resolve(received);
-        return { value: { ...response, status: 204, text: '' } };
-      }
-      const poll = polls.shift();
-      if (poll === undefined) throw new Error('connect ECONNREFUSED');
-      return { value: { ...response, ...poll } };
-    });
+  on('http.fetch', async (_, { url, init }) => {
+    sockets.add(init?.socketPath);
+    let response = toReply;
+    if (typeof init?.body === 'string') {
+      received[url] = JSON.parse(init.body);
+      if (url === 'http://caller/failed') response = taken;
+    } else {
+      const next = polls[polled.times];
+      polled.times += 1;
+      if ('http://caller/failed' in received) polled.afterFailure += 1;
+      response = next ?? (await new Promise<never>(() => undefined));
+    }
+    return { value: { ...response, ok: response.status < 300, headers: {} } };
   });
-  return { replies, sockets };
+  return { clock, received, sockets, polled };
 }
 
 const start = { cwd: '/', surface: null, isInteractive: false } as const;
 
 test('each request is asked as it was given, with a time limit, and its reply goes back under its id', async ($, on) => {
-  const { replies, sockets } = caller(
-    on,
-    ['a', 'b'].map((id) => ({ status: 200, text: JSON.stringify(call(id)) })),
-    2,
-  );
+  const { clock, received, sockets } = caller(on, [asking('a'), asking('b')]);
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
   const asked: unknown[] = [];
   const isSecondAsked = new Promise<undefined>((resolve) => {
     on('model.complete', async (_, e) => {
@@ -77,8 +80,9 @@ test('each request is asked as it was given, with a time limit, and its reply go
   });
 
   await $.session.start(start);
+  await clock.settle();
 
-  expect(await replies).toEqual({
+  expect(received).toEqual({
     'http://caller/a': answer('prompt a'),
     'http://caller/b': answer('prompt b'),
   });
@@ -90,18 +94,13 @@ test('each request is asked as it was given, with a time limit, and its reply go
 });
 
 test('a model call that rejects gives a reply that says why, and an empty poll is followed by the next one', async ($, on) => {
-  const { replies } = caller(
-    on,
-    [
-      { status: 204, text: '' },
-      { status: 200, text: JSON.stringify(call('a')) },
-    ],
-    1,
-  );
+  const { clock, received } = caller(on, [taken, asking('a')]);
+  on('session.start', (_, e) => ({ cwd: e.cwd }));
 
   await $.session.start(start);
+  await clock.settle();
 
-  expect(await replies).toEqual({
+  expect(received).toEqual({
     'http://caller/a': {
       isAnswered: false,
       reason: 'refused',
@@ -111,21 +110,18 @@ test('a model call that rejects gives a reply that says why, and an empty poll i
 });
 
 test('the first poll does not wait for the start hooks of other plugins', async ($, on) => {
-  mock.env(on, { CLAUDE_PLAN_SOCKET: '/private/socket' });
-  const isPolled = new Promise<undefined>((resolve) => {
-    on('http.fetch', () => {
-      resolve(undefined);
-      throw new Error('connect ECONNREFUSED');
-    });
-  });
+  const { clock, polled } = caller(on, []);
   on('session.start', async (_, e) => {
-    await isPolled;
+    await clock.sleep(1000);
     return { cwd: e.cwd };
   });
 
-  const session = await $.session.start(start);
+  const session = $.session.start(start);
+  await clock.settle();
 
-  expect(session).toEqual({ cwd: '/' });
+  expect(polled.times).toBe(1);
+  await clock.advance(1000);
+  expect(await session).toEqual({ cwd: '/' });
 });
 
 test('a session that no program started with a socket asks nothing', async ($, on) => {
@@ -143,50 +139,31 @@ test('a session that no program started with a socket asks nothing', async ($, o
 });
 
 test('a poll that is refused ends the polls, and the caller hears why', async ($, on) => {
-  mock.env(on, { CLAUDE_PLAN_SOCKET: '/private/socket' });
+  const { clock, received, polled } = caller(on, [refused, refused]);
   on('session.start', (_, e) => ({ cwd: e.cwd }));
-  let polls = 0;
-  const failure = new Promise<unknown>((resolve) => {
-    on('http.fetch', (_, { url, init }) => {
-      const response = { headers: {}, text: '' };
-      if (url === 'http://caller/failed') {
-        resolve(init?.body);
-        return { value: { ...response, ok: true, status: 204 } };
-      }
-      polls += 1;
-      return { value: { ...response, ok: false, status: 403 } };
-    });
-  });
 
   await $.session.start(start);
+  await clock.settle();
 
-  expect(await failure).toBe(
-    JSON.stringify('Error: http://caller/ answered HTTP 403'),
-  );
-  expect(polls).toBe(1);
+  expect(received).toEqual({
+    'http://caller/failed': 'Error: http://caller/ answered HTTP 403',
+  });
+  expect(polled.times).toBe(1);
 });
 
-test('a reply that the caller does not take is a failure that the caller hears of', async ($, on) => {
-  mock.env(on, { CLAUDE_PLAN_SOCKET: '/private/socket' });
+test('a reply that the caller does not take is a failure that the caller hears of, and it ends the polls', async ($, on) => {
+  // More polls than a mod makes before it hears that its reply was refused.
+  const polls = Array.from({ length: 100 }, () => asking('a'));
+  const { clock, received, polled } = caller(on, polls, refused);
   on('session.start', (_, e) => ({ cwd: e.cwd }));
   on('model.complete', () => ({ value: answer('yes') }));
-  const failure = new Promise<unknown>((resolve) => {
-    on('http.fetch', (_, { url, init }) => {
-      const response = { ok: true, headers: {}, text: '', status: 204 };
-      if (url === 'http://caller/failed') resolve(init?.body);
-      if (url === 'http://caller/')
-        return {
-          value: { ...response, status: 200, text: JSON.stringify(call('a')) },
-        };
-      if (url === 'http://caller/a')
-        return { value: { ...response, ok: false, status: 403 } };
-      return { value: response };
-    });
-  });
 
   await $.session.start(start);
+  await clock.settle();
 
-  expect(await failure).toBe(
-    JSON.stringify('Error: http://caller/a answered HTTP 403'),
-  );
+  expect(received).toEqual({
+    'http://caller/a': answer('yes'),
+    'http://caller/failed': 'Error: http://caller/a answered HTTP 403',
+  });
+  expect(polled.afterFailure).toBe(0);
 });

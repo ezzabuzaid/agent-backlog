@@ -2,9 +2,8 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import test from 'node:test';
 
-import { TemporaryFiles } from '@zukhruf/fs';
 import { TestClock } from '@zukhruf/testing/clock';
-import { generateText } from 'ai';
+import { Output, generateText } from 'ai';
 import { z } from 'zod';
 
 import {
@@ -52,71 +51,93 @@ test('a request is asked with its own settings and no credential but the plan lo
 
 test('a schema is sent without the keywords that the API refuses', async () => {
   await using claude = await standInClaude(
-    `return answer({ rationale: JSON.stringify(ask.schema.properties.score), score: 1 });`,
+    `const { value } = ask.schema.properties;
+    return answer({ sent: JSON.stringify(value), value: { integer: 1, string: 'same' }[value.type] });`,
   );
   await using plan = planOn(claude.env);
+  /** What the host is asked for in place of `value`. */
+  const sent = async (value: z.ZodType) => {
+    const { output } = await generateText({
+      ...settings,
+      output: Output.object({ schema: z.object({ sent: z.string(), value }) }),
+      model: plan.languageModel('claude-haiku-5-5'),
+      prompt: 'a',
+    });
+    return z.unknown().parse(JSON.parse(output.sent));
+  };
 
-  const { output } = await generateText({
-    ...settings,
-    model: plan.languageModel('claude-haiku-5-5'),
-    prompt: 'a',
-  });
-
-  assert.deepEqual(JSON.parse(output.rationale), {
-    type: 'integer',
-    description: 'minimum: -9007199254740991; maximum: 9007199254740991.',
-  });
+  assert.deepEqual(
+    [await sent(z.int()), await sent(z.string().min(2))],
+    [
+      {
+        type: 'integer',
+        description: 'minimum: -9007199254740991; maximum: 9007199254740991.',
+      },
+      { type: 'string', description: 'min length: 2.' },
+    ],
+  );
 });
 
 test('a session that spends another credential than the plan login is ended before it is asked', async (t) => {
   /** Why the send stopped, and whether the host was asked and still runs. */
-  const stops = async (report: Readonly<Record<string, string>>) => {
+  const stops = async (credential: unknown) => {
     await using claude = await standInClaude(
       `return ${yes};`,
-      `account = { ...${JSON.stringify(report)}, email: 'person@example.com' };`,
+      `credential = ${JSON.stringify(credential)};`,
     );
     await using plan = planOn(claude.env);
     const [end] = await Promise.allSettled([send(plan, ['a'])]);
     const pids = await claude.pids();
-    await allGone(pids, t.signal);
+    if (end.status === 'rejected') await allGone(pids, t.signal);
     return {
       reason: end.status === 'rejected' ? String(end.reason) : end.status,
       hosts: pids.length,
       asked: await claude.prompts(),
     };
   };
-  const stopped = (report: string) => ({
-    reason: `Error: Claude Code does not spend a Claude plan login: ${report}`,
-    hosts: 1,
-    asked: [],
-  });
+  const spends = (account: Readonly<Record<string, string>>) =>
+    stops({
+      subtype: 'success',
+      response: { account: { ...account, email: 'person@example.com' } },
+    });
+  const stopped = (reason: string) => ({ reason, hosts: 1, asked: [] });
+  const refused = (account: string) =>
+    stopped(
+      `Error: Claude Code does not spend a Claude plan login: ${account}`,
+    );
 
   assert.deepEqual(
     {
-      key: await stops({ apiKeySource: 'ANTHROPIC_API_KEY' }),
-      keyBesideThePlan: await stops({
+      key: await spends({ apiKeySource: 'ANTHROPIC_API_KEY' }),
+      keyBesideThePlan: await spends({
         subscriptionType: 'max',
         apiKeySource: 'apiKeyHelper',
         apiProvider: 'firstParty',
       }),
-      token: await stops({
+      token: await spends({
         subscriptionType: 'max',
         tokenSource: 'ANTHROPIC_AUTH_TOKEN',
         apiProvider: 'firstParty',
       }),
-      cloud: await stops({ subscriptionType: 'max', apiProvider: 'bedrock' }),
-      nothing: await stops({}),
+      cloud: await spends({ subscriptionType: 'max', apiProvider: 'bedrock' }),
+      noPlan: await spends({ apiProvider: 'firstParty' }),
+      nothing: await spends({}),
+      noAnswer: await stops({ subtype: 'error', error: 'not signed in' }),
     },
     {
-      key: stopped('{"apiKeySource":"ANTHROPIC_API_KEY"}'),
-      keyBesideThePlan: stopped(
+      key: refused('{"apiKeySource":"ANTHROPIC_API_KEY"}'),
+      keyBesideThePlan: refused(
         '{"subscriptionType":"max","apiKeySource":"apiKeyHelper","apiProvider":"firstParty"}',
       ),
-      token: stopped(
+      token: refused(
         '{"subscriptionType":"max","tokenSource":"ANTHROPIC_AUTH_TOKEN","apiProvider":"firstParty"}',
       ),
-      cloud: stopped('{"subscriptionType":"max","apiProvider":"bedrock"}'),
-      nothing: stopped('{}'),
+      cloud: refused('{"subscriptionType":"max","apiProvider":"bedrock"}'),
+      noPlan: refused('{"apiProvider":"firstParty"}'),
+      nothing: refused('{}'),
+      noAnswer: stopped(
+        'Error: Claude Code cannot say which credential it spends: not signed in',
+      ),
     },
   );
 });
@@ -263,7 +284,7 @@ test('a wait of minutes for the plan limit is said once for all requests, with i
     const refusals = { 'for seconds': 3, 'for ever': Infinity }[ask.prompt] ?? 8;
     return times > refusals ? ${yes} : apiError('rate_limit', 429);`;
 
-  const caller = startCaller(
+  await using caller = await startCaller(
     { ...process.env, TZ: 'UTC' },
     `import { TestClock } from ${JSON.stringify(import.meta.resolve('@zukhruf/testing/clock'))};
     const signal = AbortSignal.timeout(60_000);
@@ -283,7 +304,7 @@ test('a wait of minutes for the plan limit is said once for all requests, with i
   const starts =
     'Claude plan: the limit is reached. Requests wait for it until 1 Jan 2026, 05:15:00 UTC, then the send stops.';
   const ends = 'Claude plan: the wait for the limit is over.';
-  assert.deepEqual((await caller.stderr).split('\n'), [
+  assert.deepEqual((await caller.stderr()).split('\n'), [
     'for seconds',
     'a b c d e f g h',
     starts,
@@ -295,7 +316,7 @@ test('a wait of minutes for the plan limit is said once for all requests, with i
     ends,
     '',
   ]);
-  assert.equal(await caller.exitCode, 0);
+  assert.equal(await caller.exitCode(), 0);
 });
 
 test('the waits for a plan limit grow, and a limit longer than the session window stops the send, whatever the plan answers to others', async (t) => {
@@ -337,10 +358,12 @@ test('the waits for a plan limit grow, and a limit longer than the session windo
 });
 
 test('an abort ends the wait for a rate limit', async (t) => {
+  await using clock = new TestClock(t, 0);
   await using claude = await standInClaude(
     `return apiError('rate_limit', 429);`,
   );
-  await using plan = planOn(claude.env);
+  await using plan = planOn(claude.env, clock);
+  await using _work = await claude.attachTo(clock, t.signal);
   const stop = new AbortController();
   const rejected = assert.rejects(
     generateText({
@@ -351,8 +374,11 @@ test('an abort ends the wait for a rate limit', async (t) => {
     }),
     { message: 'the person stopped it' },
   );
-  await claude.asked('a', 2, t.signal);
+  await claude.asked('a', 1, t.signal);
+  await clock.tick(1000);
+  assert.deepEqual(await claude.prompts(), ['a', 'a']);
 
+  // The clock stands still from here, so the wait cannot run out.
   stop.abort(new Error('the person stopped it'));
 
   await rejected;
@@ -590,21 +616,17 @@ test('a host with no request for longer than a poll can last polls again, and an
   assert.equal((await claude.pids()).length, 1);
 });
 
-test('a host that goes on writing its messages is not blocked by them', async (t) => {
+test('a host that goes on writing its messages is not blocked by them', async () => {
   await using claude = await standInClaude(
-    `console.log(JSON.stringify({ type: 'keep_alive', padding: 'x'.repeat(1_000_000) }));
+    `const message = JSON.stringify({ type: 'keep_alive', padding: 'x'.repeat(1_000_000) });
+    await new Promise((done, failed) => {
+      process.stdout.write(message + '\\n', (error) => (error ? failed(error) : done()));
+    });
     return ${yes};`,
   );
   await using plan = planOn(claude.env);
 
-  const { output } = await generateText({
-    ...settings,
-    model: plan.languageModel('claude-haiku-5-5'),
-    abortSignal: t.signal,
-    prompt: 'a',
-  });
-
-  assert.deepEqual(output, sameWork);
+  assert.deepEqual(await send(plan, ['a']), { a: sameWork });
 });
 
 test('a host that ends before it says anything stops the send with its exit code', async () => {
@@ -653,10 +675,9 @@ test('a disposal while the host starts ends the host and rejects the request', a
 
 test('a disposal leaves no folder and no socket', async () => {
   await using claude = await standInClaude(`return ${yes};`);
-  await using temporary = await new TemporaryFiles().directory('caller-');
 
-  const caller = startCaller(
-    { ...claude.env, TMPDIR: temporary.path },
+  await using caller = await startCaller(
+    claude.env,
     `import { readdir } from 'node:fs/promises';
     import { tmpdir } from 'node:os';
     const plan = planOn(process.env);
@@ -665,9 +686,9 @@ test('a disposal leaves no folder and no socket', async () => {
     await plan[Symbol.asyncDispose]();`,
   );
 
-  assert.equal(await caller.stderr, '1');
-  assert.equal(await caller.exitCode, 0);
-  assert.deepEqual(await readdir(temporary.path), []);
+  assert.equal(await caller.stderr(), '1');
+  assert.equal(await caller.exitCode(), 0);
+  assert.deepEqual(await readdir(caller.temporary), []);
 });
 
 test('the host ends when its caller is killed with a request in flight', async (t) => {
@@ -675,7 +696,7 @@ test('the host ends when its caller is killed with a request in flight', async (
     `if (ask.prompt === 'b') await until(() => false);
     return ${yes};`,
   );
-  const caller = startCaller(
+  await using caller = await startCaller(
     claude.env,
     `await send(planOn(process.env), ['a', 'b']);`,
   );
@@ -683,7 +704,7 @@ test('the host ends when its caller is killed with a request in flight', async (
 
   caller.kill();
 
-  assert.equal(await caller.exitCode, null);
+  assert.equal(await caller.exitCode(), null);
   const pids = await claude.pids();
   assert.equal(pids.length, 1);
   await allGone(pids, t.signal);
@@ -692,12 +713,12 @@ test('the host ends when its caller is killed with a request in flight', async (
 test('a caller that disposes nothing still ends by itself, and the host with it', async (t) => {
   await using claude = await standInClaude(`return ${yes};`);
 
-  const caller = startCaller(
+  await using caller = await startCaller(
     claude.env,
     `await send(planOn(process.env), ['a']);`,
   );
 
-  assert.equal(await caller.exitCode, 0);
+  assert.equal(await caller.exitCode(), 0);
   const pids = await claude.pids();
   assert.equal(pids.length, 1);
   await allGone(pids, t.signal);
