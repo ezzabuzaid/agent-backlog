@@ -181,8 +181,7 @@ export class ClaudeCodeHost implements AsyncDisposable {
       await new Command('claude', SESSION, {
         cwd: folder.path,
         env: { ...this.#env, ...OTHER_CREDENTIALS, CLAUDE_PLAN_SOCKET: socket },
-        // A process ends in real time, whatever clock a test gives the host.
-        clock: globalThis,
+        clock: this.#clock,
       }).start({
         stdout: 'stream',
         stderr: 'inherit',
