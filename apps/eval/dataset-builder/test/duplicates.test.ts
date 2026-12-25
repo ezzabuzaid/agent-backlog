@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -112,6 +112,77 @@ const items = {
   28: { title: 'Find it, after #1', description: 'folded into #1' },
 };
 
+// The draft refuses a dataset with no query, so the searches need one session
+// that ran one. Its lines are copied from transcript() of search.test.ts; this
+// copy writes one call at one time. #9556 extracts every copy.
+async function writeSearch(home: string): Promise<void> {
+  const session = '7f1c2a90-0000-4000-8000-0000000000d9';
+  const common = {
+    isSidechain: false,
+    userType: 'external',
+    entrypoint: 'cli',
+    cwd: '/work',
+    sessionId: session,
+    version: '2.1.332',
+    timestamp: '2026-12-18T09:00:00.000Z',
+  };
+  const id = 'toolu-search';
+  const command = 'agent-backlog items list -q "release lock"';
+  const entries = [
+    {
+      ...common,
+      parentUuid: null,
+      type: 'user',
+      uuid: 'u-typed',
+      message: { role: 'user', content: 'find the item' },
+      origin: { kind: 'human' },
+      promptSource: 'typed',
+    },
+    {
+      ...common,
+      parentUuid: 'u-typed',
+      type: 'assistant',
+      uuid: `u-${id}`,
+      requestId: `req-${id}`,
+      message: {
+        model: 'claude-opus-5-5',
+        id: `msg-${id}`,
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }],
+        stop_reason: 'tool_use',
+      },
+    },
+    {
+      ...common,
+      parentUuid: `u-${id}`,
+      type: 'user',
+      uuid: `u-result-${id}`,
+      message: {
+        role: 'user',
+        content: [
+          {
+            tool_use_id: id,
+            type: 'tool_result',
+            content: '└  Done.',
+            is_error: false,
+          },
+        ],
+      },
+      toolUseResult: { stdout: '└  Done.' },
+    },
+  ];
+  const transcripts = join(home, '.claude/projects/-work');
+  await mkdir(transcripts, { recursive: true });
+  const file = join(transcripts, `${session}.jsonl`);
+  await writeFile(
+    file,
+    `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`,
+  );
+  const modified = new Date(Date.now() - 86_400_000);
+  await utimes(file, modified, modified);
+}
+
 test('the published duplicates of items that the backlog recorded as completed into another', async (t) => {
   await using home = await new TemporaryFiles().directory('duplicates-', {
     files: {
@@ -123,7 +194,7 @@ test('the published duplicates of items that the backlog recorded as completed i
       'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
-  await mkdir(join(home.path, '.claude/projects'), { recursive: true });
+  await writeSearch(home.path);
   const changeBacklog = (change: (store: BacklogRepository) => void) => {
     const store = new BacklogRepository(join(home.path, '.agent-backlog'));
     try {
@@ -318,7 +389,7 @@ test('the published duplicates', async (t) => {
       'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
-  await mkdir(join(home.path, '.claude/projects'), { recursive: true });
+  await writeSearch(home.path);
   const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   const filed: ReturnType<typeof store.create>[] = [];
   try {

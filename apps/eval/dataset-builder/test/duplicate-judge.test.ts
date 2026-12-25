@@ -312,6 +312,12 @@ test('the published pairs for the check of a judge', async (t) => {
         `agent-backlog items update 5 --title "${title}" --description "${description}"`,
       ],
     );
+    // The draft refuses a dataset with no query, and this is one of the searches.
+    await writeSession(
+      '7f1c2a90-0000-4000-8000-0000000000d8',
+      createdAtMs + 20,
+      ['agent-backlog items list -q "release lock"'],
+    );
   } finally {
     store.close();
   }

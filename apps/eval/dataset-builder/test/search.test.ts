@@ -298,6 +298,9 @@ test('the published searches', async (t) => {
         },
         { ...item, kind: 'feature', workType: 'change' },
       );
+    // The draft refuses a dataset with no query, and this pair is one of each of
+    // the other two.
+    store.complete(2, { kind: 'duplicate', itemId: 1 });
   } finally {
     store.close();
   }

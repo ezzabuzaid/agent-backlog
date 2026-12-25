@@ -91,4 +91,19 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
   await assert.rejects(access(join(home.path, 'output/agent-backlog-search')), {
     code: 'ENOENT',
   });
+
+  // With its releases folder it is refused for its content: no session searched.
+  await mkdir(join(home.path, 'releases/agent-backlog-search'));
+
+  const draftOfNoSearch = await run('draft.ts');
+
+  assert.equal(draftOfNoSearch.exitCode, 1, draftOfNoSearch.output);
+  assert.match(
+    draftOfNoSearch.stderr,
+    /^agent-backlog-search: The release \d{4}-\d{2}-\d{2} is not a Hugging Face dataset: \[ \{ kind: 'no-data-files', config: 'default' \} \]$/m,
+  );
+  assert.equal(draftOfNoSearch.stdout, draft.stdout);
+  await assert.rejects(access(join(home.path, 'output/agent-backlog-search')), {
+    code: 'ENOENT',
+  });
 });
