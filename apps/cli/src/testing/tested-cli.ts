@@ -10,6 +10,8 @@ import {
   ExitError,
 } from '@zukhruf/process';
 
+import { type InspectedItem, inspectedItemResult } from './cli-results.ts';
+
 /**
  * The CLI that a test file runs as agent-backlog. The file runs once as
  * itself, against the database of its HOME. A file that has a
@@ -101,6 +103,29 @@ export class CliHome implements AsyncDisposable {
       signal: this.#signal,
     });
     return new CliRun(args, run);
+  }
+
+  /**
+   * An item filed in the checkout `cwd`: internal debt, with the `options` of
+   * `items create` that the test is about.
+   */
+  async filedItem(
+    cwd: string,
+    title: string,
+    options: readonly string[] = [],
+    env?: Environment,
+  ): Promise<InspectedItem> {
+    const filed = await this.agentBacklog(
+      cwd,
+      [
+        ...['items', 'create', '--title', title],
+        ...['--kind', 'debt', '--work-type', 'internal'],
+        ...options,
+        '--json',
+      ],
+      env,
+    );
+    return inspectedItemResult.parse(filed.json()).item;
   }
 
   async git(cwd: string, args: readonly string[]): Promise<void> {

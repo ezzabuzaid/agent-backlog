@@ -15,14 +15,10 @@ test('items complete advises a link for a description that says its item ended i
     assert.equal(ended.status, 0, ended.stderr);
     return itemResult.parse(ended.json());
   };
-  const create = async (title: string, description: string) => {
-    const { item } = await run(
-      ...['items', 'create', '--title', title, '--description', description],
-      ...['--kind', 'debt', '--work-type', 'internal'],
-    );
-    return item.id;
-  };
-  const stays = await create('the original', 'The work.');
+  const { id: stays } = await home.filedItem(beta, 'the original', [
+    '--description',
+    'The work.',
+  ]);
   const advised = [
     `The plan.\n2026-12-10 DONE as a duplicate of #${stays}: the empty row.`,
     `Dup of #${stays}.`,
@@ -58,7 +54,10 @@ test('items complete advises a link for a description that says its item ended i
   const advice = await Array.fromAsync(
     [...advised, ...quiet],
     async (description) => {
-      const id = await create('ends', description);
+      const { id } = await home.filedItem(beta, 'ends', [
+        '--description',
+        description,
+      ]);
       const { item, next } = await run('items', 'complete', String(id));
       return { description, status: item.status, next, id };
     },

@@ -11,11 +11,7 @@ const CLI = new TestedCli(import.meta.url);
 test('json() of a failed doctor, which prints its report on stdout, throws the end of the run', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const created = await home.agentBacklog(alpha, [
-    ...['items', 'create', '--title', 'in a lost repository'],
-    ...['--kind', 'debt', '--work-type', 'internal', '--json'],
-  ]);
-  assert.equal(created.status, 0, created.stderr);
+  await home.filedItem(alpha, 'in a lost repository');
   {
     using database = open(join(home.path, '.agent-backlog', 'backlog.sqlite'), {
       enableForeignKeyConstraints: false,

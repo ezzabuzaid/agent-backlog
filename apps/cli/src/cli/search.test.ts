@@ -5,38 +5,24 @@ import { test } from 'node:test';
 
 import z from 'zod';
 
-import { itemResult, itemsResult } from '../testing/cli-results.ts';
-import { type CliHome, TestedCli } from '../testing/tested-cli.ts';
+import { itemsResult } from '../testing/cli-results.ts';
+import { TestedCli } from '../testing/tested-cli.ts';
 
 const CLI = new TestedCli(import.meta.url);
-
-async function add(home: CliHome, cwd: string, title: string) {
-  const added = await home.agentBacklog(cwd, [
-    'items',
-    'create',
-    '--title',
-    title,
-    '--kind',
-    'defect',
-    '--work-type',
-    'unplanned',
-    '--json',
-  ]);
-  assert.equal(added.status, 0, added.stdout);
-  return itemResult.parse(added.json()).item.id;
-}
 
 test('items list --query lists the items of the search index with their filters', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
-  const inAlpha = await add(
-    home,
+  const { id: inAlpha } = await home.filedItem(
     alpha,
     '@nx/dependency-checks errors in alpha',
   );
-  const inBeta = await add(home, beta, '@nx/dependency-checks errors in beta');
-  await add(home, alpha, 'flaky reaper on CI');
+  const { id: inBeta } = await home.filedItem(
+    beta,
+    '@nx/dependency-checks errors in beta',
+  );
+  await home.filedItem(alpha, 'flaky reaper on CI');
 
   const everywhere = await home.agentBacklog(alpha, [
     'items',
@@ -73,7 +59,10 @@ test('items list --query lists the items of the search index with their filters'
 test('items list --similar with no key, or an empty one, exits 2 and names OPENROUTER_API_KEY, and --query still finds the item', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const item = await add(home, alpha, 'session ends after token expiry');
+  const { id: item } = await home.filedItem(
+    alpha,
+    'session ends after token expiry',
+  );
 
   const keys = [undefined, ''] as const;
   const similar = await Array.fromAsync(keys, async (key) => {
@@ -128,8 +117,8 @@ test('items list refuses --query with --similar and --limit below 1, and -n alon
     '--similar',
     'docker',
   ]);
-  await add(home, alpha, 'first of two');
-  await add(home, alpha, 'second of two');
+  await home.filedItem(alpha, 'first of two');
+  await home.filedItem(alpha, 'second of two');
   const limitAlone = await home.agentBacklog(alpha, [
     'items',
     'list',
@@ -157,14 +146,12 @@ test('items list refuses --query with --similar and --limit below 1, and -n alon
 test('items list --query lists the best match first', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const medium = await add(
-    home,
+  const { id: medium } = await home.filedItem(
     alpha,
     'docker build fails on the arm64 runner',
   );
-  const best = await add(home, alpha, 'docker docker');
-  const worst = await add(
-    home,
+  const { id: best } = await home.filedItem(alpha, 'docker docker');
+  const { id: worst } = await home.filedItem(
     alpha,
     'docker build fails on the arm64 runner after the upgrade of the base image',
   );
@@ -187,9 +174,12 @@ test('items list --item lists the items of the ids in any repository and status,
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
-  const inAlpha = await add(home, alpha, 'flaky reaper on CI');
-  const inBeta = await add(home, beta, 'docker build fails on arm64');
-  const unasked = await add(home, alpha, 'slow typecheck');
+  const { id: inAlpha } = await home.filedItem(alpha, 'flaky reaper on CI');
+  const { id: inBeta } = await home.filedItem(
+    beta,
+    'docker build fails on arm64',
+  );
+  const { id: unasked } = await home.filedItem(alpha, 'slow typecheck');
   const done = await home.agentBacklog(beta, [
     'items',
     'complete',
@@ -230,7 +220,7 @@ test('items list --item lists the items of the ids in any repository and status,
 test('items list --item with an existing and a missing ID exits 0 and lists only the existing item, as a consumer that reads a missing ID as not found expects', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const existing = await add(home, alpha, 'an item that exists');
+  const { id: existing } = await home.filedItem(alpha, 'an item that exists');
 
   const listed = await home.agentBacklog(alpha, [
     'items',
@@ -263,9 +253,12 @@ test('items list --item keeps only the ids within --repository and --status', as
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
-  const openInAlpha = await add(home, alpha, 'flaky reaper on CI');
-  const doneInAlpha = await add(home, alpha, 'slow typecheck');
-  const openInBeta = await add(home, beta, 'docker build fails on arm64');
+  const { id: openInAlpha } = await home.filedItem(alpha, 'flaky reaper on CI');
+  const { id: doneInAlpha } = await home.filedItem(alpha, 'slow typecheck');
+  const { id: openInBeta } = await home.filedItem(
+    beta,
+    'docker build fails on arm64',
+  );
   const done = await home.agentBacklog(alpha, [
     'items',
     'complete',
@@ -376,7 +369,7 @@ test('items list --item with an id that is no positive whole number, a search or
 test('items list --json exits quietly with 141 when its reader closes the pipe early', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  await add(home, alpha, 'a pipe reader that stops early');
+  await home.filedItem(alpha, 'a pipe reader that stops early');
 
   // A started Command keeps the pipe open when its stdout is destroyed, so the
   // test spawns the CLI itself.

@@ -1148,22 +1148,8 @@ test('after a schema-7 backlog opens, an until condition is met by its new id, i
 test('an item added after the greatest item is removed does not take its id', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const add = async (title: string): Promise<number> => {
-    const added = await home.agentBacklog(alpha, [
-      'items',
-      'create',
-      '--title',
-      title,
-      '--kind',
-      'debt',
-      '--work-type',
-      'internal',
-      '--json',
-    ]);
-    return itemResult.parse(added.json()).item.id;
-  };
-  await add('first');
-  const removed = await add('removed');
+  await home.filedItem(alpha, 'first');
+  const { id: removed } = await home.filedItem(alpha, 'removed');
   await home.agentBacklog(alpha, [
     'items',
     'delete',
@@ -1172,7 +1158,7 @@ test('an item added after the greatest item is removed does not take its id', as
     '--json',
   ]);
 
-  const next = await add('next');
+  const { id: next } = await home.filedItem(alpha, 'next');
 
   assert.equal(next, removed + 1);
 });
@@ -1180,23 +1166,8 @@ test('an item added after the greatest item is removed does not take its id', as
 test('a condition added after the greatest condition is removed with its item does not take its id', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const addWaiting = async (title: string) => {
-    const added = await home.agentBacklog(alpha, [
-      'items',
-      'create',
-      '--title',
-      title,
-      '--kind',
-      'debt',
-      '--work-type',
-      'internal',
-      '--event',
-      'a third copy appears',
-      '--json',
-    ]);
-    return inspectedItemResult.parse(added.json()).item;
-  };
-  const removed = await addWaiting('removed');
+  const waiting = ['--event', 'a third copy appears'];
+  const removed = await home.filedItem(alpha, 'removed', waiting);
   await home.agentBacklog(alpha, [
     'items',
     'delete',
@@ -1205,7 +1176,7 @@ test('a condition added after the greatest condition is removed with its item do
     '--json',
   ]);
 
-  const next = await addWaiting('next');
+  const next = await home.filedItem(alpha, 'next', waiting);
 
   assert.equal(next.conditions[0]?.id, (removed.conditions[0]?.id ?? 0) + 1);
 });

@@ -25,22 +25,11 @@ const CLI = new TestedCli(import.meta.url);
 // A read registers no repository, so an item filed and deleted there leaves
 // the repository registered with no item.
 async function register(home: CliHome, cwd: string) {
-  const created = await home.agentBacklog(cwd, [
-    'items',
-    'create',
-    '--title',
-    'registers the repository',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  assert.equal(created.status, 0, created.stderr);
+  const { id } = await home.filedItem(cwd, 'registers the repository');
   const deleted = await home.agentBacklog(cwd, [
     'items',
     'delete',
-    String(itemResult.parse(created.json()).item.id),
+    String(id),
     '--yes',
     '--json',
   ]);
@@ -126,18 +115,7 @@ test('items update --repository moves the item to the named repository', async (
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
   await register(home, alpha);
-  const added = await home.agentBacklog(beta, [
-    'items',
-    'create',
-    '--title',
-    'belongs in alpha',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  const { id } = itemResult.parse(added.json()).item;
+  const { id } = await home.filedItem(beta, 'belongs in alpha');
 
   const moved = await home.agentBacklog(beta, [
     'items',
@@ -162,18 +140,7 @@ test('items update --repository moves the item to the named repository', async (
 test('items update --repository with an unknown repository fails and leaves the item where it was', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const added = await home.agentBacklog(beta, [
-    'items',
-    'create',
-    '--title',
-    'stays in beta',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  const { id } = itemResult.parse(added.json()).item;
+  const { id } = await home.filedItem(beta, 'stays in beta');
 
   const moved = await home.agentBacklog(beta, [
     'items',
@@ -207,18 +174,7 @@ test('items update --repository with an unknown repository fails and leaves the 
 test('repos relink points a repository at its moved folder, keeping its id and items', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const added = await home.agentBacklog(alpha, [
-    'items',
-    'create',
-    '--title',
-    'survives the move',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  const { id, repositoryId } = itemResult.parse(added.json()).item;
+  const { id, repositoryId } = await home.filedItem(alpha, 'survives the move');
   const moved = join(home.path, 'alpha-moved');
   await rename(alpha, moved);
   await register(home, moved);
@@ -276,18 +232,7 @@ test('repos relink points a repository at its moved folder, keeping its id and i
 test('repos relink to a re-cloned folder that never ran a command keeps the items', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const added = await home.agentBacklog(alpha, [
-    'items',
-    'create',
-    '--title',
-    'survives the clone',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  const { id } = itemResult.parse(added.json()).item;
+  const { id } = await home.filedItem(alpha, 'survives the clone');
   const clone = await home.gitRepository('alpha-clone');
 
   const result = await home.agentBacklog(home.path, [
@@ -327,36 +272,12 @@ test('repos relink to a re-cloned folder whose item was moved out keeps the text
   const alpha = await home.gitRepository('alpha');
   await register(home, alpha);
   const beta = await home.gitRepository('beta');
-  const elsewhere = itemResult.parse(
-    (
-      await home.agentBacklog(beta, [
-        'items',
-        'create',
-        '--title',
-        'filed in beta',
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ])
-    ).json(),
-  ).item;
+  const elsewhere = await home.filedItem(beta, 'filed in beta');
   const clone = await home.gitRepository('alpha-clone');
-  const added = await home.agentBacklog(clone, [
-    'items',
-    'create',
-    '--title',
-    'filed in the clone',
+  const { id } = await home.filedItem(clone, 'filed in the clone', [
     '--description',
     'seen after the clone',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
   ]);
-  const { id } = itemResult.parse(added.json()).item;
   const moved = await home.agentBacklog(clone, [
     'items',
     'update',
@@ -400,20 +321,10 @@ test('an item keeps the title, description and repository it was filed with afte
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
   await register(home, alpha);
-  const added = await home.agentBacklog(beta, [
-    'items',
-    'create',
-    '--title',
-    'login fails',
+  const { id, repositoryId } = await home.filedItem(beta, 'login fails', [
     '--description',
     'the first words',
-    '--kind',
-    'defect',
-    '--work-type',
-    'unplanned',
-    '--json',
   ]);
-  const { id, repositoryId } = itemResult.parse(added.json()).item;
 
   const updated = await home.agentBacklog(beta, [
     'items',
@@ -449,18 +360,7 @@ test('the database refuses an update of the item or the text of a filed item, th
   const alpha = await home.gitRepository('alpha');
   const beta = await home.gitRepository('beta');
   await register(home, alpha);
-  const added = await home.agentBacklog(beta, [
-    'items',
-    'create',
-    '--title',
-    'filed once',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  const { id, repositoryId } = itemResult.parse(added.json()).item;
+  const { id, repositoryId } = await home.filedItem(beta, 'filed once');
   await home.agentBacklog(beta, [
     'items',
     'update',
@@ -501,22 +401,7 @@ test('items delete also deletes the text the item was filed with', async (t) => 
   const beta = await home.gitRepository('beta');
   const [stays, goes] = await Array.fromAsync(
     ['stays', 'goes'],
-    async (title) =>
-      itemResult.parse(
-        (
-          await home.agentBacklog(beta, [
-            'items',
-            'create',
-            '--title',
-            title,
-            '--kind',
-            'debt',
-            '--work-type',
-            'internal',
-            '--json',
-          ])
-        ).json(),
-      ).item.id,
+    async (title) => (await home.filedItem(beta, title)).id,
   );
 
   const deleted = await home.agentBacklog(beta, [
@@ -537,25 +422,11 @@ test('items delete also deletes the text the item was filed with', async (t) => 
 test('an items delete that is refused, as another item waits on the item, keeps the text the item was filed with', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const create = async (title: string, ...options: string[]) =>
-    itemResult.parse(
-      (
-        await home.agentBacklog(beta, [
-          'items',
-          'create',
-          '--title',
-          title,
-          '--kind',
-          'debt',
-          '--work-type',
-          'internal',
-          ...options,
-          '--json',
-        ])
-      ).json(),
-    ).item.id;
-  const blocking = await create('comes first');
-  await create('comes second', '--blocked-by', String(blocking));
+  const { id: blocking } = await home.filedItem(beta, 'comes first');
+  await home.filedItem(beta, 'comes second', [
+    '--blocked-by',
+    String(blocking),
+  ]);
   const filed = filedItems(home.path);
 
   const refused = await home.agentBacklog(beta, [
@@ -585,17 +456,7 @@ test('repos relink refuses a folder whose repository holds items, and changes no
     [alpha, 'in alpha'],
     [beta, 'in beta'],
   ] as const) {
-    await home.agentBacklog(directory, [
-      'items',
-      'create',
-      '--title',
-      title,
-      '--kind',
-      'debt',
-      '--work-type',
-      'internal',
-      '--json',
-    ]);
+    await home.filedItem(directory, title);
   }
   const before = await home.agentBacklog(home.path, ['repos', '--json']);
   const registered = repositoriesResult
@@ -743,21 +604,9 @@ test('each write command in a session records its event, in the order they ran',
   const beta = await home.gitRepository('beta');
   const run = (args: string[]) =>
     home.agentBacklog(beta, args, { CLAUDE_CODE_SESSION_ID: 'session-a' });
-  const { id } = itemResult.parse(
-    (
-      await run([
-        'items',
-        'create',
-        '--title',
-        'worked on by session A',
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ])
-    ).json(),
-  ).item;
+  const { id } = await home.filedItem(beta, 'worked on by session A', [], {
+    CLAUDE_CODE_SESSION_ID: 'session-a',
+  });
   const item = String(id);
 
   const updated = await run([
@@ -842,36 +691,12 @@ test('items delete in a session deletes an item that has events, and items list 
   const beta = await home.gitRepository('beta');
   const run = (args: string[]) =>
     home.agentBacklog(beta, args, { CLAUDE_CODE_SESSION_ID: 'session-a' });
-  const { id: removed } = itemResult.parse(
-    (
-      await run([
-        'items',
-        'create',
-        '--title',
-        'filed by mistake',
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ])
-    ).json(),
-  ).item;
-  const { id: kept } = itemResult.parse(
-    (
-      await run([
-        'items',
-        'create',
-        '--title',
-        'still wanted',
-        '--kind',
-        'debt',
-        '--work-type',
-        'internal',
-        '--json',
-      ])
-    ).json(),
-  ).item;
+  const { id: removed } = await home.filedItem(beta, 'filed by mistake', [], {
+    CLAUDE_CODE_SESSION_ID: 'session-a',
+  });
+  const { id: kept } = await home.filedItem(beta, 'still wanted', [], {
+    CLAUDE_CODE_SESSION_ID: 'session-a',
+  });
 
   const result = await run([
     'items',
@@ -896,18 +721,7 @@ test('writes outside a Claude Code session record no event, and items list --ses
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
 
-  const added = await home.agentBacklog(beta, [
-    'items',
-    'create',
-    '--title',
-    'filed by a person',
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    '--json',
-  ]);
-  const { id } = itemResult.parse(added.json()).item;
+  const { id } = await home.filedItem(beta, 'filed by a person');
   await home.agentBacklog(beta, [
     'items',
     'update',
@@ -944,44 +758,12 @@ test('writes outside a Claude Code session record no event, and items list --ses
 test("an item that two sessions write is listed for each, with only that session's events", async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const { id: shared } = itemResult.parse(
-    (
-      await home.agentBacklog(
-        beta,
-        [
-          'items',
-          'create',
-          '--title',
-          'shared item',
-          '--kind',
-          'debt',
-          '--work-type',
-          'internal',
-          '--json',
-        ],
-        { CLAUDE_CODE_SESSION_ID: 'session-a' },
-      )
-    ).json(),
-  ).item;
-  const { id: own } = itemResult.parse(
-    (
-      await home.agentBacklog(
-        beta,
-        [
-          'items',
-          'create',
-          '--title',
-          'only session A',
-          '--kind',
-          'debt',
-          '--work-type',
-          'internal',
-          '--json',
-        ],
-        { CLAUDE_CODE_SESSION_ID: 'session-a' },
-      )
-    ).json(),
-  ).item;
+  const { id: shared } = await home.filedItem(beta, 'shared item', [], {
+    CLAUDE_CODE_SESSION_ID: 'session-a',
+  });
+  const { id: own } = await home.filedItem(beta, 'only session A', [], {
+    CLAUDE_CODE_SESSION_ID: 'session-a',
+  });
 
   await home.agentBacklog(
     beta,
@@ -1165,22 +947,7 @@ test('items reopen opens an item that was completed into another, and a later it
   const beta = await home.gitRepository('beta');
   const [stays = 0, ended = 0] = await Array.fromAsync(
     ['stays', 'filed twice'],
-    async (title) =>
-      itemResult.parse(
-        (
-          await home.agentBacklog(beta, [
-            'items',
-            'create',
-            '--title',
-            title,
-            '--kind',
-            'debt',
-            '--work-type',
-            'internal',
-            '--json',
-          ])
-        ).json(),
-      ).item.id,
+    async (title) => (await home.filedItem(beta, title)).id,
   );
   const into = ['--duplicate-of', String(stays)];
   await home.agentBacklog(beta, ['items', 'complete', String(ended), ...into]);
@@ -1213,28 +980,6 @@ test('items reopen opens an item that was completed into another, and a later it
   );
 });
 
-async function createItem(
-  home: CliHome,
-  cwd: string,
-  title: string,
-  ...options: string[]
-): Promise<number> {
-  const created = await home.agentBacklog(cwd, [
-    'items',
-    'create',
-    '--title',
-    title,
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    ...options,
-    '--json',
-  ]);
-  assert.equal(created.status, 0, created.stderr);
-  return itemResult.parse(created.json()).item.id;
-}
-
 /** The lines of the item's box, without its frame and colors. */
 const boxLines = (stdout: string) =>
   stripVTControlCharacters(stdout)
@@ -1249,11 +994,11 @@ const inspectNext = (id: number) => ({
 test('items complete with --duplicate-of or --merged-into marks the item done and shows the item it ended in: its kind of link, ID, title and status in the box, and completedInto with --json', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const stays = await createItem(home, beta, 'the original');
-  const took = await createItem(home, beta, 'the bigger work');
+  const { id: stays } = await home.filedItem(beta, 'the original');
+  const { id: took } = await home.filedItem(beta, 'the bigger work');
   const [first, second, third] = await Array.fromAsync(
     ['one', 'two', 'three'],
-    (title) => createItem(home, beta, title),
+    async (title) => (await home.filedItem(beta, title)).id,
   );
   const complete = (...args: string[]) =>
     home.agentBacklog(beta, ['items', 'complete', ...args]);
@@ -1316,8 +1061,8 @@ test('items complete with --duplicate-of or --merged-into marks the item done an
 test('items inspect, items update and items delete show the item that an item was completed into in its box, and items list gives it with --json', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const stays = await createItem(home, beta, 'the original');
-  const ended = String(await createItem(home, beta, 'filed twice'));
+  const { id: stays } = await home.filedItem(beta, 'the original');
+  const ended = String((await home.filedItem(beta, 'filed twice')).id);
   const run = (...args: string[]) => home.agentBacklog(beta, args);
   await run('items', 'complete', ended, '--duplicate-of', String(stays));
 
@@ -1391,9 +1136,9 @@ test('each command that prints an item with --json gives completedInto null for 
 test('items complete with an option on a done item writes or replaces its link, keeps the completion time and records an update; the same link again, or no option, is unchanged', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const stays = String(await createItem(home, beta, 'the original'));
-  const took = String(await createItem(home, beta, 'the bigger work'));
-  const ended = String(await createItem(home, beta, 'filed twice'));
+  const stays = String((await home.filedItem(beta, 'the original')).id);
+  const took = String((await home.filedItem(beta, 'the bigger work')).id);
+  const ended = String((await home.filedItem(beta, 'filed twice')).id);
   const complete = async (...options: string[]) => {
     const run = await home.agentBacklog(
       beta,
@@ -1445,11 +1190,11 @@ test('items complete with an option on a done item writes or replaces its link, 
 test('items complete with an option that replaces a link says which link it replaced: a line under the new link in the box, and replacedLink with --json; the same link again and a first link replace none, and a call without an option has no such field', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const stays = await createItem(home, beta, 'the original');
-  const took = await createItem(home, beta, 'the bigger work');
+  const { id: stays } = await home.filedItem(beta, 'the original');
+  const { id: took } = await home.filedItem(beta, 'the bigger work');
   const [shown, printed] = await Array.fromAsync(
     ['shown', 'printed'],
-    async (title) => String(await createItem(home, beta, title)),
+    async (title) => String((await home.filedItem(beta, title)).id),
   );
   const complete = (id: string | undefined, ...options: string[]) =>
     home.agentBacklog(beta, ['items', 'complete', id ?? '', ...options]);
@@ -1517,13 +1262,17 @@ test('items complete with an option that replaces a link says which link it repl
 test('items complete without an option completes an item whose description names the item it ended in, and gives the two commands that record the link; one of them records it', async (t) => {
   await using home = await CLI.home(t.signal);
   const beta = await home.gitRepository('beta');
-  const stays = await createItem(home, beta, 'the original');
+  const { id: stays } = await home.filedItem(beta, 'the original');
   const note = [
     '--description',
     `The queue stops.\n\nCLOSED 2026-12-18 as a duplicate of #${stays} (same cause).`,
   ];
-  const plain = await createItem(home, beta, 'filed twice', ...note);
-  const machine = await createItem(home, beta, 'filed a third time', ...note);
+  const { id: plain } = await home.filedItem(beta, 'filed twice', note);
+  const { id: machine } = await home.filedItem(
+    beta,
+    'filed a third time',
+    note,
+  );
   const linkCommand = (id: number, option: string, when: string) => {
     const argv = ['items', 'complete', String(id), option, String(stays)];
     return { command: `agent-backlog ${argv.join(' ')}`, argv, when };

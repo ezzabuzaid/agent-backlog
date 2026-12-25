@@ -12,28 +12,6 @@ import { type CliHome, TestedCli } from '../testing/tested-cli.ts';
 
 const CLI = new TestedCli(import.meta.url);
 
-async function create(
-  home: CliHome,
-  cwd: string,
-  title: string,
-  ...more: string[]
-) {
-  const created = await home.agentBacklog(cwd, [
-    'items',
-    'create',
-    '--title',
-    title,
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    ...more,
-    '--json',
-  ]);
-  assert.equal(created.status, 0, created.stderr);
-  return inspectedItemResult.parse(created.json()).item;
-}
-
 async function inspect(home: CliHome, cwd: string, id: number) {
   return inspectedItemResult.parse(
     (
@@ -51,14 +29,11 @@ function firstCondition(item: InspectedItem) {
 test('removing a mistaken blocked-by condition makes its item ready and lets the reverse condition in (#8707, #8253)', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const first = await create(home, alpha, 'should wait');
-  const second = await create(
-    home,
-    alpha,
-    'was blocked by mistake',
+  const first = await home.filedItem(alpha, 'should wait');
+  const second = await home.filedItem(alpha, 'was blocked by mistake', [
     '--blocked-by',
     String(first.id),
-  );
+  ]);
   const mistake = firstCondition(second);
   const reverse = [
     'conditions',
@@ -131,7 +106,10 @@ test('removing a mistaken blocked-by condition makes its item ready and lets the
 test('removing an answered decision needs --yes, because it holds the answer, and then removes it', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const item = await create(home, alpha, 'asks', '--question', 'Now or later?');
+  const item = await home.filedItem(alpha, 'asks', [
+    '--question',
+    'Now or later?',
+  ]);
   const decision = firstCondition(item);
   const answered = await home.agentBacklog(alpha, [
     'conditions',
@@ -205,13 +183,10 @@ test('removing an answered decision needs --yes, because it holds the answer, an
 test('conditions remove --dry-run plans the removal and changes nothing', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const item = await create(
-    home,
-    alpha,
-    'held',
+  const item = await home.filedItem(alpha, 'held', [
     '--event',
     'the release ships',
-  );
+  ]);
   const event = firstCondition(item);
 
   const planned = await home.agentBacklog(alpha, [
@@ -252,14 +227,11 @@ test('conditions remove --dry-run plans the removal and changes nothing', async 
 test('conditions resolve of a blocked-by condition fails with condition_checked_by_tool and names conditions remove', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const blocker = await create(home, alpha, 'blocker');
-  const blocked = await create(
-    home,
-    alpha,
-    'blocked',
+  const blocker = await home.filedItem(alpha, 'blocker');
+  const blocked = await home.filedItem(alpha, 'blocked', [
     '--blocked-by',
     String(blocker.id),
-  );
+  ]);
   const condition = firstCondition(blocked);
 
   const resolved = await home.agentBacklog(alpha, [
@@ -330,13 +302,10 @@ test('conditions remove of a condition that does not exist fails with condition_
 test('a second question on an item whose first is not answered names the open decision and the command that answers it', async (t) => {
   await using home = await CLI.home(t.signal);
   const alpha = await home.gitRepository('alpha');
-  const item = await create(
-    home,
-    alpha,
-    'needs a ruling',
+  const item = await home.filedItem(alpha, 'needs a ruling', [
     '--question',
     'Which clock?',
-  );
+  ]);
   const open = firstCondition(item);
 
   const second = await home.agentBacklog(alpha, [

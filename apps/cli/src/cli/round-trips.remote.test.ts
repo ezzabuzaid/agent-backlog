@@ -73,11 +73,14 @@ async function servedCheckout(signal: AbortSignal) {
     assert.equal(ended.status, 0, ended.stderr);
     return { posts: posts.slice(sent), json: () => ended.json() };
   };
+  const filedItem = (title: string) =>
+    home.filedItem(checkout, title, [], { AGENT_BACKLOG_URL: proxy.origin });
   const moved = stack.move();
   return {
     origin: server.origin,
     agentBacklog,
     run,
+    filedItem,
     [Symbol.asyncDispose]: () => moved.disposeAsync(),
   };
 }
@@ -89,17 +92,7 @@ async function servedCheckout(signal: AbortSignal) {
 async function itemWithUncheckedClean(
   served: Awaited<ReturnType<typeof servedCheckout>>,
 ): Promise<{ id: number }> {
-  const created = await served.run([
-    'items',
-    'create',
-    '--title',
-    'Ship the parser',
-    '--kind',
-    'feature',
-    '--work-type',
-    'internal',
-  ]);
-  const { item } = itemResult.parse(created.json());
+  const item = await served.filedItem('Ship the parser');
   const lost: string[] = [];
   await using losing = await new HttpServer(async (request, response) => {
     if (request.url === '/backlog/views/saveChecks') {
@@ -238,17 +231,7 @@ test('items create sends one request, and one more that saves the check of a new
 
 test('conditions add sends one request, and one more that saves the check of an added clean condition', async (t) => {
   await using served = await servedCheckout(t.signal);
-  const created = await served.run([
-    'items',
-    'create',
-    '--title',
-    'Ship the parser',
-    '--kind',
-    'feature',
-    '--work-type',
-    'internal',
-  ]);
-  const { item } = itemResult.parse(created.json());
+  const item = await served.filedItem('Ship the parser');
   const add = ['conditions', 'add', String(item.id)];
 
   const warm = await served.run([...add, '--event', 'a third consumer']);
@@ -279,16 +262,8 @@ test('conditions add sends one request, and one more that saves the check of an 
 
 test('a command that wrote an item shows its link and succeeds when only the read of the other item fails, and items delete reads that item before the removal', async (t) => {
   await using served = await servedCheckout(t.signal);
-  const [stays = 0, ended = 0] = [
-    await served.run([
-      ...['items', 'create', '--title', 'the original'],
-      ...['--kind', 'debt', '--work-type', 'internal'],
-    ]),
-    await served.run([
-      ...['items', 'create', '--title', 'filed twice'],
-      ...['--kind', 'debt', '--work-type', 'internal'],
-    ]),
-  ].map((created) => itemResult.parse(created.json()).item.id);
+  const { id: stays } = await served.filedItem('the original');
+  const { id: ended } = await served.filedItem('filed twice');
   const runLosing = async (write: string, args: readonly string[]) => {
     let written = false;
     let lost = false;

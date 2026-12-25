@@ -87,31 +87,6 @@ async function fakeRegistry(
   };
 }
 
-function add(title: string, ...flags: string[]) {
-  return [
-    'items',
-    'create',
-    '--title',
-    title,
-    '--kind',
-    'debt',
-    '--work-type',
-    'internal',
-    ...flags,
-    '--json',
-  ];
-}
-
-// A clean condition names a registered repository; an item filed there
-// registers it, as a read does not.
-async function register(home: CliHome, directory: string) {
-  const created = await home.agentBacklog(
-    directory,
-    add('registers the repository'),
-  );
-  assert.equal(created.status, 0, created.stderr);
-}
-
 function readyIds(entries: ListedItem[]) {
   return entries
     .filter((entry) => entry.readiness === 'ready')
@@ -121,13 +96,11 @@ function readyIds(entries: ListedItem[]) {
 test('an item with no conditions is ready, and an item blocked by an open item waits until that item is done', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const blocker = itemIn(await home.agentBacklog(repo, add('blocker')));
-  const blocked = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('blocked', '--blocked-by', String(blocker.id)),
-    ),
-  );
+  const blocker = await home.filedItem(repo, 'blocker');
+  const blocked = await home.filedItem(repo, 'blocked', [
+    '--blocked-by',
+    String(blocker.id),
+  ]);
 
   const before = itemsIn(await home.agentBacklog(repo, ['ready', '--json']));
   await home.agentBacklog(repo, [
@@ -149,20 +122,14 @@ test('an item with no conditions is ready, and an item blocked by an open item w
 test('an item blocked by two open items waits until both are done', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const first = itemIn(await home.agentBacklog(repo, add('first')));
-  const second = itemIn(await home.agentBacklog(repo, add('second')));
-  const blocked = itemIn(
-    await home.agentBacklog(
-      repo,
-      add(
-        'blocked',
-        '--blocked-by',
-        String(first.id),
-        '--blocked-by',
-        String(second.id),
-      ),
-    ),
-  );
+  const first = await home.filedItem(repo, 'first');
+  const second = await home.filedItem(repo, 'second');
+  const blocked = await home.filedItem(repo, 'blocked', [
+    '--blocked-by',
+    String(first.id),
+    '--blocked-by',
+    String(second.id),
+  ]);
 
   await home.agentBacklog(repo, [
     'items',
@@ -201,19 +168,15 @@ test('an item blocked by two open items waits until both are done', async (t) =>
 test('a blocked-by condition that closes a cycle is refused and stores nothing', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const first = itemIn(await home.agentBacklog(repo, add('first')));
-  const second = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('second', '--blocked-by', String(first.id)),
-    ),
-  );
-  const third = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('third', '--blocked-by', String(second.id)),
-    ),
-  );
+  const first = await home.filedItem(repo, 'first');
+  const second = await home.filedItem(repo, 'second', [
+    '--blocked-by',
+    String(first.id),
+  ]);
+  const third = await home.filedItem(repo, 'third', [
+    '--blocked-by',
+    String(second.id),
+  ]);
 
   const refused = await home.agentBacklog(repo, [
     'conditions',
@@ -246,26 +209,23 @@ test('a published condition is met when npm has a version in the range, and not 
   });
   const repo = await home.gitRepository('repo');
 
-  const inRange = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('in range', '--published', '@fake/pkg@>=1.1.0'),
-      registry.env,
-    ),
+  const inRange = await home.filedItem(
+    repo,
+    'in range',
+    ['--published', '@fake/pkg@>=1.1.0'],
+    registry.env,
   );
-  const aboveRange = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('above range', '--published', '@fake/pkg@>=2.0.0'),
-      registry.env,
-    ),
+  const aboveRange = await home.filedItem(
+    repo,
+    'above range',
+    ['--published', '@fake/pkg@>=2.0.0'],
+    registry.env,
   );
-  const missing = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('missing', '--published', '@fake/missing@1'),
-      registry.env,
-    ),
+  const missing = await home.filedItem(
+    repo,
+    'missing',
+    ['--published', '@fake/missing@1'],
+    registry.env,
   );
 
   assert.equal(inRange.readiness, 'ready');
@@ -290,12 +250,11 @@ test('a published check that npm cannot answer is unknown, ready shows it apart,
   await using home = await CLI.home(t.signal);
   await using registry = await fakeRegistry({ '@fake/broken': 500 });
   const repo = await home.gitRepository('repo');
-  const item = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('broken registry', '--published', '@fake/broken@1'),
-      registry.env,
-    ),
+  const item = await home.filedItem(
+    repo,
+    'broken registry',
+    ['--published', '@fake/broken@1'],
+    registry.env,
   );
   const requestsAfterAdd = registry.requests.filter(
     (name) => name === '@fake/broken',
@@ -329,7 +288,7 @@ test('a clean condition waits while a matching file is changed or new, ignores f
   await using home = await CLI.home(t.signal);
   const held = await home.gitRepository('held');
   const repo = await home.gitRepository('repo');
-  await register(home, held);
+  await home.filedItem(held, 'registers the repository');
   await mkdir(join(held, 'docs'));
   await mkdir(join(held, 'notes'));
   await writeFile(join(held, 'docs', 'guide.md'), 'first');
@@ -337,24 +296,25 @@ test('a clean condition waits while a matching file is changed or new, ignores f
   await writeFile(join(held, 'docs', 'guide.md'), 'changed');
   await writeFile(join(held, 'notes', 'new.md'), 'new');
 
-  const changed = itemIn(
-    await home.agentBacklog(repo, add('changed', '--clean', 'held:docs/**')),
-  );
-  const untracked = itemIn(
-    await home.agentBacklog(repo, add('new', '--clean', 'held:notes/**')),
-  );
-  const unrelated = itemIn(
-    await home.agentBacklog(repo, add('unrelated', '--clean', 'held:src/**')),
-  );
+  const changed = await home.filedItem(repo, 'changed', [
+    '--clean',
+    'held:docs/**',
+  ]);
+  const untracked = await home.filedItem(repo, 'new', [
+    '--clean',
+    'held:notes/**',
+  ]);
+  const unrelated = await home.filedItem(repo, 'unrelated', [
+    '--clean',
+    'held:src/**',
+  ]);
   await commitAll(home, held);
   // A stored answer is kept for a minute, so the test reads the committed
   // repository through a new condition.
-  const afterCommit = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('after commit', '--clean', 'held:docs/**'),
-    ),
-  );
+  const afterCommit = await home.filedItem(repo, 'after commit', [
+    '--clean',
+    'held:docs/**',
+  ]);
 
   assert.equal(changed.readiness, 'waiting');
   assert.equal(changed.conditions[0]?.state, 'not-met');
@@ -367,12 +327,13 @@ test('a clean condition on a repository whose checkout is gone is unknown, not m
   await using home = await CLI.home(t.signal);
   const gone = await home.gitRepository('gone');
   const repo = await home.gitRepository('repo');
-  await register(home, gone);
+  await home.filedItem(gone, 'registers the repository');
   await rm(gone, { recursive: true, force: true });
 
-  const item = itemIn(
-    await home.agentBacklog(repo, add('needs gone', '--clean', 'gone:src/**')),
-  );
+  const item = await home.filedItem(repo, 'needs gone', [
+    '--clean',
+    'gone:src/**',
+  ]);
 
   assert.equal(item.readiness, 'unknown');
   assert.equal(item.conditions[0]?.state, 'unknown');
@@ -381,12 +342,10 @@ test('a clean condition on a repository whose checkout is gone is unknown, not m
 test('an until condition waits until someone marks it met, and keeps the note', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const item = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('extract', '--event', 'a third copy appears'),
-    ),
-  );
+  const item = await home.filedItem(repo, 'extract', [
+    '--event',
+    'a third copy appears',
+  ]);
   const [event] = item.conditions;
   assert.ok(event);
 
@@ -421,9 +380,10 @@ test('an until condition waits until someone marks it met, and keeps the note', 
 test('an until condition marked met a second time is refused and keeps the first note', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const item = itemIn(
-    await home.agentBacklog(repo, add('extract', '--event', 'a third copy')),
-  );
+  const item = await home.filedItem(repo, 'extract', [
+    '--event',
+    'a third copy',
+  ]);
   const [event] = item.conditions;
   assert.ok(event);
   const conditionId = event.id;
@@ -507,7 +467,7 @@ test('a blocked-by condition on an item that does not exist is refused as not fo
 test('a decision waits among the open decisions until the user answers, and the answer is kept word for word', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const item = itemIn(await home.agentBacklog(repo, add('clock')));
+  const item = await home.filedItem(repo, 'clock');
   const answer = '  Backlog, "not now" — after #12  ';
 
   const openDecisions = [
@@ -573,10 +533,11 @@ test('a decision waits among the open decisions until the user answers, and the 
 test('ready marks the items that became ready since the last ready', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const free = itemIn(await home.agentBacklog(repo, add('free')));
-  const held = itemIn(
-    await home.agentBacklog(repo, add('held', '--event', 'the release ships')),
-  );
+  const free = await home.filedItem(repo, 'free');
+  const held = await home.filedItem(repo, 'held', [
+    '--event',
+    'the release ships',
+  ]);
   const [release] = held.conditions;
   assert.ok(release);
   const newly = (entries: ListedItem[]) =>
@@ -608,11 +569,9 @@ test('ready marks the items that became ready since the last ready', async (t) =
 test('items list shows the readiness of every item and hides none, done items included', async (t) => {
   await using home = await CLI.home(t.signal);
   const repo = await home.gitRepository('repo');
-  const done = itemIn(await home.agentBacklog(repo, add('done')));
-  const waiting = itemIn(
-    await home.agentBacklog(repo, add('waiting', '--event', 'later')),
-  );
-  const ready = itemIn(await home.agentBacklog(repo, add('ready')));
+  const done = await home.filedItem(repo, 'done');
+  const waiting = await home.filedItem(repo, 'waiting', ['--event', 'later']);
+  const ready = await home.filedItem(repo, 'ready');
   await home.agentBacklog(repo, [
     'items',
     'complete',
@@ -641,42 +600,35 @@ test('doctor reports a missing package, an unreadable checkout, a condition not 
   await using registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
   const repo = await home.gitRepository('repo');
   const gone = await home.gitRepository('gone');
-  await register(home, gone);
-  const missing = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('missing', '--published', '@fake/missing@1'),
-      registry.env,
-    ),
-  );
-  await home.agentBacklog(
+  await home.filedItem(gone, 'registers the repository');
+  const missing = await home.filedItem(
     repo,
-    add('present', '--published', '@fake/pkg@1'),
+    'missing',
+    ['--published', '@fake/missing@1'],
     registry.env,
   );
-  const cleanGone = itemIn(
-    await home.agentBacklog(repo, add('clean gone', '--clean', 'gone:src/**')),
-  );
-  await rm(gone, { recursive: true, force: true });
-  const old = itemIn(
-    await home.agentBacklog(repo, add('old', '--event', 'someday')),
-  );
-  const prose = itemIn(
-    await home.agentBacklog(
-      repo,
-      add('prose', '--description', 'Trigger: a third copy appears.'),
-    ),
-  );
-  await home.agentBacklog(
+  await home.filedItem(
     repo,
-    add(
-      'filed',
-      '--description',
-      'Trigger: a third copy appears.',
-      '--event',
-      'a third copy appears',
-    ),
+    'present',
+    ['--published', '@fake/pkg@1'],
+    registry.env,
   );
+  const cleanGone = await home.filedItem(repo, 'clean gone', [
+    '--clean',
+    'gone:src/**',
+  ]);
+  await rm(gone, { recursive: true, force: true });
+  const old = await home.filedItem(repo, 'old', ['--event', 'someday']);
+  const prose = await home.filedItem(repo, 'prose', [
+    '--description',
+    'Trigger: a third copy appears.',
+  ]);
+  await home.filedItem(repo, 'filed', [
+    '--description',
+    'Trigger: a third copy appears.',
+    '--event',
+    'a third copy appears',
+  ]);
   // No command sets the time a condition was added, so the test moves it
   // back 31 days in the database itself.
   {
@@ -728,18 +680,11 @@ test('removing a met published condition leaves readiness to the conditions that
   await using home = await CLI.home(t.signal);
   await using registry = await fakeRegistry({ '@fake/pkg': ['1.0.0'] });
   const repo = await home.gitRepository('repo');
-  const item = itemIn(
-    await home.agentBacklog(
-      repo,
-      add(
-        'two conditions',
-        '--published',
-        '@fake/pkg@1',
-        '--event',
-        'the review lands',
-      ),
-      registry.env,
-    ),
+  const item = await home.filedItem(
+    repo,
+    'two conditions',
+    ['--published', '@fake/pkg@1', '--event', 'the review lands'],
+    registry.env,
   );
   const published = item.conditions.find(
     (condition) => condition.kind === 'published',
