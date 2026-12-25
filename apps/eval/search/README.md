@@ -50,7 +50,7 @@ The stages write under `output/`, each split in a folder of its own. While the e
 - `output/judgments/` and `output/judge-checks/` hold the judge's paid grades. They quote the ticket text of a draft, which has not passed the secret check, and this repo is public. They are published with the dataset's upload.
 - `output/agreements/`, `output/scores/` and `output/verdicts/` are made again by `capricious repro`, `capricious score` and `capricious compare`. The agreements come from the judge-check files, with no new grade.
 - `output/judge-jobs/` and `output/cache/` hold private text or what is made of it.
-- `output/.journal/` has a `.gitignore` of its own.
+- `output/.journal/` has a `.gitignore` of its own. While a judge's batch runs, it holds the batch's record and the paid answers that no judgments file has yet: do not delete it.
 
 `output/cache/` has two folders:
 
