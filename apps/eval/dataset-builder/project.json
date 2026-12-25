@@ -29,7 +29,8 @@
         "commands": [
           "docker compose -f compose.dev.yml up --wait",
           "hf upload ezzabuzaid/agent-backlog-search output/agent-backlog-search . --repo-type dataset",
-          "hf upload ezzabuzaid/agent-backlog-duplicates output/agent-backlog-duplicates . --repo-type dataset"
+          "hf upload ezzabuzaid/agent-backlog-duplicates output/agent-backlog-duplicates . --repo-type dataset",
+          "hf upload ezzabuzaid/agent-backlog-duplicate-judge output/agent-backlog-duplicate-judge . --repo-type dataset"
         ]
       }
     }

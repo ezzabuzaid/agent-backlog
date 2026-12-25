@@ -1,6 +1,6 @@
 # eval/search
 
-The eval of agent-backlog's search (#7515). It compares search methods, its systems, on searches that agents really ran, over one corpus: every backlog item of every repo. Its three collections are:
+The eval of agent-backlog's search (#7515). It compares search methods, its systems, on searches that agents really ran, over one corpus: every backlog item of every repo. The three collections that it searches are:
 
 - `lookup-search`: the keyword searches (`agent-backlog items list -q`). The baseline is `search`, the command the agent used.
 - `lookup-similar`: the searches by meaning (`items list --similar`). The baseline is `similar`, the method and the embedding model that the command has today.
@@ -8,16 +8,17 @@ The eval of agent-backlog's search (#7515). It compares search methods, its syst
 
 ## Data
 
-[`apps/eval/dataset-builder`](../dataset-builder/README.md) builds the datasets, of which this eval reads two (search and duplicates), and this project shares no code with it. `src/collections/agent-backlog.ts` names them and the Hub they come from, and `src/hf-download.ts` reads them with `hf download`:
+[`apps/eval/dataset-builder`](../dataset-builder/README.md) builds the three datasets that this eval reads, and this project shares no code with it. `src/collections/agent-backlog.ts` names them and the Hub they come from, and `src/hf-download.ts` reads them with `hf download`:
 
-| Dataset                               | Collections                       | Answers                                        |
-| ------------------------------------- | --------------------------------- | ---------------------------------------------- |
-| `ezzabuzaid/agent-backlog-search`     | `lookup-search`, `lookup-similar` | none: a judge grades what the systems find     |
-| `ezzabuzaid/agent-backlog-duplicates` | `duplicate`                       | the pairs, and a judge grades the rest (#9550) |
+| Dataset                                    | Collections                                         | Answers                                                     |
+| ------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------------- |
+| `ezzabuzaid/agent-backlog-search`          | `lookup-search`, `lookup-similar`                   | none: a judge grades what the systems find                  |
+| `ezzabuzaid/agent-backlog-duplicates`      | `duplicate`                                         | the pairs, and a judge grades the rest (#9550)              |
+| `ezzabuzaid/agent-backlog-duplicate-judge` | `duplicate-judge-built`, `duplicate-judge-recorded` | known by how a pair is made or recorded; they check a judge |
 
-Until the first release, both come from the local hub of the dataset builder, at `main`. Start it and upload the drafts with `npx nx run eval-dataset-builder:stage`. A stage is keyed by the content of the files, so a new draft makes every result stale, and the same draft in a new hub makes none stale. When the hub is down, `hf` reads the last `main` it downloaded, with no error. No sign-in is needed, and the hub never gets the `HF_TOKEN` of the shell.
+Until the first release, all three come from the local hub of the dataset builder, at `main`. Start it and upload the drafts with `npx nx run eval-dataset-builder:stage`. A stage is keyed by the content of the files, so a new draft makes every result stale, and the same draft in a new hub makes none stale. When the hub is down, `hf` reads the last `main` it downloaded, with no error. No sign-in is needed, and the hub never gets the `HF_TOKEN` of the shell.
 
-Each collection has the splits `dev` and `test`. The dataset puts all searches of one session on one side.
+Each collection has the splits `dev` and `test`, except `duplicate-judge-recorded`, which has only `dev` (see [Checks](#checks)). The dataset puts all searches of one session on one side.
 
 ## Commands
 
@@ -49,6 +50,7 @@ The stages write under `output/`, each split in a folder of its own. While the e
 - `output/runs/`: a new draft replaces every run file, and one over `lookup-search` has 22 MB.
 - `output/judgments/` and `output/judge-checks/` hold the judge's paid grades. They quote the ticket text of a draft, which has not passed the secret check, and this repo is public. They are published with the dataset's upload.
 - `output/agreements/`, `output/scores/` and `output/verdicts/` are made again by `capricious repro`, `capricious score` and `capricious compare`. The agreements come from the judge-check files, with no new grade.
+- `output/checks/` holds the answer of each check, made again by `capricious repro` from the judge-check files, with no new grade.
 - `output/judge-jobs/` and `output/cache/` hold private text or what is made of it.
 - `output/.journal/` has a `.gitignore` of its own. While a judge's batch runs, it holds the batch's record and the paid answers that no judgments file has yet: do not delete it.
 
@@ -80,6 +82,15 @@ Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and sco
 - The lookups: a judge grades each item from 0 to 3, and 2 or more is relevant, TREC DL's level for UMBRELA's grades. So the names hold the level: `RR(rel=2)@10`, `Success(rel=2)@5`. nDCG@10 weighs each grade.
 - The duplicates: a pair is the same work or it is not, so `RR@10` and `Success@5` need no level.
 
+## Checks
+
+Each file of `src/checks/` holds one judge against pairs whose answer is known. `same-work-sonnet` and `same-work-opus` ask Sonnet 5.6 and Opus 5.6 the same question, whether two tickets as they were filed are duplicates, and each must pass alone. No evaluation uses either judge yet.
+
+- `duplicate-judge-built` on `dev` has the pass marks: at most 2 of its 28 zeros graded 1, and at most 2 of its 34 ones graded 0. The marks are a proposal, and they go to Ezz before any `capricious judge-check`. When a new draft changes those counts, `judge-check` refuses the check before it sends a pair, `repro` fails on it, and `plan` does not show it.
+- `duplicate-judge-recorded` on `dev` is reported with no mark: it is small, and it grows with each recorded closing.
+
+No check reads `test`. `duplicate-confirm` holds out the recorded pairs of `test` until Ezz allows them, so `duplicate-judge-recorded` lists only `dev`, and capricious refuses a check of its `test`.
+
 ## Decisions
 
 Each file of `src/decisions/` holds a collection's `test` out (capricious ADR 0007): no evaluation runs, judges or scores it, and a comparison of it is refused. The systems are compared and a change is picked on `dev` only. No decision sets a change yet, and each rule is a placeholder: a change and its real rule go to Ezz before any `capricious confirm`, which runs the two systems on `test` once and commits its record for good.
@@ -97,7 +108,7 @@ Each file of `src/systems/` is one system, and its comment says what it ranks, e
 - `any-word-windows-tokenizers`: the top 100 of each of `any-word-windows`, `any-word-windows-porter` and `any-word-windows-trigram`, fused by reciprocal rank.
 - `any-word-windows-sum`: each item ranked by the sum of the scores of its windows that hold a word, not by its best window.
 
-The families below search by meaning, with the vectors of `src/indexing/embedding-model.ts`, and the three collections run all of them:
+The families below search by meaning, with the vectors of `src/indexing/embedding-model.ts`, and `lookup-search`, `lookup-similar` and `duplicate` each run all of them:
 
 - `meaning` and `meaning-windows`: the search by meaning alone, over whole items and over the windows, the control that BEIR and MTEB report beside each fusion.
 - `similar-window-100-windows-min-max` and `-distribution-based`: `similar-window-100-windows` fused by the scores of the two lists, not by their ranks.
