@@ -39,6 +39,7 @@ test('items complete advises a link for a description that says its item ended i
     `Closed as covered in #${stays}.`,
     `CLOSED 2026-12-25 02:23 (session x; second read: ~/a/review.md): Duplicate of #${stays}.`,
     `Closed (duplicate of #${stays}).`,
+    `Closed (not urgent; Duplicate of #${stays}; see review.md)`,
   ];
   // Each item is filed after the one before it, so its ID is known here.
   const itself = stays + advised.length + 1;
@@ -49,6 +50,8 @@ test('items complete advises a link for a description that says its item ended i
     `CLOSED 2026-12-18, not folded into #${stays}.`,
     `#${stays + 1} closed as a duplicate of #${stays}.`,
     `Closed by #${stays + 1}, which was merged into #${stays}.`,
+    `Closed by the sibling (#${stays + 1}), which was merged into #${stays}.`,
+    `Closed, and (not as first written) a duplicate of #${stays}.`,
     `Duplicate of #${stays}'s first rule.`,
   ];
 

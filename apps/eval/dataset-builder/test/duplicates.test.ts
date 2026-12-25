@@ -23,6 +23,11 @@ const notesOfTheSameWork = [
   'The search reads titles only; same as #1',
   "(same as #8's rule) same as #1",
   'Same as #1. Duplicate of #8.',
+  'CLOSED 2026-12-25 02:23 (session x; second read: ~/a/review.md): Duplicate of #1.',
+  'CLOSED (recovered by #8; read twice): duplicate of #1',
+  'Closed (not urgent; Duplicate of #1; see review.md)',
+  'Ranks by score (title first\nThe index is in. Closed for step a) as a duplicate of #1',
+  'The index is in. Closed for step a) as a duplicate of #1',
 ];
 
 const notesOfATakeover = [
@@ -46,6 +51,8 @@ const notesThatDoNot = [
   'Not folded into #1 (eval roots stay apart)',
   'Closed: not a duplicate of #1, which is about the index',
   'Closed: #2 is the duplicate of #1',
+  'Closed by the sibling (#8), which was merged into #1.',
+  'Closed, and (not as first written) a duplicate of #1.',
   'not covered by #1',
   'Closed in triage (48): duplicates of #1 (#2, #3)',
   '#2 closed as a duplicate of #1. PROGRESS 2026-12-01: the index is in.',

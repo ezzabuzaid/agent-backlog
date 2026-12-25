@@ -16,9 +16,10 @@ const NOTES = [
   ),
 ];
 
-// A bracketed remark can hold a full stop or a semicolon, which ends no
-// sentence there, or the number of another item. One that is itself the note
-// stays: "Closed (duplicate of #682)".
+// A full stop or a semicolon in a bracketed remark ends no sentence, but the
+// guards need its words: "Closed by the sibling (#8), which was merged into #5".
+// In a remark that is itself the note it does end one: "Closed (not urgent;
+// duplicate of #682)".
 const REMARK = new RegExp(
   String.raw`\((?![^()\n]*${PHRASE}\d)[^()\n]*\)`,
   'gi',
@@ -29,7 +30,9 @@ export function itemEndedIn({
   id,
   description,
 }: BacklogItem): number | undefined {
-  const sentences = description.replace(REMARK, '()').split(/\n|(?<=[.;])\s/);
+  const sentences = description
+    .replace(REMARK, (remark) => remark.replaceAll(/[.;]/g, ','))
+    .split(/\n|(?<=[.;])\s/);
   for (const sentence of sentences) {
     for (const note of NOTES) {
       const named = note.exec(sentence.trim())?.groups?.['item'];
