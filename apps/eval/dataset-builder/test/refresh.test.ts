@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 import { TemporaryFiles } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
@@ -86,6 +87,19 @@ async function runRefresh(home: string): Promise<string[]> {
   ).run();
   assert.equal(exitCode, 0, output);
   return stdout.trimEnd().split('\n').slice(0, -1);
+}
+
+// The store dates each write by the clock of SQLite, which a test cannot set, and
+// an item changed in the millisecond of its creation reads as never changed. So
+// the change is written again until the store gives it a later date.
+async function changeLater(
+  store: BacklogRepository,
+  { id, createdAtMs }: ReturnType<BacklogRepository['create']>,
+  change: Parameters<BacklogRepository['update']>[1],
+  signal: AbortSignal,
+): Promise<void> {
+  while (store.update(id, change).updatedAtMs <= createdAtMs)
+    await setImmediate(undefined, { signal });
 }
 
 test('a run prints what each copy wrote and the rows of each table, and a second run with nothing new writes only the events, which it copies in full', async () => {
@@ -185,7 +199,7 @@ test('a run prints what each copy wrote and the rows of each table, and a second
   ]);
 });
 
-test('a ticket is one row of the filed tickets however it was changed since', async () => {
+test('a ticket is one row of the filed tickets however it was changed since', async (t) => {
   await using home = await new TemporaryFiles().directory('refresh-');
   const transcripts = join(home.path, '.claude/projects/-work');
   await mkdir(transcripts, { recursive: true });
@@ -219,14 +233,17 @@ test('a ticket is one row of the filed tickets however it was changed since', as
       title: 'Trim the output',
       description: 'One line an item.',
     });
-    store.update(filedByCommand.id, {
-      description: 'One line an item.\n\nDone: the ids stay.',
-    });
+    await changeLater(
+      store,
+      filedByCommand,
+      { description: 'One line an item.\n\nDone: the ids stay.' },
+      t.signal,
+    );
     const noCommand = store.create(repository, {
       ...neverChanged,
       title: 'Lock the release',
     });
-    store.update(noCommand.id, { description: 'By hand.' });
+    await changeLater(store, noCommand, { description: 'By hand.' }, t.signal);
     const other = store.create(
       { name: 'zukhruf', gitCommonDirectory: '/work/zukhruf/.git' },
       { ...neverChanged, title: 'Copy the lock' },
@@ -235,7 +252,12 @@ test('a ticket is one row of the filed tickets however it was changed since', as
       ...neverChanged,
       title: 'Open the lock',
     });
-    store.update(moved.id, { repositoryId: other.repositoryId });
+    await changeLater(
+      store,
+      moved,
+      { repositoryId: other.repositoryId },
+      t.signal,
+    );
   } finally {
     store.close();
   }

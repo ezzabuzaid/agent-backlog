@@ -9,17 +9,19 @@ import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-const SESSION = '7f1c2a90-0000-4000-8000-0000000000d5';
-
-// Copied from transcript() of refresh.test.ts; this copy gives the calls their
-// ids. #9556 extracts every copy.
-function transcript(timestamp: string, commands: readonly string[]): string {
+// Copied from transcript() of refresh.test.ts; this copy takes the session
+// and gives the calls their ids. #9556 extracts every copy.
+function transcript(
+  session: string,
+  timestamp: string,
+  commands: readonly string[],
+): string {
   const common = {
     isSidechain: false,
     userType: 'external',
     entrypoint: 'cli',
     cwd: '/work',
-    sessionId: SESSION,
+    sessionId: session,
     version: '2.1.332',
     timestamp,
   };
@@ -28,14 +30,14 @@ function transcript(timestamp: string, commands: readonly string[]): string {
       ...common,
       parentUuid: null,
       type: 'user',
-      uuid: 'u-typed',
+      uuid: `u-typed-${session}`,
       message: { role: 'user', content: 'file the tickets' },
       origin: { kind: 'human' },
       promptSource: 'typed',
     },
   ];
   for (const [index, command] of commands.entries()) {
-    const id = `toolu-${index}`;
+    const id = `toolu-${session}-${index}`;
     entries.push(
       {
         ...common,
@@ -192,19 +194,19 @@ test('the published pairs for the check of a judge', async (t) => {
   });
   const transcripts = join(home.path, '.claude/projects/-work');
   await mkdir(transcripts, { recursive: true });
-  const file = join(transcripts, `${SESSION}.jsonl`);
-  await writeFile(
-    file,
-    transcript(
-      new Date().toISOString(),
-      [tickets[2], tickets[3], tickets[4], tickets[11], tickets[16]].map(
-        ({ title, description }) =>
-          `agent-backlog items create --title "${title}" --description "${description}"`,
-      ),
-    ),
-  );
   const modified = new Date(Date.now() - 86_400_000);
-  await utimes(file, modified, modified);
+  const writeSession = async (
+    session: string,
+    at: number,
+    commands: readonly string[],
+  ) => {
+    const file = join(transcripts, `${session}.jsonl`);
+    await writeFile(
+      file,
+      transcript(session, new Date(at).toISOString(), commands),
+    );
+    await utimes(file, modified, modified);
+  };
   const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   const filedAt = new Map<string, string>();
   const agentBacklog = {
@@ -243,6 +245,31 @@ test('the published pairs for the check of a judge', async (t) => {
     store.update(16, { description: 'Wait a second.\nDuplicate of #10' });
     for (const { id, createdAtMs } of store.list())
       filedAt.set(String(id), new Date(createdAtMs).toISOString());
+    await writeSession(
+      '7f1c2a90-0000-4000-8000-0000000000d5',
+      store.get(1).createdAtMs - 10,
+      [tickets[2], tickets[3], tickets[4], tickets[11], tickets[16]].map(
+        (ticket) =>
+          `agent-backlog items create --title "${ticket.title}" --description "${ticket.description}"`,
+      ),
+    );
+    // Neither command filed ticket 5: one ran half an hour before it was filed,
+    // the other just after.
+    const { title, description, createdAtMs } = store.get(5);
+    await writeSession(
+      '7f1c2a90-0000-4000-8000-0000000000d6',
+      createdAtMs - 1_800_000,
+      [
+        `agent-backlog items create --title "${title}" --description "${tickets[5].description}"`,
+      ],
+    );
+    await writeSession(
+      '7f1c2a90-0000-4000-8000-0000000000d7',
+      createdAtMs + 10,
+      [
+        `agent-backlog items update 5 --title "${title}" --description "${description}"`,
+      ],
+    );
   } finally {
     store.close();
   }
@@ -259,6 +286,15 @@ test('the published pairs for the check of a judge', async (t) => {
   assert.equal(refresh.exitCode, 0, refresh.output);
   const draft = await run('draft.ts');
   assert.equal(draft.exitCode, 0, draft.output);
+  assert.deepEqual(
+    Array.from(
+      draft.stdout.matchAll(
+        /^agent-backlog-duplicate-judge (\S+ \S+): [1-9]\d* queries$/gm,
+      ),
+      ([, side]) => side,
+    ),
+    ['built dev', 'built test', 'recorded dev', 'recorded test'],
+  );
 
   const read = (dataset: string, subset: string, split: string) =>
     new HfDatasetLayout({
