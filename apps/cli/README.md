@@ -375,7 +375,8 @@ and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.
 
 A write waits up to five seconds for the write of another process, and then
-fails with `backlog_busy`.
+fails with `backlog_busy`. A search that another process keeps from
+`search.sqlite` for too long fails with `search_index_busy`.
 
 A file at schema 4 to 10 upgrades step by step to the current schema when it
 opens. During an upgrade, `doctor` answers at once, and every other command that

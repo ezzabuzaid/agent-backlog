@@ -101,9 +101,11 @@ export class BacklogSearch {
     // elt's load only checks the fixed objects of its file, so the search
     // applies them first. The rows are kept: the backlog rebuilds the file,
     // but every item it loaded again would be embedded again.
-    {
+    try {
       using database = open(destination.path);
       warehouse.apply(database, { rows: 'keep' });
+    } catch (error) {
+      throw SearchIndexBusyError.from(error) ?? error;
     }
     const source = new IterableSource({
       identity: 'agent-backlog',
@@ -202,24 +204,28 @@ export class BacklogSearch {
     const version = this.#repository.latestVersion();
     // With no item there is nothing to find, and no index to read yet.
     if (version === 0) return [];
-    await this.#keywordPass(version);
-    using database = this.#reader();
-    const { everyWord } = searchRetrievers({
-      database,
-      contract: this.#contract,
-      model: this.#model,
-    });
-    // A keyword search lists every match, and each item is one passage, so
-    // the passage count is the topK that leaves none out.
-    const passages = database
-      .prepare(`SELECT count(*) AS count FROM "${this.#contract.passages}"`)
-      .get();
-    if (!passages) throw new Error('Could not count the passages.');
-    return await new ItemRetriever(everyWord).retrieve(
-      words,
-      filters,
-      readNumber(passages, 'count'),
-    );
+    try {
+      await this.#keywordPass(version);
+      using database = this.#reader();
+      const { everyWord } = searchRetrievers({
+        database,
+        contract: this.#contract,
+        model: this.#model,
+      });
+      // A keyword search lists every match, and each item is one passage, so
+      // the passage count is the topK that leaves none out.
+      const passages = database
+        .prepare(`SELECT count(*) AS count FROM "${this.#contract.passages}"`)
+        .get();
+      if (!passages) throw new Error('Could not count the passages.');
+      return await new ItemRetriever(everyWord).retrieve(
+        words,
+        filters,
+        readNumber(passages, 'count'),
+      );
+    } catch (error) {
+      throw SearchIndexBusyError.from(error) ?? error;
+    }
   }
 
   /**
@@ -234,48 +240,52 @@ export class BacklogSearch {
     filters: BacklogFilters,
     limit: number,
   ): Promise<SimilarItems> {
-    await this.#fullPass();
-    using database = this.#reader();
-    const { anyWord, meaningAndWords } = searchRetrievers({
-      database,
-      contract: this.#contract,
-      model: this.#model,
-    });
-    const byWords = new ItemRetriever(anyWord);
-    const byMeaningAndWords = new ItemRetriever(meaningAndWords);
-    const missing = this.#itemsWithoutVectors(database);
-    // Items with no vector at all leave no meaning half to fuse, so the answer
-    // says 'by words', as it does when the model does not answer.
-    if (missing > 0 && !this.#hasVectors(database)) {
-      const ids = await byWords.retrieve(text, filters, limit);
-      return {
-        found: 'by words',
-        ids,
-        warning: new KeywordsOnlyWarning(
-          `${missing} items have no vector yet, so these items hold a word of the text and none was found by meaning.`,
-        ),
-      };
-    }
     try {
-      const ids = await byMeaningAndWords.retrieve(text, filters, limit);
-      return {
-        found: 'by meaning and words',
-        ids,
-        warning: missing > 0 ? new MissingVectorsWarning(missing) : undefined,
-      };
-    } catch (error) {
-      if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
-        throw error;
+      await this.#fullPass();
+      using database = this.#reader();
+      const { anyWord, meaningAndWords } = searchRetrievers({
+        database,
+        contract: this.#contract,
+        model: this.#model,
+      });
+      const byWords = new ItemRetriever(anyWord);
+      const byMeaningAndWords = new ItemRetriever(meaningAndWords);
+      const missing = this.#itemsWithoutVectors(database);
+      // Items with no vector at all leave no meaning half to fuse, so the answer
+      // says 'by words', as it does when the model does not answer.
+      if (missing > 0 && !this.#hasVectors(database)) {
+        const ids = await byWords.retrieve(text, filters, limit);
+        return {
+          found: 'by words',
+          ids,
+          warning: new KeywordsOnlyWarning(
+            `${missing} items have no vector yet, so these items hold a word of the text and none was found by meaning.`,
+          ),
+        };
       }
-      const ids = await byWords.retrieve(text, filters, limit);
-      return {
-        found: 'by words',
-        ids,
-        warning: new KeywordsOnlyWarning(
-          `The embedding model did not answer, so these items hold a word of the text and none was found by meaning: ${error.message}`,
-          { cause: error },
-        ),
-      };
+      try {
+        const ids = await byMeaningAndWords.retrieve(text, filters, limit);
+        return {
+          found: 'by meaning and words',
+          ids,
+          warning: missing > 0 ? new MissingVectorsWarning(missing) : undefined,
+        };
+      } catch (error) {
+        if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
+          throw error;
+        }
+        const ids = await byWords.retrieve(text, filters, limit);
+        return {
+          found: 'by words',
+          ids,
+          warning: new KeywordsOnlyWarning(
+            `The embedding model did not answer, so these items hold a word of the text and none was found by meaning: ${error.message}`,
+            { cause: error },
+          ),
+        };
+      }
+    } catch (error) {
+      throw SearchIndexBusyError.from(error) ?? error;
     }
   }
 

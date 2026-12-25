@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { Copy, DerivedDatasetError, PipelineError } from '@eltjs/elt';
 import { createClock } from '@sinonjs/fake-timers';
 import { untilAborted } from '@zukhruf/async';
 import { TemporaryFiles } from '@zukhruf/fs';
+import { SQLITE_BUSY, open, sqliteResultCode } from '@zukhruf/sqlite-open';
 import { APICallError } from 'ai';
 import { MockEmbeddingModelV4 } from 'ai/test';
 
@@ -14,8 +17,10 @@ import {
   EMBEDDED_CHARACTERS,
   KEYWORD_BUDGET_MS,
   LOCK_LIMIT_MS,
+  searchIndex,
 } from './backlog-search.ts';
 import { embeddingModel } from './embedding-model.ts';
+import { SearchIndexBusyError } from './search-index-busy-error.ts';
 
 const repository = {
   name: 'text2sql',
@@ -885,6 +890,80 @@ test('similar fails after the lock limit while another session holds the index',
     await other;
   } finally {
     slow.open();
+    backlog.close();
+  }
+});
+
+test('a locked file is the busy error under a derived dataset, and not under a failed copy, where it can be the backlog', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const path = join(folder.path, 'search.sqlite');
+  using holder = open(path);
+  holder.exec('BEGIN IMMEDIATE');
+  using writer = open(path, { timeout: 0 });
+  // elt tries a locked dataset five times, 30 s each, before `similar` gets
+  // this error, so the test makes it: the vectorizer over its failed member.
+  let locked: unknown;
+  try {
+    writer.exec('BEGIN IMMEDIATE');
+  } catch (error) {
+    locked = error;
+  }
+  const failure = new DerivedDatasetError(
+    'backlog',
+    new DerivedDatasetError('backlog_vectors', locked),
+  );
+
+  const { items } = searchIndex({
+    directory: folder.path,
+    model: conceptModel(),
+  });
+  const failedCopy = new PipelineError([
+    {
+      copy: new Copy({ name: 'items' }, items),
+      count: 0,
+      deleted: 0,
+      failures: [{ partition: null, error: locked, failureType: 'system' }],
+      cancelled: false,
+    },
+  ]);
+
+  const busy = SearchIndexBusyError.from(failure);
+  const notBusy = SearchIndexBusyError.from(failedCopy);
+
+  assert.equal(sqliteResultCode(locked)?.code, SQLITE_BUSY);
+  assert.equal(busy?.name, 'SearchIndexBusyError');
+  assert.equal(busy.cause, failure);
+  assert.equal(failedCopy.cause, locked);
+  assert.equal(notBusy, undefined);
+});
+
+test('a keyword search fails as busy, with the SQLite error as its cause, while another connection keeps the search file to itself', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    backlog.create(repository, {
+      title: 'docker context hangs',
+      kind: 'defect',
+      workType: 'unplanned',
+    });
+    const search = new BacklogSearch({
+      directory: folder.path,
+      repository: backlog,
+      model: conceptModel(),
+      clock: globalThis,
+    });
+    await search.keywords('docker', {});
+    using holder = open(join(folder.path, 'search.sqlite'));
+    // In WAL mode a plain write lock lets a read pass; this one refuses it.
+    holder.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE');
+
+    await assert.rejects(search.keywords('docker', {}), (error) => {
+      assert.ok(Error.isError(error));
+      assert.equal(error.name, 'SearchIndexBusyError');
+      assert.equal(sqliteResultCode(error.cause)?.code, SQLITE_BUSY);
+      return true;
+    });
+  } finally {
     backlog.close();
   }
 });

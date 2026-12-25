@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { open } from '@zukhruf/sqlite-open';
 import z from 'zod';
 
 import { itemsResult } from '../testing/cli-results.ts';
@@ -54,6 +56,35 @@ test('items list --query lists the items of the search index with their filters'
     itemsResult.parse(inRepository.json()).items.map((item) => item.id),
     [inBeta],
   );
+});
+
+test('items list --query that waits too long for the write lock of the search file fails with search_index_busy and says to search again', async (t) => {
+  await using home = await CLI.home(t.signal);
+  const alpha = await home.gitRepository('alpha');
+  await home.filedItem(alpha, 'contended');
+  using holder = open(join(home.path, '.agent-backlog', 'search.sqlite'));
+  holder.exec('BEGIN IMMEDIATE');
+
+  const listed = await home.agentBacklog(alpha, [
+    'items',
+    'list',
+    '--query',
+    'contended',
+    '--json',
+  ]);
+
+  assert.deepEqual(listed.refusal(), {
+    status: 1,
+    stdout: '',
+    stderr: {
+      status: 'error',
+      reason: 'search_index_busy',
+      message:
+        'Another process kept the search index (~/.agent-backlog/search.sqlite) locked for too long. Search again when it ends.',
+      data: {},
+      next: [],
+    },
+  });
 });
 
 test('items list --similar with no key, or an empty one, exits 2 and names OPENROUTER_API_KEY, and --query still finds the item', async (t) => {
