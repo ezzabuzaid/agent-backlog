@@ -81,6 +81,15 @@ const COMPLETED_INTO_JOIN = `
   LEFT JOIN backlog_items AS into_items
     ON into_items.id = completed_into.into_item_id`;
 
+/**
+ * How long an open waits for the write lock of each upgrade step. A step that
+ * rewrites the items holds the lock for seconds on a crowded machine, and the
+ * longest wait measured under load was 15.6 s, so the 5 s wait of a write is
+ * too short. An agent's shell tool stops a command at 120 s, so one wait ends
+ * before that, while the command can still say why it failed.
+ */
+const UPGRADE_WAIT_MS = 60_000;
+
 interface BacklogRepositoryOptions {
   readOnly?: boolean;
 }
@@ -692,35 +701,47 @@ export class BacklogRepository implements Backlog {
   }
 
   #migrate(): void {
-    if (this.#schemaVersion() === SCHEMA_VERSION) return;
+    const version = this.#schemaVersion(this.#database);
+    if (version === SCHEMA_VERSION) return;
+    // Called for its throw: a file that this build does not support fails here,
+    // because a wait for the lock cannot help it.
+    this.#upgradeSql(version);
+    using database = open(this.databasePath, { timeout: UPGRADE_WAIT_MS });
     // Another process can open the same file at the same time, so each step
     // reads the version again inside its own write transaction.
     while (
-      transaction(this.#database, () => this.#upgrade(), { mode: 'immediate' })
+      transaction(database, () => this.#upgrade(database), {
+        mode: 'immediate',
+      })
     ) {
       // One step done; the next transaction reads the version again.
     }
   }
 
   /** Takes the file one step toward SCHEMA_VERSION; false when it is there. */
-  #upgrade(): boolean {
-    const version = this.#schemaVersion();
+  #upgrade(database: DatabaseSync): boolean {
+    const version = this.#schemaVersion(database);
     if (version === SCHEMA_VERSION) return false;
+    database.exec(this.#upgradeSql(version));
+    database.exec(
+      `PRAGMA user_version = ${version === 0 ? SCHEMA_VERSION : version + 1}`,
+    );
+    return true;
+  }
+
+  /** The SQL of the step from `version`; throws when this build has none. */
+  #upgradeSql(version: number): string {
     const upgrade = version === 0 ? SCHEMA_SQL : SCHEMA_UPGRADES.get(version);
     if (upgrade === undefined) {
       throw new Error(
         `Unsupported database schema ${version}; this build expects schema ${SCHEMA_VERSION}.`,
       );
     }
-    this.#database.exec(upgrade);
-    this.#database.exec(
-      `PRAGMA user_version = ${version === 0 ? SCHEMA_VERSION : version + 1}`,
-    );
-    return true;
+    return upgrade;
   }
 
-  #schemaVersion(): number {
-    const row = this.#database.prepare('PRAGMA user_version').get();
+  #schemaVersion(database: DatabaseSync): number {
+    const row = database.prepare('PRAGMA user_version').get();
     if (!row) throw new Error('Could not read the SQLite schema version.');
     return readNumber(row, 'user_version');
   }

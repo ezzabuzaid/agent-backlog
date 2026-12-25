@@ -375,7 +375,11 @@ and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.
 
 A file at schema 4 to 10 upgrades step by step to the current schema when it
-opens; any other version fails with an explicit error. The v2 → v3 one-off migration (single-axis
+opens. During an upgrade, `doctor` answers at once, and every other command that
+opens the local database waits for it, for up to one minute for each step. A
+command that goes to a server through `AGENT_BACKLOG_URL` does not wait: while
+the server's own open waits, it gets no answer and fails. Any other version fails
+at once with an explicit error. The v2 → v3 one-off migration (single-axis
 `bug`/`improvement`/`guardrail` to the two-axis model, with
 `work_type = 'internal'` backfill) and the per-repo → global consolidation were
 both executed on 2026-07-17; the migration code was removed afterwards. The

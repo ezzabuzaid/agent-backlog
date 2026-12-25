@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { readdirSync, watch } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { Command } from '@zukhruf/process';
 import { open } from '@zukhruf/sqlite-open';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
@@ -846,23 +848,36 @@ test('after a schema-4 backlog opens, its changes give every old item, then each
   assert.deepEqual(changes(later.at(-1)?.version ?? null), []);
 });
 
-test('sessions that wait on a write lock to open a schema-4 backlog all succeed', async (t) => {
+test('sessions that wait longer than a write does for the lock to open a schema-4 backlog all succeed', async (t) => {
   await using home = await CLI.home(t.signal);
   const directory = await schema4Backlog(home.path);
   const alpha = await home.gitRepository('alpha');
   const reads = join(home.path, 'schema-reads');
   await mkdir(reads);
+  const path = join(directory, 'backlog.sqlite');
+  const allRead: PromiseWithResolvers<void> = Promise.withResolvers();
+  // SQLite shows no waiter, so this write starts once each CLI has read schema
+  // 4, right before it waits for the lock. When SQLite refuses the write, each
+  // CLI has waited longer than a write does.
+  const write = allRead.promise.then(() =>
+    new Command(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { open } from '@zukhruf/sqlite-open';
+         open(process.argv[1]).exec('BEGIN IMMEDIATE');`,
+        path,
+      ],
+      { cwd: import.meta.dirname, env: home.env, clock: globalThis },
+    ).run({ signal: t.signal }),
+  );
   // Another session holds the write lock, as a session does while it
   // migrates, so every CLI read schema 4 before it waits for the lock.
   const runs: Promise<CliRun>[] = [];
   {
-    using holder = open(join(directory, 'backlog.sqlite'));
+    using holder = open(path);
     holder.exec('BEGIN IMMEDIATE');
-    // SQLite shows no waiter, so the lock goes once each CLI has read schema
-    // 4, its last statement before it waits for the lock: its busy timeout
-    // starts then. Under load the CLIs start slowly, and a fixed wait spent
-    // their timeouts. A CLI that exits first ends the wait too.
-    const allRead: PromiseWithResolvers<void> = Promise.withResolvers();
     using watching = new DisposableStack();
     watching.adopt(
       watch(reads, () => {
@@ -881,8 +896,8 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
         }),
       ),
     );
-    // A CLI's failure shows in the assertion below.
-    await Promise.allSettled([Promise.race([allRead.promise, ...runs])]);
+    // A CLI that exits first ends the wait too: its failure shows below.
+    await Promise.allSettled([Promise.race([write, ...runs])]);
     holder.exec('ROLLBACK');
   }
   const completed = await Promise.all(runs);
@@ -890,6 +905,58 @@ test('sessions that wait on a write lock to open a schema-4 backlog all succeed'
   assert.deepEqual(
     completed.map((run) => (run.status === 0 ? ids(run) : run)),
     Array.from({ length: 4 }, () => [3, 7]),
+  );
+  assert.match((await write).stderr, /database is locked/);
+});
+
+test('a command refuses a backlog of a newer schema while another session holds the write lock', async (t) => {
+  await using home = await CLI.home(t.signal);
+  const directory = await schema4Backlog(home.path);
+  const alpha = await home.gitRepository('alpha');
+  using holder = open(join(directory, 'backlog.sqlite'));
+  holder.exec('PRAGMA user_version = 12');
+  holder.exec('BEGIN IMMEDIATE');
+
+  const listed = await home.agentBacklog(alpha, ['items', 'list', '--json']);
+
+  assert.equal(holder.isTransaction, true);
+  assert.equal(listed.status, 1);
+  assert.match(
+    listed.stderr,
+    /Unsupported database schema 12; this build expects schema 11\./,
+  );
+});
+
+test('serve ends on SIGTERM while it waits for the write lock to open a schema-4 backlog', async (t) => {
+  await using home = await CLI.home(t.signal);
+  const directory = await schema4Backlog(home.path);
+  const reads = join(home.path, 'schema-reads');
+  await mkdir(reads);
+  using holder = open(join(directory, 'backlog.sqlite'));
+  holder.exec('BEGIN IMMEDIATE');
+  using watching = new DisposableStack();
+  const watcher = watching.adopt(watch(reads), (opened) => {
+    opened.close();
+  });
+  const read = once(watcher, 'change');
+  await using server = await home
+    .command(home.path, ['serve', '--port', '0'], {
+      NODE_OPTIONS: `${home.env['NODE_OPTIONS'] ?? ''} --import=${SCHEMA_READ_MARKER}`,
+      SCHEMA_READS: reads,
+    })
+    .start({ stdin: 'ignore', signal: t.signal });
+  // A server that ends before it reads the schema ends the wait too: its end
+  // shows below.
+  await Promise.race([read, server.ended]);
+
+  server.signal('SIGTERM');
+  const { signal } = await server.ended;
+
+  assert.equal(holder.isTransaction, true);
+  // A server that outlasts the lock's wait prints its error before it ends.
+  assert.deepEqual(
+    { signal, stderr: server.stderrTail() },
+    { signal: 'SIGTERM', stderr: '' },
   );
 });
 

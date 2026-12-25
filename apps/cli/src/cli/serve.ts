@@ -27,11 +27,15 @@ const STOP_GRACE_MS = 10_000;
  * server and the database, and ends by that signal (@zukhruf/shutdown).
  */
 export async function serve(port: number): Promise<void> {
-  using shutdown = new Shutdown();
   const directory = getBacklogDirectory();
+  // The open can block the event loop while another session upgrades the file.
+  // It comes before Shutdown takes the signals, so a signal still ends the
+  // process then.
+  const opened = new BacklogRepository(directory);
+  using shutdown = new Shutdown();
   using stack = new DisposableStack();
-  const store = stack.adopt(new BacklogRepository(directory), (opened) => {
-    opened.close();
+  const store = stack.adopt(opened, (backlog) => {
+    backlog.close();
   });
   const search = new LocalSearch(directory, store);
   await using serving = await new HttpServer(

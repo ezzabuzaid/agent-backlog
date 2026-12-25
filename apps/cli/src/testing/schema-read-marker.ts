@@ -4,8 +4,8 @@
  * named by the CLI's pid, into the folder of the SCHEMA_READS variable. Node
  * reports each SQL statement that ends on the `sqlite.db.query` channel, and
  * the first `PRAGMA user_version` of an owner is its migration's read, which
- * comes right before it takes the write lock. The file is written at once,
- * as the CLI's next statement can block its event loop.
+ * comes right before it waits for the write lock. The file is written at once,
+ * as that wait blocks the CLI's event loop.
  */
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { writeFileSync } from 'node:fs';
