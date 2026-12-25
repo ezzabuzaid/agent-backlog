@@ -3,6 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { open } from '@zukhruf/sqlite-open';
+
 import {
   commandHelpResult,
   errorResult,
@@ -253,6 +255,34 @@ test('items delete of an item that another item waits on fails with item_has_dep
     '--json',
   ]);
   assert.equal(inspected.status, 0, inspected.stderr);
+});
+
+test('a write that waits too long for the write lock of another process fails with backlog_busy and says to run it again', async (t) => {
+  await using home = await CLI.home(t.signal);
+  const alpha = await home.gitRepository('alpha');
+  const { id } = await home.filedItem(alpha, 'contended');
+  using holder = open(join(home.path, '.agent-backlog', 'backlog.sqlite'));
+  holder.exec('BEGIN IMMEDIATE');
+
+  const completed = await home.agentBacklog(alpha, [
+    'items',
+    'complete',
+    String(id),
+    '--json',
+  ]);
+
+  assert.deepEqual(completed.refusal(), {
+    status: 1,
+    stdout: '',
+    stderr: {
+      status: 'error',
+      reason: 'backlog_busy',
+      message:
+        'Another process is writing to the backlog and did not finish in time. Run the command again.',
+      data: {},
+      next: [],
+    },
+  });
 });
 
 test('an unknown command fails with unknown_command and exit 2', async (t) => {

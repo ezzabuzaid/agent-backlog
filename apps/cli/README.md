@@ -233,7 +233,7 @@ command run, and `error` otherwise. `reason` is one typed word, such as
 `unknown_command`, `unknown_option`, `invalid_arguments`, `missing_value`,
 `missing_repository`, `confirmation_required`, `item_not_found`,
 `condition_not_found`, `item_has_dependents`, `completed_into_cycle`,
-`condition_checked_by_tool` or `network_error`.
+`condition_checked_by_tool`, `backlog_busy` or `network_error`.
 
 Exit codes: 0 for success; 2 for a usage error or a missing input; 1 for any
 other failure, and for `doctor` when a check fails; 130 for a cancel, also when
@@ -374,9 +374,13 @@ Delete the file
 and the next search makes it again. The implementation
 uses the SQLite engine bundled with the active Node runtime through `node:sqlite`.
 
+A write waits up to five seconds for the write of another process, and then
+fails with `backlog_busy`.
+
 A file at schema 4 to 10 upgrades step by step to the current schema when it
 opens. During an upgrade, `doctor` answers at once, and every other command that
-opens the local database waits for it, for up to one minute for each step. A
+opens the local database waits for it, for up to one minute for each step, and
+then fails with `backlog_busy`. A
 command that goes to a server through `AGENT_BACKLOG_URL` does not wait: while
 the server's own open waits, it gets no answer and fails. Any other version fails
 at once with an explicit error. The v2 → v3 one-off migration (single-axis

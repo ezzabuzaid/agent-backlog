@@ -1,3 +1,5 @@
+import { SQLITE_BUSY, sqliteResultCode } from '@zukhruf/sqlite-open';
+
 import {
   AmbiguousRepositoryError,
   BacklogItemNotFoundError,
@@ -62,6 +64,7 @@ interface ReasonData {
   condition_already_met: NoData;
   condition_checked_by_tool: { condition: number; kind: string };
   search_index_busy: NoData;
+  backlog_busy: NoData;
   port_in_use: NoData;
   network_error: NoData;
   internal_error: NoData;
@@ -93,6 +96,7 @@ const REASONS = {
   condition_already_met: 'conflict',
   condition_checked_by_tool: 'conflict',
   search_index_busy: 'conflict',
+  backlog_busy: 'conflict',
   port_in_use: 'conflict',
   network_error: 'network',
   internal_error: 'bug',
@@ -310,6 +314,14 @@ export function toCliError(error: unknown): CliError {
   }
   if (Error.isError(error) && error.name === 'SearchIndexBusyError') {
     return new CliError({ ...known, reason: 'search_index_busy' });
+  }
+  if (sqliteResultCode(error)?.code === SQLITE_BUSY) {
+    return new CliError({
+      ...known,
+      reason: 'backlog_busy',
+      message:
+        'Another process is writing to the backlog and did not finish in time. Run the command again.',
+    });
   }
   if (Error.isError(error) && 'code' in error && error.code === 'EADDRINUSE') {
     return new CliError({
