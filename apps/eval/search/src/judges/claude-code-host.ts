@@ -189,7 +189,11 @@ export class ClaudeCodeHost implements AsyncDisposable {
         signal: this.#ended.signal,
       }),
     );
-    void claude.exited.then(({ signal, exitCode }) => {
+    void claude.exited.then(async () => {
+      // The exit can be heard before the last lines of stdout, which can say why
+      // Claude Code ended. The stop waits for them, and when a child that Claude
+      // Code left behind holds stdout, at most the default grace of the Command.
+      const { signal, exitCode } = await claude.stop();
       this.#ended.abort(
         new Error(`Claude Code ended (${String(signal ?? exitCode)})`),
       );

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { readdir } from 'node:fs/promises';
 import test from 'node:test';
 
+import { Command } from '@zukhruf/process';
 import { TestClock } from '@zukhruf/testing/clock';
 import { Output, generateText } from 'ai';
 import { z } from 'zod';
@@ -546,6 +549,75 @@ test('a host that ends stops the send while a child of it still holds its stdout
     const [, child] = await claude.pids();
     if (child !== undefined) process.kill(child, 'SIGKILL');
   }
+});
+
+test('a host that says why it cannot be used and ends stops the send with that reason, also when another child of its caller ends at the same time', async (t) => {
+  /** Blocks this whole process until its child `pid` has ended, so nothing here hears of the end before. */
+  const blockUntilEnded = (pid: number) => {
+    const limit = performance.now() + 30_000;
+    for (;;) {
+      const { stdout } = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], {
+        encoding: 'utf8',
+      });
+      // Z: it ended. l: a thread of it still runs, and its end is not told yet.
+      if (/^Z[^l]*$/.test(stdout.trim())) return;
+      if (performance.now() > limit) throw new Error(`${pid} did not end`);
+    }
+  };
+  /** Why the send stopped. */
+  const stops = async (credential: unknown) => {
+    await using claude = await standInClaude(
+      '',
+      `process.once('SIGUSR2', () => {
+        const response = ${JSON.stringify(credential)};
+        process.stdout.write(
+          JSON.stringify({ type: 'control_response', response }) + '\\n',
+          () => process.exit(1),
+        );
+      });
+      createInterface({ input: process.stdin }).once('line', () => log({ prompt: 'credential' }));
+      await until(() => false);`,
+    );
+    await using other = await new Command(
+      '/bin/sh',
+      ['-c', 'read go; echo done'],
+      { env: process.env, clock: globalThis },
+    ).start({ stdout: 'stream', stderr: 'inherit' });
+    await using plan = planOn(claude.env);
+    const sent = Promise.allSettled([send(plan, ['a'])]);
+    await claude.asked('credential', 1, t.signal);
+    const [host] = await claude.pids();
+    if (host === undefined) throw new Error('No host started');
+
+    // On Linux, the end of one child tells Node.js the end of every child. The
+    // host answers and ends while the line of the other child is handled, so
+    // its end is heard before its answer is read.
+    const handled = once(other.stdout, 'data').then(() => {
+      process.kill(host, 'SIGUSR2');
+      blockUntilEnded(host);
+    });
+    other.stdin.write('\n');
+    blockUntilEnded(other.pid);
+    await handled;
+
+    const [end] = await sent;
+    return end.status === 'rejected' ? String(end.reason) : end.status;
+  };
+
+  assert.deepEqual(
+    {
+      noAnswer: await stops({ subtype: 'error', error: 'not signed in' }),
+      key: await stops({
+        subtype: 'success',
+        response: { account: { apiKeySource: 'ANTHROPIC_API_KEY' } },
+      }),
+    },
+    {
+      noAnswer:
+        'Error: Claude Code cannot say which credential it spends: not signed in',
+      key: 'Error: Claude Code does not spend a Claude plan login: {"apiKeySource":"ANTHROPIC_API_KEY"}',
+    },
+  );
 });
 
 test('a host that never asks for a request is ended after a minute, and stops the send', async (t) => {
