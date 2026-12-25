@@ -6,11 +6,11 @@ agent-backlog moved here from agent-plugin's `tools/agent-backlog` on 2026-12-04
 
 ## C4: the keywords-only warning of a search
 
-Source: `packages/search/src/keywords-only-warning.ts`. Copy: agent-plugin `apps/personal/cli/google-tasks/src/search/keywords-only-warning.ts`.
+Source: `packages/search/src/keywords-only-warning.ts`. Copy: agent-plugin `packages/google-tasks-cache/src/search/keywords-only-warning.ts`.
 
 The same parts: `KeywordsOnlyWarning`. The different parts: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` here), and since fc3b589 (#7495) its comment's no-vector clause: here 'no item has a vector yet', in google-tasks 'some tasks have no vector yet', because google-tasks still answers by words while any task lacks a vector (agent-plugin #7596 brings it to agent-backlog's rule). Backlog #5704 holds the trigger, a third consumer.
 
-The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `apps/personal/cli/google-tasks` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
+The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `packages/google-tasks-cache/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
 
 ## C5: the retrievers of a search by meaning
 
@@ -46,11 +46,11 @@ The same parts: `kind IN ('blocked-by', 'published', 'clean', 'until', 'decision
 
 ## M4: the stand-in for the embedding model
 
-`packages/search/src/backlog-search.test.ts` and agent-plugin `apps/personal/cli/google-tasks/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` here, `conceptOf` in the copy. The concepts are each test's own data. The different parts: the `modelId` of the stand-in, as each product has its own OpenRouter model, and the query, which only the copy reads after an instruction.
+`packages/search/src/backlog-search.test.ts` and agent-plugin `packages/google-tasks-cache/src/search/task-search.test.ts`: `conceptModel`, and the function that gives the vector of a text: `embed` inside `conceptModel` here, `conceptOf` in the copy. The concepts are each test's own data. The different parts: the `modelId` of the stand-in, as each product has its own OpenRouter model, and the query, which only the copy reads after an instruction.
 
 ## M5: OpenRouter's embeddings endpoint in a test
 
-`openRouter` in `packages/search/src/embedding-model.test.ts` and the endpoint in agent-plugin `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.test.ts`. The same parts: an msw answer with one vector for each input, and a test that the body pins the host. The copy here came back with the OpenRouter model (#9458). Interim rule: mirror a change of the endpoint's shape in both files and name both in the commit.
+`openRouter` in `packages/search/src/embedding-model.test.ts` and the endpoint in agent-plugin `packages/google-tasks-cache/src/search/openrouter-embedding-model.test.ts`. The same parts: an msw answer with one vector for each input, and a test that the body pins the host. The copy here came back with the OpenRouter model (#9458). Interim rule: mirror a change of the endpoint's shape in both files and name both in the commit.
 
 ## M6: choosing the backlog backend from AGENT_BACKLOG_URL
 
@@ -84,7 +84,7 @@ The copy exists because the strict lint rules ban a type assertion on fetched JS
 
 ## C22: one host and a request budget for an OpenRouter embedding model
 
-Source: agent-plugin `apps/personal/cli/google-tasks/src/search/openrouter-embedding-model.ts`. Copy: `apps/eval/search/src/indexing/embedding-model.ts`, made 2026-12-24 in b178312 (#8281). agent-plugin's `docs/copied-code.md` holds the same entry as C23.
+Source: agent-plugin `packages/google-tasks-cache/src/search/openrouter-embedding-model.ts`. Copy: `apps/eval/search/src/indexing/embedding-model.ts`, made 2026-12-24 in b178312 (#8281). agent-plugin's `docs/copied-code.md` holds the same entry as C23.
 
 The same parts: both wrap `textEmbeddingModel` of `@openrouter/ai-sdk-provider` with `wrapEmbeddingModel`, and both hold two facts about OpenRouter. Hosts give different vectors for one text, so one pinned host makes them all, with no fallback. OpenRouter refuses a request whose texts together pass the model's context, so each request stays under it.
 
