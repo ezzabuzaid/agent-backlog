@@ -4,7 +4,7 @@
 
 The reason is the Rule of Three. It counts places, not packages. This is the second place, so the wiring is copied, and it is extracted only when a third place needs it. Until then, mirror every fix in both copies and name both files in the commit.
 
-The source is in the agent-plugin repository, `apps/personal/skills/memory-curator/memory/retrieval/memory-index.ts`, as of agent-plugin commit `a9c6f29`. The copy is `src/indexing/collection-index.ts` of this project.
+The source is in the agent-plugin repository, `packages/memory-recall/src/memory-index.ts`. The copy was made as of agent-plugin commit `a9c6f29`, when the file was `apps/personal/skills/memory-curator/memory/retrieval/memory-index.ts`. The copy is `src/indexing/collection-index.ts` of this project.
 
 ## What was copied
 
