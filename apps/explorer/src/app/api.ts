@@ -40,7 +40,8 @@ const backlogResponse: z.ZodType<BacklogResponse> = z.object({
           itemId: z.number().int(),
           itemTitle: z.string(),
         })
-        .optional(),
+        .nullish()
+        .transform((into) => into ?? undefined),
       readiness: z.enum(['ready', 'waiting', 'unknown', 'done']),
     }),
   ),
