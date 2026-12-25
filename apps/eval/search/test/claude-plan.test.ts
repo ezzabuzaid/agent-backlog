@@ -172,19 +172,18 @@ test('a fault of one request fails that request alone, and it is asked once', as
   await using plan = planOn(claude.env);
   const prompts = ['good', 'bad', 'refused', 'also good'];
 
-  const results = await send(plan, prompts);
+  const { bad, refused, ...answered } = await send(plan, prompts);
 
+  assert.deepEqual(answered, { good: sameWork, 'also good': sameWork });
+  // LocalBatch puts words of its own before those of the provider.
+  const failure = z.looseObject({ message: z.string() });
   const type = 'AI_APICallError';
-  assert.deepEqual(results, {
-    good: sameWork,
-    bad: {
-      type,
-      message: 'Claude Code: invalid_request (HTTP 400)',
-      statusCode: 400,
-    },
-    refused: { type, message: 'Claude Code: the model is blocked' },
-    'also good': sameWork,
-  });
+  const { message: badMessage, ...badError } = failure.parse(bad);
+  assert.deepEqual(badError, { type, statusCode: 400 });
+  assert.match(badMessage, /Claude Code: invalid_request \(HTTP 400\)$/);
+  const { message: refusedMessage, ...refusedError } = failure.parse(refused);
+  assert.deepEqual(refusedError, { type });
+  assert.match(refusedMessage, /Claude Code: the model is blocked$/);
   assert.deepEqual((await claude.prompts()).toSorted(), prompts.toSorted());
 });
 
