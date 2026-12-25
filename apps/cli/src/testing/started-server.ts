@@ -17,7 +17,10 @@ export async function startServer(
   const server = await new Command(
     process.execPath,
     ['--no-warnings', CLI, 'serve', '--port', '0'],
-    { env, clock: globalThis },
+    // A stop waits for the server's own end. With the default grace of five
+    // seconds a crowded machine kills it first, and its caller sees SIGKILL
+    // where the server would have ended by SIGTERM.
+    { env, clock: globalThis, grace: 3_600_000 },
   ).start({ stdin: 'ignore', signal, ready: { line: /^http:/ } });
   return { origin: server.readyLine, process: server };
 }
