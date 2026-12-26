@@ -908,9 +908,13 @@ test('a locked file is the busy error under a derived dataset, and not under a f
   } catch (error) {
     locked = error;
   }
+  // The vectorizer is the only derived dataset of the pipeline, so elt finds no
+  // datasets that read each other.
+  const circle = undefined;
   const failure = new DerivedDatasetError(
     'backlog',
-    new DerivedDatasetError('backlog_vectors', locked),
+    new DerivedDatasetError('backlog_vectors', locked, circle),
+    circle,
   );
 
   const { items } = searchIndex({
