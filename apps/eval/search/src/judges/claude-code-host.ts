@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { addAbortListener, once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import {
   type IncomingMessage,
   type ServerResponse,
   createServer,
 } from 'node:http';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
@@ -34,6 +36,10 @@ const SESSION = [
   '--verbose',
   '--strict-mcp-config',
   '--no-session-persistence',
+  // The user's settings can name a proxy, such as claude-pool, that answers
+  // with another login. They win over the environment, and this wins over them.
+  '--settings',
+  JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://api.anthropic.com' } }),
   '--plugin-dir',
   fileURLToPath(new URL('../../plan-mod/', import.meta.url)),
 ];
@@ -79,6 +85,11 @@ const planLogin = z.object({
   apiKeySource: z.literal('none').optional(),
 });
 
+/** What Claude Code records of the login that it is signed in with. */
+const loginRecord = z.object({
+  oauthAccount: z.object({ hasExtraUsageEnabled: z.boolean() }),
+});
+
 type Session = Process<'pipe', 'stream', 'inherit'>;
 type Call = { readonly id: string; readonly ask: unknown };
 
@@ -86,10 +97,12 @@ type Call = { readonly id: string; readonly ask: unknown };
  * One Claude Code session, whose mod in `plan-mod/` fetches each request from a
  * socket here and posts the reply back. It starts at the first request and
  * ends with its disposal, or with this process, also when that is killed. An
- * idle session does not keep this process alive. A session that spends another
- * credential than the plan login, or that asks for no request for a minute, is
- * ended. One that ended is not started again: each later request rejects with
- * the reason.
+ * idle session does not keep this process alive. It talks to Anthropic with
+ * this machine's own login, and does not start unless the record of that login
+ * says that paid extra usage is off. A session that spends another credential
+ * than the plan login, or that asks for no request for a minute, is ended. One
+ * that ended, or did not start, is not started again: each later request
+ * rejects with the reason.
  */
 export class ClaudeCodeHost implements AsyncDisposable {
   readonly #env: NodeJS.ProcessEnv;
@@ -158,6 +171,7 @@ export class ClaudeCodeHost implements AsyncDisposable {
 
   async #start() {
     this.#ended.signal.throwIfAborted();
+    await this.#proveNoExtraUsage();
     // The folder is private to this user, so nobody else can connect. As the
     // working folder, it also keeps the settings of a project out.
     const folder = this.#resources.use(
@@ -203,6 +217,35 @@ export class ClaudeCodeHost implements AsyncDisposable {
     this.#expectPoll();
     await this.#provePlanLogin(claude);
     return session;
+  }
+
+  /** With paid extra usage on, a call past the limit of the plan is billed. */
+  async #proveNoExtraUsage() {
+    const path = join(
+      this.#env['CLAUDE_CONFIG_DIR'] ?? this.#env['HOME'] ?? homedir(),
+      '.claude.json',
+    );
+    const { oauthAccount } = await this.#loginRecord(path);
+    if (oauthAccount.hasExtraUsageEnabled)
+      throw new Error(
+        `The Claude login of this machine has paid extra usage on (${path}): a run past the plan limit would be billed. Switch it off at https://claude.ai/settings/usage, then sign in again with "claude auth login".`,
+      );
+  }
+
+  async #loginRecord(path: string): Promise<z.infer<typeof loginRecord>> {
+    // Without the error of the parser, which quotes the private file.
+    const unknown = (why: string) =>
+      new Error(
+        `Cannot tell whether the Claude login of this machine has paid extra usage on: ${path} ${why}. Sign in with "claude auth login".`,
+      );
+    try {
+      return loginRecord.parse(JSON.parse(await readFile(path, 'utf8')));
+    } catch (error) {
+      if (isErrno(error, 'ENOENT')) throw unknown('is missing');
+      if (error instanceof SyntaxError) throw unknown('is not JSON');
+      if (error instanceof z.ZodError) throw unknown('does not say');
+      throw error;
+    }
   }
 
   async #provePlanLogin({ stdin, stdout }: Session) {

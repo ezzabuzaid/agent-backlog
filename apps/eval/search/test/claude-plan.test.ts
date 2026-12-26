@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 
+import { TemporaryFiles } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
 import { TestClock } from '@zukhruf/testing/clock';
 import { Output, generateText } from 'ai';
@@ -27,6 +29,13 @@ const stubborn = `endsWithStdin = false;
 const MINUTE = 60_000;
 // The session window of the plan, and a quarter of an hour.
 const LONGEST_WAIT = 315 * MINUTE;
+
+/** A configuration folder of Claude Code, whose record of the login is `record`. */
+const signedIn = (record: string) =>
+  new TemporaryFiles().directory('login-', {
+    files: { '.claude.json': record },
+  });
+const EXTRA_USAGE_OFF = '{"oauthAccount":{"hasExtraUsageEnabled":false}}';
 
 test('a request is asked with its own settings and no credential but the plan login, and gives its reply with its usage', async () => {
   await using claude = await standInClaude(
@@ -144,6 +153,66 @@ test('a session that spends another credential than the plan login is ended befo
       noAnswer: stopped(
         'Error: Claude Code cannot say which credential it spends: not signed in',
       ),
+    },
+  );
+});
+
+test('a session is told to talk to Anthropic itself, whatever address its caller names', async () => {
+  await using login = await signedIn(EXTRA_USAGE_OFF);
+  await using claude = await standInClaude(
+    `const flag = JSON.parse(process.argv[process.argv.indexOf('--settings') + 1]);
+    return answer({ rationale: flag.env.ANTHROPIC_BASE_URL, score: 1 });`,
+  );
+  await using plan = planOn({
+    ...claude.env,
+    ANTHROPIC_BASE_URL: 'http://pool',
+    CLAUDE_CONFIG_DIR: login.path,
+  });
+
+  // Claude Code takes this flag before the user's settings and the environment.
+  assert.deepEqual(await send(plan, ['a']), {
+    a: { rationale: 'https://api.anthropic.com', score: 1 },
+  });
+});
+
+test('no session starts unless the record of the login says that paid extra usage is off', async () => {
+  /** What a send gives, and how many sessions started. */
+  const sends = async (login: { readonly path: string }) => {
+    await using claude = await standInClaude(`return ${yes};`);
+    await using plan = planOn({ ...claude.env, CLAUDE_CONFIG_DIR: login.path });
+    const [end] = await Promise.allSettled([send(plan, ['a'])]);
+    return [
+      end.status === 'rejected' ? String(end.reason) : end.value,
+      (await claude.pids()).length,
+    ];
+  };
+  await using off = await signedIn(EXTRA_USAGE_OFF);
+  await using on = await signedIn(
+    '{"oauthAccount":{"hasExtraUsageEnabled":true}}',
+  );
+  await using signedOut = await signedIn('{}');
+  await using broken = await signedIn('person@example.com');
+  await using missing = await new TemporaryFiles().directory('login-');
+  const unknown = (login: { readonly path: string }, why: string) =>
+    `Error: Cannot tell whether the Claude login of this machine has paid extra usage on: ${join(login.path, '.claude.json')} ${why}. Sign in with "claude auth login".`;
+
+  assert.deepEqual(
+    {
+      off: await sends(off),
+      on: await sends(on),
+      signedOut: await sends(signedOut),
+      broken: await sends(broken),
+      missing: await sends(missing),
+    },
+    {
+      off: [{ a: sameWork }, 1],
+      on: [
+        `Error: The Claude login of this machine has paid extra usage on (${join(on.path, '.claude.json')}): a run past the plan limit would be billed. Switch it off at https://claude.ai/settings/usage, then sign in again with "claude auth login".`,
+        0,
+      ],
+      signedOut: [unknown(signedOut, 'does not say'), 0],
+      broken: [unknown(broken, 'is not JSON'), 0],
+      missing: [unknown(missing, 'is missing'), 0],
     },
   );
 });
@@ -738,7 +807,11 @@ test('a host that ends before it says anything stops the send with its exit code
 });
 
 test('without a claude program, the send stops and names it', async () => {
-  await using plan = planOn({ PATH: '/nowhere' });
+  await using login = await signedIn(EXTRA_USAGE_OFF);
+  await using plan = planOn({
+    PATH: '/nowhere',
+    CLAUDE_CONFIG_DIR: login.path,
+  });
 
   await assert.rejects(send(plan, ['a']), {
     name: 'ProgramNotFoundError',

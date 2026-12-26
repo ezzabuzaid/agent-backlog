@@ -200,7 +200,8 @@ const logLine = z.union([
 /**
  * A program named `claude`, first on the PATH of `env`. It talks to its caller
  * as Claude Code with the mod in `plan-mod/` does, and ends with its stdin
- * while `endsWithStdin`.
+ * while `endsWithStdin`. The record of its login says that paid extra usage is
+ * off.
  *
  * `body` answers one request: it returns what the mod replies. It reads `ask`,
  * `times` (how often this prompt was asked, this time included) and `asked`
@@ -221,6 +222,7 @@ export async function standInClaude(body: string, start = '') {
     files: {
       'package.json': '{"type":"module"}',
       claude: program(id, body, start),
+      '.claude.json': '{"oauthAccount":{"hasExtraUsageEnabled":false}}',
     },
   });
   await chmod(join(folder.path, 'claude'), 0o755);
@@ -255,6 +257,7 @@ export async function standInClaude(body: string, start = '') {
       ANTHROPIC_API_KEY: 'a-key-that-must-not-be-spent',
       ANTHROPIC_AUTH_TOKEN: 'a-token-that-must-not-be-spent',
       ANTHROPIC_BASE_URL: 'http://pool',
+      CLAUDE_CONFIG_DIR: folder.path,
       CLAUDE_CODE_USE_BEDROCK: '1',
       CLAUDE_CODE_USE_VERTEX: '1',
       CLAUDE_CODE_USE_FOUNDRY: '1',
