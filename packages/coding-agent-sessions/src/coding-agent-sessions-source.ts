@@ -15,6 +15,7 @@ import {
   Source,
   type SourceMessage,
   type Stream,
+  type Upstream,
   diffGroupedSnapshot,
   resumeGroupedSnapshot,
 } from '@eltjs/elt';
@@ -105,9 +106,9 @@ export class CodingAgentSessionsSource<Session> extends Source<
     };
   }
 
-  // The agent writes its store while it runs, so the store is current now.
-  override currentAsOf(): Promise<Date | null> {
-    return Promise.resolve(null);
+  // The agent writes its store while it runs, so each read finds it current.
+  override async upstream(): Promise<Upstream> {
+    return { kind: 'live' };
   }
 
   override changeSignals(streams: readonly Stream[]): Iterable<ChangeSignal> {

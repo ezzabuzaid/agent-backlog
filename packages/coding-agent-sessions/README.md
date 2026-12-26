@@ -207,8 +207,8 @@ export declare class CodingAgentSessionsSource<Session> extends Source<
     _states: unknown,
   ): Promise<StoreRead<Session>>;
   coverage(): ExtractionCoverage;
-  // Always null: the agent writes its store while it runs.
-  currentAsOf(): Promise<Date | null>;
+  // Always live: the agent writes its store while it runs.
+  upstream(): Promise<Upstream>;
   // One period of 60 s.
   changeSignals(streams: readonly Stream[]): Iterable<ChangeSignal>;
   protected extract(
