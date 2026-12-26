@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -11,6 +11,10 @@ import {
   judgeBatch,
   standInHost,
 } from '../src/testing/judge-batch.ts';
+import { batchIn } from '../src/testing/stand-in-claude.ts';
+
+const EXTRA_USAGE_OFF = '{"oauthAccount":{"hasExtraUsageEnabled":false}}';
+const EXTRA_USAGE_ON = '{"oauthAccount":{"hasExtraUsageEnabled":true}}';
 
 test('a job gives one result for each request, in the order of the requests', async () => {
   await using folder = await new TemporaryFiles().directory('judge-');
@@ -375,4 +379,141 @@ test('a request with a setting that the mod cannot apply starts no host', async 
   await assert.rejects(access(join(folder.path, 'asked.txt')), {
     code: 'ENOENT',
   });
+});
+
+test('a host is told to talk to Anthropic itself and gets no other credential, whatever its caller names', async () => {
+  await using folder = await new TemporaryFiles().directory('judge-', {
+    files: { '.claude.json': EXTRA_USAGE_OFF },
+  });
+  const send = judgeBatch(
+    folder.path,
+    await standInHost(
+      folder.path,
+      `const flag = JSON.parse(process.argv[process.argv.indexOf('--settings') + 1]);
+      const spent = Object.keys(process.env).filter((name) => /^(ANTHROPIC_A|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)/.test(name));
+      reply(JSON.stringify({ rationale: [flag.env.ANTHROPIC_BASE_URL, ...spent].join(' '), score: 1 }));`,
+    ),
+    undefined,
+    batchIn({
+      ...process.env,
+      CLAUDE_CONFIG_DIR: folder.path,
+      ANTHROPIC_BASE_URL: 'http://pool',
+      ANTHROPIC_API_KEY: 'a-key-that-must-not-be-spent',
+      ANTHROPIC_AUTH_TOKEN: 'a-token-that-must-not-be-spent',
+      CLAUDE_CODE_OAUTH_TOKEN: 'a-login-that-must-not-be-spent',
+      CLAUDE_CODE_USE_BEDROCK: '1',
+      CLAUDE_CODE_USE_VERTEX: '1',
+      CLAUDE_CODE_USE_FOUNDRY: '1',
+    }),
+  );
+
+  const results = await send([{ id: 'a', prompt: '1' }]);
+
+  // Claude Code takes this flag before the user's settings and the environment.
+  assert.deepEqual(
+    results.map((result) => result.status === 'succeeded' && result.output),
+    [{ rationale: 'https://api.anthropic.com', score: 1 }],
+  );
+});
+
+test('no job starts unless the record of the login says that paid extra usage is off, and the next send is free to start', async () => {
+  /** Why a send was refused, what it left in the folder, and how the next one ends. */
+  const refusal = async (record: string | undefined) => {
+    await using folder = await new TemporaryFiles().directory('judge-');
+    const path = join(folder.path, '.claude.json');
+    if (record !== undefined) writeFileSync(path, record);
+    const send = judgeBatch(
+      folder.path,
+      await standInHost(folder.path, `reply('{"rationale":"","score":1}');`),
+      undefined,
+      batchIn({ ...process.env, CLAUDE_CONFIG_DIR: folder.path }),
+    );
+    const requests = [{ id: 'a', prompt: '1' }];
+
+    const [refused] = await Promise.allSettled([send(requests)]);
+    const left = ['asked.txt', 'jobs', 'judge.batch.json'].filter((name) =>
+      existsSync(join(folder.path, name)),
+    );
+    writeFileSync(path, EXTRA_USAGE_OFF);
+    const [next] = await send(requests);
+    return {
+      why:
+        refused.status === 'rejected' &&
+        String(refused.reason).replace(path, '<record>'),
+      left,
+      next: next?.status,
+    };
+  };
+  const refusedFor = (why: string) => ({
+    why: `ModelCallError: ${why}`,
+    left: [],
+    next: 'succeeded',
+  });
+  const unknown = (why: string) =>
+    refusedFor(
+      `Cannot tell whether the Claude login of this machine has paid extra usage on: <record> ${why}. Sign in with "claude auth login".`,
+    );
+
+  assert.deepEqual(
+    {
+      on: await refusal(EXTRA_USAGE_ON),
+      missing: await refusal(undefined),
+      broken: await refusal('person@example.com'),
+      signedOut: await refusal('{}'),
+    },
+    {
+      on: refusedFor(
+        'The Claude login of this machine has paid extra usage on (<record>): a run past the plan limit would be billed. Switch it off at https://claude.ai/settings/usage, then sign in again with "claude auth login".',
+      ),
+      missing: unknown('is missing'),
+      broken: unknown('is not JSON'),
+      signedOut: unknown('does not say'),
+    },
+  );
+});
+
+test('a host that ended is not started again once extra usage is on, and its job goes on when it is off', async () => {
+  await using folder = await new TemporaryFiles().directory('judge-', {
+    files: { '.claude.json': EXTRA_USAGE_OFF },
+  });
+  const record = join(folder.path, '.claude.json');
+  const ended = JSON.stringify(join(folder.path, 'ended'));
+  const send = judgeBatch(
+    folder.path,
+    await standInHost(
+      folder.path,
+      `if (id === 'second' && !existsSync(${ended})) {
+        writeFileSync(${ended}, '');
+        writeFileSync(${JSON.stringify(record)}, ${JSON.stringify(EXTRA_USAGE_ON)});
+        process.exit(1);
+      }
+      reply('{"rationale":"","score":1}');`,
+    ),
+    undefined,
+    batchIn({ ...process.env, CLAUDE_CONFIG_DIR: folder.path }),
+  );
+  const requests = [
+    { id: 'first', prompt: '1' },
+    { id: 'second', prompt: '2' },
+  ];
+
+  await assert.rejects(send(requests), /has paid extra usage on/);
+  assert.equal(
+    await readFile(join(folder.path, 'asked.txt'), 'utf8'),
+    'host\nfirst\n',
+  );
+  writeFileSync(record, EXTRA_USAGE_OFF);
+  const results = await send(requests);
+
+  assert.deepEqual(
+    results.map(({ id, status }) => [id, status]),
+    [
+      ['first', 'succeeded'],
+      ['second', 'succeeded'],
+    ],
+  );
+  assert.equal(
+    await readFile(join(folder.path, 'asked.txt'), 'utf8'),
+    'host\nfirst\nhost\nsecond\n',
+  );
 });

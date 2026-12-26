@@ -18,6 +18,7 @@ import { TemporaryFiles, isErrno } from '@zukhruf/fs';
 import { Output } from 'ai';
 import { z } from 'zod';
 
+import { ClaudeCodeBatch } from '../judges/claude-code-batch.ts';
 import { ClaudePlan } from '../judges/claude-plan.ts';
 
 /**
@@ -103,6 +104,14 @@ export const planOn = (
   env: NodeJS.ProcessEnv,
   clock: WallClock = globalThis,
 ): ClaudePlan => new PlanInTime({ env, clock });
+
+/** A `ClaudeCodeBatch` whose host gets the environment `env`. */
+export const batchIn = (env: NodeJS.ProcessEnv): typeof ClaudeCodeBatch =>
+  class extends ClaudeCodeBatch {
+    constructor(options: ConstructorParameters<typeof ClaudeCodeBatch>[0]) {
+      super({ ...options, env });
+    }
+  };
 
 function outcome(result: BatchResult): unknown {
   if (result.status !== 'succeeded') return result.error;

@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url';
 
 import type { BatchApi } from '@zukhruf/batch';
 import { FileLock, isErrno } from '@zukhruf/fs';
+import { LoadSettingError } from 'ai';
 import { z } from 'zod';
+
+import { OwnLogin } from './own-login.ts';
 
 type StartOptions = Parameters<BatchApi['doStartBatch']>[0];
 type StartResult = Awaited<ReturnType<BatchApi['doStartBatch']>>;
@@ -126,7 +129,8 @@ const recordedError = unanswered.transform(
 /**
  * A batch API whose batches run on this machine: each request is one
  * `$.model.complete` call of the mod in `judge-mod/`, so it spends the usage
- * limits of the Claude plan that Claude Code is signed in to, and no API key.
+ * limits of the plan of this machine's own Claude login, and no API key. No host
+ * starts unless the record of that login says that paid extra usage is off.
  *
  * A batch is a folder, and its id is the folder's name: `requests.jsonl`,
  * `job.json`, one file in `rows/` for each reply, `hosts.jsonl`, `host.log`,
@@ -142,20 +146,25 @@ export class ClaudeCodeBatch implements BatchApi {
   readonly supportedUrls = {};
   readonly #folder: string;
   readonly #host: readonly [string, ...string[]];
+  readonly #login: OwnLogin;
 
   /**
    * `folder` holds the folders of the batches. `host` is the program that
-   * answers the requests of the job that `EVAL_JUDGE_JOB` names.
+   * answers the requests of the job that `EVAL_JUDGE_JOB` names, and `env` its
+   * environment, less every credential but the login of this machine.
    */
   constructor({
     folder,
     host = CLAUDE_CODE,
+    env = process.env,
   }: {
     readonly folder: string;
     readonly host?: readonly [string, ...string[]];
+    readonly env?: NodeJS.ProcessEnv;
   }) {
     this.#folder = folder;
     this.#host = host;
+    this.#login = new OwnLogin(env);
   }
 
   async doStartBatch({ requests }: StartOptions): Promise<StartResult> {
@@ -167,6 +176,7 @@ export class ClaudeCodeBatch implements BatchApi {
       offset += length;
       return position;
     });
+    const claude = await this.#ownLogin();
 
     const batchId = randomUUID();
     const job = join(this.#folder, batchId);
@@ -176,7 +186,7 @@ export class ClaudeCodeBatch implements BatchApi {
       join(job, 'job.json'),
       JSON.stringify({ concurrency: CONCURRENCY, lines: positions }),
     );
-    await this.#startHost(job, 0);
+    await this.#startHost(job, 0, claude);
     return { batchId, status: 'pending', warnings: [] };
   }
 
@@ -230,11 +240,12 @@ export class ClaudeCodeBatch implements BatchApi {
         },
       };
     }
+    const claude = await this.#ownLogin();
     // The mod asks no request whose row has a file.
     for (const [index, item] of items.entries())
       if (item === undefined)
         await rm(this.#rowPath(job, index), { force: true });
-    await this.#startHost(job, rows.length);
+    await this.#startHost(job, rows.length, claude);
     return { status: 'pending', requestCounts };
   }
 
@@ -368,7 +379,23 @@ export class ClaudeCodeBatch implements BatchApi {
       .map((line): unknown => JSON.parse(line));
   }
 
-  async #startHost(job: string, rows: number) {
+  async #ownLogin() {
+    try {
+      return await this.#login.withoutExtraUsage();
+    } catch (error) {
+      // `ProviderBatch` takes this kind as proof that nothing started. After
+      // another one it keeps the start on file, and stops each later judge run.
+      throw new LoadSettingError({
+        message: Error.isError(error) ? error.message : String(error),
+      });
+    }
+  }
+
+  async #startHost(
+    job: string,
+    rows: number,
+    { args, env }: Awaited<ReturnType<OwnLogin['withoutExtraUsage']>>,
+  ) {
     const host = spawn(
       'sh',
       [
@@ -378,15 +405,17 @@ export class ClaudeCodeBatch implements BatchApi {
         new Date().toISOString(),
         String(rows),
         ...this.#host,
+        ...args,
       ],
       {
         cwd: this.#folder,
         detached: true,
         stdio: ['ignore', 'pipe', 'ignore'],
         env: {
-          ...process.env,
-          // Claude Code would spend the key instead of the plan.
-          ANTHROPIC_API_KEY: undefined,
+          ...env,
+          // Claude Code would spend this login instead, and no answer of `/cost`
+          // says which one it spends.
+          CLAUDE_CODE_OAUTH_TOKEN: undefined,
           EVAL_JUDGE_JOB: job,
         },
       },
