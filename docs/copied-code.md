@@ -126,14 +126,6 @@ It is no third copy of C24: there a query is a backlog item with its title, and 
 
 The copies exist because `Subset` takes a view of its own for each subset and no filter. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10457 holds the trigger, a third consumer: the next subset, `worked-twice`. capricious #10456 is the gap in `Subset`.
 
-## C28: the `stage` target of a dataset project
-
-Source: `apps/eval/dataset-builder/project.json`, the target `stage`: the address of the local hub, its token, `HF_HUB_DISABLE_XET` and `HUGGINGFACE_CO_STAGING` at 0. Copy: the target `stage` of the same private repo's dataset project.
-
-The same parts: the four variables and their values, and the upload with the `hf` CLI. The different part: the source starts the hub from `compose.dev.yml`; the copy only checks that the hub answers, since one hub serves both repositories.
-
-Interim rule: a change of the port, the token or a pinned variable goes into both targets. `docker compose down -v` here also deletes the draft of the copy, which only its own `stage` uploads again.
-
 ## C29: the phrases that say an item ended in another item
 
 Source: `apps/eval/dataset-builder/src/silver/duplicate-notes.ts` (the view `silver_duplicate_notes`). Copy: `apps/cli/src/cli/ended-in-note.ts` (`itemEndedIn`), made 2026-12-25 for #9808.
