@@ -194,10 +194,9 @@ class PlanLimit {
  * A plan or rate limit is waited out, for the length of the plan's session
  * window, and stderr says when a wait of minutes starts and ends. A fault of
  * one request is an `APICallError`, which the AI SDK retries when it can clear.
- * On the SDK's first try, whose error it does not wrap in a `RetryError`, a paid
- * reply that is unfit is a `NoObjectGeneratedError` with its usage, and a fault
- * that a person must clear is a plain `Error`, on which `LocalBatch` stops the
- * whole send.
+ * A paid reply that is unfit is a `NoObjectGeneratedError` with its usage, and a
+ * fault that a person must clear is a plain `Error`, on which `LocalBatch` stops
+ * the whole send.
  */
 export class ClaudePlan implements LanguageModelProvider, AsyncDisposable {
   readonly #clock: WallClock;

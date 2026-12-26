@@ -3,8 +3,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import baseConfig, { modernNodeRecommended } from '../../../eslint.config.mjs';
 
 export default defineConfig(
-  // Projects of their own: a mod runs in Claude Code, not on Node.
-  globalIgnores(['judge-mod/', 'plan-mod/']),
+  // A project of its own: a mod runs in Claude Code, not on Node.
+  globalIgnores(['plan-mod/']),
   ...baseConfig,
   {
     files: ['**/*.ts'],

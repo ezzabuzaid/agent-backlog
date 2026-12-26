@@ -1,10 +1,8 @@
-import { fileURLToPath } from 'node:url';
-
 import { RubricJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
-import { Route, WaitForEnd } from '@zukhruf/batch';
+import { LocalBatch } from '@zukhruf/batch';
 
-import { ClaudeCodeBatch } from './claude-code-batch.ts';
+import { ClaudePlan } from './claude-plan.ts';
 
 // Asks whether two tickets, each as it was filed, are duplicates. A judge run
 // spends the usage limits of the Claude plans and needs Ezz's go each time
@@ -32,17 +30,13 @@ Ticket A: {query}
 Ticket B: {passage}`,
     grades: [0, 1],
   }),
-  sending: new WaitForEnd(
-    new Route({
-      api: new ClaudeCodeBatch({
-        folder: fileURLToPath(
-          new URL('../../output/judge-jobs/', import.meta.url),
-        ),
-      }),
-      model: 'claude-sonnet-5-6',
-      providerOptions: { anthropic: { effort: 'low' } },
-    }),
-  ),
+  sending: new LocalBatch({
+    provider: new ClaudePlan({ env: process.env, clock: globalThis }),
+    model: 'claude-sonnet-5-6',
+    providerOptions: { anthropic: { effort: 'low' } },
+    concurrency: 8,
+    maxRetries: 10,
+  }),
   // `$.model.complete` takes no temperature and no seed.
   sampling: { kind: 'fixed' },
   // The reply is { "rationale": "…", "score": n }.
