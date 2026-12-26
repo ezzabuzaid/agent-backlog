@@ -28,6 +28,7 @@ export default new View({
   // The command that filed an item is the last one that holds its title before
   // the item exists. Only the ten-minute slot of the filing and the one before
   // are read, since to search every command for every title takes too long.
+  // Only an item that neither recorded nor unchanged proves needs its command.
   // A shell escapes " ` $ and \ in a double-quoted text, so those are undone.
   // An escaped " is char(1) in typed, so that it cannot pass for the quote that
   // closes the description.
@@ -40,8 +41,7 @@ export default new View({
         SELECT
           at_ms,
           at_ms / 600000 AS slot,
-          typed,
-          replace(typed, char(1), '"') AS command
+          typed
         FROM (
           SELECT
             CAST(unixepoch(timestamp, 'subsec') * 1000 AS INTEGER) AS at_ms,
@@ -51,13 +51,15 @@ export default new View({
         )
       ),
       filings AS MATERIALIZED (
-        SELECT item.id AS item_id, max(command.at_ms), command.typed, command.command
+        SELECT item.id AS item_id, max(command.at_ms), command.typed, replace(command.typed, char(1), '"') AS command
         FROM "${backlogItems.name}" AS item
         JOIN (VALUES (0), (1)) AS earlier
         JOIN commands AS command
           ON command.slot = item.created_at_ms / 600000 - earlier.column1
           AND command.at_ms <= item.created_at_ms
-          AND instr(command.command, item.title) > 0
+          AND instr(replace(command.typed, char(1), '"'), item.title) > 0
+        WHERE item.updated_at_ms <> item.created_at_ms
+          AND item.id NOT IN (SELECT item_id FROM "${filedItems.name}")
         GROUP BY item.id
       ),
       lines(item_id, line, rest, ends_at) AS (

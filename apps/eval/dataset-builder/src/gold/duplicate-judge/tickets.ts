@@ -14,6 +14,7 @@ const roles = new GroupRoles({ ...duplicatesSides, groups: duplicateGroups });
 // A rule and not a View, since SQLite has no sha256, and the draw needs the
 // side before the build gives it. It keeps the texts too: silver_filed_tickets
 // searches every recorded command on each read.
+// The form of whole is copied to ../duplicates/filed-texts.ts. A fix goes to both.
 export default new ComputedDataset({
   into: destination,
   name: 'gold_duplicate_judge_tickets',
