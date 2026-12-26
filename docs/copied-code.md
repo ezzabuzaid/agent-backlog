@@ -112,7 +112,13 @@ Interim rule: until zukhruf #9642 closes, make each change of a layout block in 
 
 Source: `apps/eval/dataset-builder/src/gold/duplicates/queries.ts` and `qrels.ts`, the views of the subset `duplicate`. Copies: `merged-later-queries.ts` and `merged-later-qrels.ts` in the same folder, the views of the subset `merged-later`, made 2026-12-25 for #9550.
 
-The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `kind`, `merged` in place of `duplicate`, the name of the view, and the descriptions that name the subset or the kind.
+The same parts: the columns `_id`, `text`, `at` and `reason` of the queries with what each one holds, and the columns and the SQL of the qrels. A query is an item that asks, with its title, when it was filed and `reason`; an answer is a kept pair with grade 1.
+
+The different parts:
+
+- The filter on `kind`, `merged` in place of `duplicate`, the name of the view, and the descriptions that name the subset or the kind.
+- `queries.ts` has two more columns, `filed` and `proven`, the text for a judge from `gold_duplicates_filed_texts`. `merged-later-queries.ts` has no text for a judge.
+- The SQL of the queries has another shape. `queries.ts` groups the pairs in a `WITH` clause and reads the two columns by subqueries, so that a read without them does not run the filed texts. `merged-later-queries.ts` joins the pairs to the items and groups the result.
 
 The copies exist because each subset needs its own queries and qrels: `Subset` takes views and no filter, and a draft stops on a query with no answer in its subset. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10338 holds the trigger, a third consumer.
 
@@ -146,4 +152,18 @@ Source: `apps/cli/src/cli/schema-migration.test.ts`, `SCHEMA_9_SQL` with the `SC
 
 The same parts: each table, index, view and trigger of the schema, and `user_version` 9. Both make the same 41 rows of `sqlite_schema`, but for white space. The different parts: the copy is a file that the `sqlite3` program reads, since a test of that project imports neither a database library nor a file; the source makes `item_events` as schema 8 had it, drops it and makes it again; and each test adds its own items.
 
-The copy exists because an item that the store of today files has a record of its text, so only an older store holds an item without one. Interim rule: a past schema does not change, so a difference between the two is a mistake; correct it in both files and name both in the commit. When the store no longer migrates from schema 9, delete both. The trigger is a third test that needs an older store: then the older schemas get one home.
+The copy exists because an item that the store of today files has a record of its text, so only an older store holds an item without one. Interim rule: a past schema does not change, so a difference between the two is a mistake; correct it in both files and name both in the commit. When the store no longer migrates from schema 9, delete both. The trigger is a third copy of the SQL of an older schema: then the older schemas get one home. A test that reads one of these two files adds no copy. Three tests use an older store: `schema-migration.test.ts` has the source in it, and `duplicate-judge.test.ts` and `filed-texts.test.ts` of `apps/eval/dataset-builder/test` both read `backlog-schema-9.sql`.
+
+## C31: the form of a whole ticket that a judge reads
+
+Source: `apps/eval/dataset-builder/src/gold/duplicate-judge/tickets.ts`, `heading` and `whole`. Copy: `apps/eval/dataset-builder/src/gold/duplicates/filed-texts.ts`, `heading` and `whole` in its SQL, made 2026-12-27 for #9550.
+
+The same part: the form. `Repository: ` and the name of the repository, an empty line, the title, an empty line, the text.
+
+The different parts:
+
+- The source is a rule in TypeScript, and the copy is SQL.
+- The `heading` of the source ends with the empty line; that of the copy does not.
+- The source gives each ticket this form with the title and the text of `silver_filed_tickets`, and `proven` beside it. The copy gives it only to a proven ticket. For the others it also holds the rules that choose the parts: a ticket that asks has no text, a title loses a note that ends another ticket, and a text of today ends before its first later note. A part that is empty is left out with its empty line.
+
+The copy exists because a gold dataset imports no other one, which ESLint checks. Interim rule: mirror every change of the form in both files and name both files in the commit. Backlog #11508 holds the trigger, a third consumer.
