@@ -18,7 +18,6 @@ import { TemporaryFiles, isErrno } from '@zukhruf/fs';
 import { Output } from 'ai';
 import { z } from 'zod';
 
-import { ClaudeCodeBatch } from '../judges/claude-code-batch.ts';
 import { ClaudePlan } from '../judges/claude-plan.ts';
 
 /**
@@ -104,14 +103,6 @@ export const planOn = (
   env: NodeJS.ProcessEnv,
   clock: WallClock = globalThis,
 ): ClaudePlan => new PlanInTime({ env, clock });
-
-/** A `ClaudeCodeBatch` whose host gets the environment `env`. */
-export const batchIn = (env: NodeJS.ProcessEnv): typeof ClaudeCodeBatch =>
-  class extends ClaudeCodeBatch {
-    constructor(options: ConstructorParameters<typeof ClaudeCodeBatch>[0]) {
-      super({ ...options, env });
-    }
-  };
 
 function outcome(result: BatchResult): unknown {
   if (result.status !== 'succeeded') return result.error;
@@ -209,8 +200,7 @@ const logLine = z.union([
 /**
  * A program named `claude`, first on the PATH of `env`. It talks to its caller
  * as Claude Code with the mod in `plan-mod/` does, and ends with its stdin
- * while `endsWithStdin`. The record of its login says that paid extra usage is
- * off.
+ * while `endsWithStdin`.
  *
  * `body` answers one request: it returns what the mod replies. It reads `ask`,
  * `times` (how often this prompt was asked, this time included) and `asked`
@@ -231,7 +221,6 @@ export async function standInClaude(body: string, start = '') {
     files: {
       'package.json': '{"type":"module"}',
       claude: program(id, body, start),
-      '.claude.json': '{"oauthAccount":{"hasExtraUsageEnabled":false}}',
     },
   });
   await chmod(join(folder.path, 'claude'), 0o755);
@@ -266,7 +255,6 @@ export async function standInClaude(body: string, start = '') {
       ANTHROPIC_API_KEY: 'a-key-that-must-not-be-spent',
       ANTHROPIC_AUTH_TOKEN: 'a-token-that-must-not-be-spent',
       ANTHROPIC_BASE_URL: 'http://pool',
-      CLAUDE_CONFIG_DIR: folder.path,
       CLAUDE_CODE_USE_BEDROCK: '1',
       CLAUDE_CODE_USE_VERTEX: '1',
       CLAUDE_CODE_USE_FOUNDRY: '1',

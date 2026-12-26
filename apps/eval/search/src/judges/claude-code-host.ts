@@ -24,8 +24,6 @@ import { TemporaryFiles, isErrno } from '@zukhruf/fs';
 import { Command, type Process } from '@zukhruf/process';
 import { z } from 'zod';
 
-import { OwnLogin } from './own-login.ts';
-
 // With an open stdin and no prompt, the session does only what its mod does.
 const SESSION = [
   '-p',
@@ -39,6 +37,15 @@ const SESSION = [
   '--plugin-dir',
   fileURLToPath(new URL('../../plan-mod/', import.meta.url)),
 ];
+
+// Claude Code would spend each of these in place of the plan login.
+const OTHER_CREDENTIALS = {
+  ANTHROPIC_API_KEY: undefined,
+  ANTHROPIC_AUTH_TOKEN: undefined,
+  CLAUDE_CODE_USE_BEDROCK: undefined,
+  CLAUDE_CODE_USE_VERTEX: undefined,
+  CLAUDE_CODE_USE_FOUNDRY: undefined,
+};
 
 const SILENCE_LIMIT = 60_000;
 // Claude Code ends a fetch of a mod after ten minutes.
@@ -79,15 +86,13 @@ type Call = { readonly id: string; readonly ask: unknown };
  * One Claude Code session, whose mod in `plan-mod/` fetches each request from a
  * socket here and posts the reply back. It starts at the first request and
  * ends with its disposal, or with this process, also when that is killed. An
- * idle session does not keep this process alive. It talks to Anthropic with
- * this machine's own login, and does not start unless the record of that login
- * says that paid extra usage is off. A session that spends another credential
- * than the plan login, or that asks for no request for a minute, is ended. One
- * that ended, or did not start, is not started again: each later request
- * rejects with the reason.
+ * idle session does not keep this process alive. A session that spends another
+ * credential than the plan login, or that asks for no request for a minute, is
+ * ended. One that ended is not started again: each later request rejects with
+ * the reason.
  */
 export class ClaudeCodeHost implements AsyncDisposable {
-  readonly #login: OwnLogin;
+  readonly #env: NodeJS.ProcessEnv;
   readonly #clock: Clock;
   readonly #resources = new AsyncDisposableStack();
   readonly #ended = new AbortController();
@@ -117,7 +122,7 @@ export class ClaudeCodeHost implements AsyncDisposable {
 
   /** `env` is the environment of the session, less every credential but the plan login. */
   constructor(env: NodeJS.ProcessEnv, clock: Clock) {
-    this.#login = new OwnLogin(env);
+    this.#env = env;
     this.#clock = clock;
   }
 
@@ -153,7 +158,6 @@ export class ClaudeCodeHost implements AsyncDisposable {
 
   async #start() {
     this.#ended.signal.throwIfAborted();
-    const { args, env } = await this.#login.withoutExtraUsage();
     // The folder is private to this user, so nobody else can connect. As the
     // working folder, it also keeps the settings of a project out.
     const folder = this.#resources.use(
@@ -174,9 +178,9 @@ export class ClaudeCodeHost implements AsyncDisposable {
     server.unref();
 
     const claude = this.#resources.use(
-      await new Command('claude', [...SESSION, ...args], {
+      await new Command('claude', SESSION, {
         cwd: folder.path,
-        env: { ...env, CLAUDE_PLAN_SOCKET: socket },
+        env: { ...this.#env, ...OTHER_CREDENTIALS, CLAUDE_PLAN_SOCKET: socket },
         clock: this.#clock,
       }).start({
         stdout: 'stream',

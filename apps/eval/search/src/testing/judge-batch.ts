@@ -1,4 +1,3 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -28,8 +27,7 @@ export class TwoCallers extends ClaudeCodeBatch {
 
 /**
  * Sends requests as `capricious judge` does, through `ProviderBatch`, to an
- * `Api` in `folder` whose host is the program `host`. The record of its login
- * says that paid extra usage is off.
+ * `Api` in `folder` whose host is the program `host`.
  */
 export function judgeBatch(
   folder: string,
@@ -37,20 +35,10 @@ export function judgeBatch(
   progress: (progress: BatchProgress) => void = () => undefined,
   Api = ClaudeCodeBatch,
 ) {
-  const login = join(folder, 'login');
-  mkdirSync(login);
-  writeFileSync(
-    join(login, '.claude.json'),
-    '{"oauthAccount":{"hasExtraUsageEnabled":false}}',
-  );
   const batch = new ProviderBatch({
     sending: new WaitForEnd(
       new Route({
-        api: new Api({
-          folder: join(folder, 'jobs'),
-          host,
-          env: { ...process.env, CLAUDE_CONFIG_DIR: login },
-        }),
+        api: new Api({ folder: join(folder, 'jobs'), host }),
         model: 'claude-haiku-5-5',
         providerOptions: { anthropic: { effort: 'low' } },
       }),
