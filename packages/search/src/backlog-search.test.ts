@@ -649,6 +649,47 @@ test('similar lists the items that hold a word when the model stays out of reach
   }
 });
 
+test('similar lists the items that hold a word when the answer of the model is not JSON', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    const table = backlog.create(repository, {
+      title: 'rename the user table',
+      kind: 'debt',
+      workType: 'internal',
+    });
+    const model = conceptModel();
+    const search = new BacklogSearch({
+      directory: folder.path,
+      repository: backlog,
+      model,
+      clock: globalThis,
+    });
+    await search.keywords('user', {});
+    model.doEmbed = async () => {
+      throw new APICallError({
+        message: 'Invalid JSON response',
+        url: 'http://127.0.0.1:8080/v1/embeddings',
+        requestBodyValues: {},
+        statusCode: 200,
+        responseBody: '<html>Bad gateway</html>',
+      });
+    };
+
+    const found = await search.similar(
+      'user is signed out unexpectedly',
+      {},
+      10,
+    );
+
+    assert.equal(found.found, 'by words');
+    assert.deepEqual(found.ids, [table.id]);
+    assert.match(found.warning.message, /Invalid JSON response/);
+  } finally {
+    backlog.close();
+  }
+});
+
 test('two searches at once both run and both see an item added before them', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);

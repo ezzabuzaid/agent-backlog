@@ -1,4 +1,9 @@
-import type { Filter, Retriever, StoredPassage } from '@zukhruf/retrieval';
+import type {
+  Filter,
+  RetrievalResult,
+  Retriever,
+  StoredPassage,
+} from '@zukhruf/retrieval';
 
 import type { BacklogFilters } from '@agent-backlog/backlog';
 
@@ -14,12 +19,18 @@ export class ItemRetriever {
     this.#passages = passages;
   }
 
-  /** The ids of at most `limit` items that pass the filters, best first. */
+  /**
+   * The ids of at most `limit` items that pass the filters, best first, and
+   * the retrievers of a fusion that could not answer, by name.
+   */
   async retrieve(
     text: string,
     filters: BacklogFilters,
     limit: number,
-  ): Promise<number[]> {
+  ): Promise<{
+    readonly ids: number[];
+    readonly failures: RetrievalResult['failures'];
+  }> {
     const metadata = {
       repository_id: filters.repositoryId,
       kind: filters.kind,
@@ -34,10 +45,13 @@ export class ItemRetriever {
           : [{ field: `metadata.${column}`, operator: '==', value }],
       ),
     };
-    const { passages } = await this.#passages.retrieve(text, {
+    const { passages, failures } = await this.#passages.retrieve(text, {
       filter,
       topK: limit,
     });
-    return passages.map(({ passage }) => Number(passage.source));
+    return {
+      ids: passages.map(({ passage }) => Number(passage.source)),
+      failures,
+    };
   }
 }

@@ -218,11 +218,12 @@ export class BacklogSearch {
         .prepare(`SELECT count(*) AS count FROM "${this.#contract.passages}"`)
         .get();
       if (!passages) throw new Error('Could not count the passages.');
-      return await new ItemRetriever(everyWord).retrieve(
+      const { ids } = await new ItemRetriever(everyWord).retrieve(
         words,
         filters,
         readNumber(passages, 'count'),
       );
+      return ids;
     } catch (error) {
       throw SearchIndexBusyError.from(error) ?? error;
     }
@@ -254,7 +255,7 @@ export class BacklogSearch {
       // Items with no vector at all leave no meaning half to fuse, so the answer
       // says 'by words', as it does when the model does not answer.
       if (missing > 0 && !this.#hasVectors(database)) {
-        const ids = await byWords.retrieve(text, filters, limit);
+        const { ids } = await byWords.retrieve(text, filters, limit);
         return {
           found: 'by words',
           ids,
@@ -263,27 +264,40 @@ export class BacklogSearch {
           ),
         };
       }
+      let failed: Error;
       try {
-        const ids = await byMeaningAndWords.retrieve(text, filters, limit);
-        return {
-          found: 'by meaning and words',
-          ids,
-          warning: missing > 0 ? new MissingVectorsWarning(missing) : undefined,
-        };
+        const { ids, failures } = await byMeaningAndWords.retrieve(
+          text,
+          filters,
+          limit,
+        );
+        const unavailable = failures.get('meaning');
+        if (unavailable === undefined) {
+          return {
+            found: 'by meaning and words',
+            ids,
+            warning:
+              missing > 0 ? new MissingVectorsWarning(missing) : undefined,
+          };
+        }
+        failed = unavailable;
       } catch (error) {
+        // The fusion still rejects with the AI SDK's own error for an answer
+        // that the SDK cannot read, such as a 200 whose body is not JSON.
         if (!APICallError.isInstance(error) && !RetryError.isInstance(error)) {
           throw error;
         }
-        const ids = await byWords.retrieve(text, filters, limit);
-        return {
-          found: 'by words',
-          ids,
-          warning: new KeywordsOnlyWarning(
-            `The embedding model did not answer, so these items hold a word of the text and none was found by meaning: ${error.message}`,
-            { cause: error },
-          ),
-        };
+        failed = error;
       }
+      const { ids } = await byWords.retrieve(text, filters, limit);
+      return {
+        found: 'by words',
+        ids,
+        warning: new KeywordsOnlyWarning(
+          `The embedding model did not answer, so these items hold a word of the text and none was found by meaning: ${failed.message}`,
+          { cause: failed },
+        ),
+      };
     } catch (error) {
       throw SearchIndexBusyError.from(error) ?? error;
     }
