@@ -32,7 +32,7 @@ test('a search by meaning finds the document when its index joined a build by wo
     corpus: new HeldCorpus(
       new Map([['kettle', { title: 'Kettle', text: 'boils water' }]]),
     ),
-    queries: new Map<string, string>(),
+    queries: new Map([['hot', 'something hot']]),
     ignoreIdenticalIds: false,
   });
   await using scope = new AsyncDisposableStack();
