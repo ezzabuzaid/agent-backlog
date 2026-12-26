@@ -180,6 +180,7 @@ import {
   Source,
   type SourceMessage,
   type Stream,
+  type Upstream,
 } from '@eltjs/elt';
 
 // Internal: one listing of the store for a read, so all streams cover the
