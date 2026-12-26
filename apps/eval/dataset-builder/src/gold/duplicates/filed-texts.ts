@@ -19,7 +19,7 @@ export default new View({
     query_text:
       'The ticket as the one that asks: the repository, the title and the text as filed when proven is 1, else the repository and the title without its note, as corpus_text says. A ticket whose title is all note has its repository alone.',
     corpus_text:
-      'The ticket as one that a search finds: the repository, the title and the text as filed, or their known opening. When neither is known, the title and the text are those of the corpus. When proven is 0, the title ends before a note that ends another ticket and that opens the title, or that closes it after a punctuation mark; "same ask as #12" is such a note too. A title that is all note is left out, and the text stays. When source is unproven, the text ends before its first line that is dated, that is closing or that ends another ticket, or before a dated status inside an earlier line. The marks of a list, a quote or a heading in front of a line do not count. A line is dated when it opens with a date after at most two words. It is closing when it opens with closed, done, fixed, shipped, resolved, duplicate, superseded, merged, folded or consolidated. It ends another ticket when one of these words stands right before the number of a ticket, or with one short word between them, such as "merged from #12"; in a title, the name of a repository can follow that word. A dated status is a status word with a date after it and at most one word between them, such as "CLOSED 2026-11-13" or "DECIDED: User 2026-11-21". The status words are the ten closing words, in capitals or with a first capital, and the labels of a note in capitals, such as NOTE, RULING and STATUS, with Update and Progress.',
+      'The ticket as one that a search finds: the repository, the title and the text as filed, or their known opening. When neither is known, the title and the text are those of the corpus. When proven is 0, the title ends before a note that ends another ticket and that opens the title, or that closes it after a punctuation mark; "same ask as #12" is such a note too. A title that is all note is left out, and the text stays. When source is unproven, the text ends before its first line that is dated, that is closing or that ends another ticket, or before a dated status inside an earlier line. The marks of a list, a quote or a heading in front of a line do not count. A line is dated when it opens with a date after at most two words. It is closing when it opens with closed, done, fixed, shipped, resolved, duplicate, superseded, merged, folded or consolidated. It ends another ticket when one of these words stands right before the number of a ticket, or with one short word between them, such as "merged from #12"; in a title, the name of a repository can follow that word. A dated status is a status word with a date after it and at most one word between them, such as "CLOSED 2026-11-13" or "DECIDED: User 2026-11-21". The status words are the ten closing words, in capitals or with a first capital, and the labels of a note in capitals, such as NOTE, RULING and STATUS, with Update and Progress. Words of capital letters alone that stand right before it are the heading of the note and go too, when they open the line or follow a full stop, an exclamation mark or a question mark, such as "ROOT CAUSE" in "It fails. ROOT CAUSE CONFIRMED 2026-10-09".',
   },
   // instr passes only a line that can match, since GLOB with a * in front
   // takes most of the time of a read.
@@ -227,11 +227,13 @@ export default new View({
         FROM mentions
         WHERE stop > 0
       ),
-      dated_statuses AS MATERIALIZED (
+      dated_statuses AS (
         SELECT
           item_id,
           place,
-          rtrim(before, ' ([{*_-–—:;,|') AS kept,
+          before,
+          rtrim(before, ' ([{*_-–—:;,|') AS without_note,
+          rtrim(rtrim(before, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ '), ' ([{*_-–—:;,|') AS without_heading,
           row_number() OVER (PARTITION BY item_id ORDER BY place, length(before)) AS nth
         FROM after_status
         JOIN dates
@@ -241,6 +243,19 @@ export default new View({
             from_next GLOB day
             OR substr(from_next, instr(from_next, ' ') + 1) GLOB day
           )
+      ),
+      noted AS MATERIALIZED (
+        SELECT
+          item_id,
+          place,
+          iif(
+            without_heading = ''
+              OR substr(before, length(without_heading), 2) GLOB '[.!?][^A-Z]',
+            without_heading,
+            without_note
+          ) AS kept
+        FROM dated_statuses
+        WHERE nth = 1
       ),
       kept AS MATERIALIZED (
         SELECT
@@ -254,7 +269,7 @@ export default new View({
           ) AS text
         FROM lines
         LEFT JOIN ends ON ends.item_id = lines.item_id
-        LEFT JOIN dated_statuses AS noted ON noted.item_id = lines.item_id AND nth = 1
+        LEFT JOIN noted ON noted.item_id = lines.item_id
         WHERE (ends.place IS NULL OR lines.place < ends.place)
           AND (noted.place IS NULL OR lines.place <= noted.place)
         GROUP BY lines.item_id

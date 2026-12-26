@@ -86,8 +86,27 @@ const endings = [
   ' NOTE 2026-12-21: it runs.\nIt was CLOSED 2026-12-22.',
   ' CLOSED 2026-12-21: it runs.\nShipped: it runs.',
   '\nShipped: it runs.\nIt was CLOSED 2026-12-21.',
+  ' ROOT CAUSE CONFIRMED 2026-12-21: it runs.',
+  ' FIX LANDED 2026-12-21: it runs.',
+  ' PART A DONE 2026-12-21: it runs.',
+  ' **ROOT CAUSE CONFIRMED 2026-12-21: it runs.**',
+  '\nBACK IN LAUNCH SCOPE 2026-12-21: it runs.',
+  '\n- BACK IN LAUNCH SCOPE 2026-12-21: it runs.',
 ];
-const firstEnding = 20;
+const firstEnding = 30;
+
+// The words before a dated status, and what stays of them.
+const headings = [
+  ['Does it run? FIX LANDED', 'Does it run?'],
+  ['It stopped! FIX LANDED', 'It stopped!'],
+  ['It breaks the CLI DONE', 'It breaks the CLI'],
+  ['It stopped — DONE', 'It stopped'],
+  ['It stopped — FIX LANDED', 'It stopped — FIX'],
+  ['It reads export.CSV DONE', 'It reads export.CSV'],
+  ['It stopped. STEP 1 DONE', 'It stopped. STEP 1'],
+  ['It stopped. Fix LANDED', 'It stopped. Fix'],
+] as const;
+const firstHeading = 17;
 
 // Filed before the backlog kept the text of a filing, so what proves one is
 // that nothing changed since, or the command that filed it.
@@ -192,6 +211,12 @@ const oldTickets = [
     description: 'It is not DONE yet. DONE 2026-12-21: it runs.',
     changed: true,
   },
+  ...headings.map(([words], index) => ({
+    id: firstHeading + index,
+    title: 'Fix the export',
+    description: `${words} 2026-12-21: it runs.`,
+    changed: true,
+  })),
   ...endings.map((ending, index) => ({
     id: firstEnding + index,
     title: 'Fix the import',
@@ -502,6 +527,12 @@ test('the text of a ticket for a judge', async (t) => {
           filed: text('Read the log again', 'It is not DONE yet.'),
           proven: false,
         },
+        ...Object.fromEntries(
+          headings.map(([, kept], index) => [
+            firstHeading + index,
+            { filed: text('Fix the export', kept), proven: false },
+          ]),
+        ),
         ...Object.fromEntries(
           endings.map((_, index) => [
             firstEnding + index,
