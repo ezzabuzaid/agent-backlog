@@ -16,7 +16,7 @@ Any work on an evaluation dataset (`apps/eval/dataset-builder`, `packages/coding
 
 ## elt code
 
-An app on `@eltjs/elt` has one file for each `Connection`, which default-exports it, and a `pipeline.ts` that default-exports `new Pipeline`. Each step writes its own `new Copy(stream, target, { id, syncMode, destinationSyncMode })`. No function wraps `Copy`, `Connection` or `Pipeline` (Ezz, 2026-12-22; zukhruf #9642 will lint it). Copy the shape of `apps/eval/dataset-builder/src`.
+An app on `@eltjs/elt` has one file for each `Connection`, which default-exports it, and a `pipeline.ts` that default-exports `new Pipeline`. A dataset project has no `pipeline.ts`: `capricious-datasets build` makes the pipeline from its files (#11228). Each step writes its own `new Copy(stream, target, { id, syncMode, destinationSyncMode })`. No function wraps `Copy`, `Connection` or `Pipeline` (Ezz, 2026-12-22; zukhruf #9642 will lint it). Copy the shape of `apps/eval/dataset-builder/src`.
 
 ## Live checkout
 

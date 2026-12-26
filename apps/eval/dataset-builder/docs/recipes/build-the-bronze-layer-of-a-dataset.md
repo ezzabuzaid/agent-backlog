@@ -15,8 +15,8 @@
 2. Put every layer in one file, `warehouse.sqlite`: bronze's copies are its `raw_*` tables, and silver and gold its `silver_*` and `gold_*` tables ([docs/dataset-framework.md](../../../../../docs/dataset-framework.md), ruling of 2026-12-21). `destination.ts` builds the one `SQLiteDestination` of that file.
 3. Write one file for each origin of rows, and default-export its `Connection`: a `CodingAgentSessionsSource` for the sessions, a `SQLiteSource` for an app's database. The working examples are [coding-agent-sessions.ts](../../src/bronze/coding-agent-sessions.ts) and [agent-backlog.ts](../../src/bronze/agent-backlog.ts).
 4. Write each step as its own `new Copy` into a table of the stream's name. A stream with a key gets `syncMode: 'incremental'`, `destinationSyncMode: 'append_dedup'` and an `id`, which names its checkpoint. A stream with no key takes `Copy`'s own defaults, a full read that overwrites. Do not wrap `Copy`, `Connection` or `Pipeline` in a function (Ezz, 2026-12-22).
-5. Default-export the `Pipeline` from `pipeline.ts`. It discovers the streams of each source at the start of each run, so a `Copy` needs only the name of its stream.
-6. In the script that runs it, apply `warehouse` to the file with `{ rows: 'keep' }` first, then call `pipeline.run()` on each build. Keep the same file: it holds the state of each copy.
+5. Write no `Pipeline` in the project: `capricious-datasets build` makes it from the files of `src/`, once the project has a dataset in `src/gold/`. It applies `warehouse` to the file with `{ rows: 'keep' }`, discovers the streams of each source, so a `Copy` needs only the name of its stream, and runs each copy. Keep the same file: it holds the state of each copy.
+6. To run bronze alone, before there is a dataset, write a `Pipeline` by hand in a scratch folder, as the program below does.
 
 ## The program
 

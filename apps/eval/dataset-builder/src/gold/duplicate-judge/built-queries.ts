@@ -13,11 +13,10 @@ export default new View({
     _id: 'The query_id of the pair.',
     text: 'The query of the pair.',
     at: 'The filed_at of the pair.',
-    kept: '1 when the pair is published, else 0.',
-    reason: 'Why the pair is not published; NULL when kept.',
+    reason: 'Why the pair is not published; NULL when it is.',
   },
   sql: `
-      SELECT query_id AS _id, query AS text, filed_at AS at, kept, reason
+      SELECT query_id AS _id, query AS text, filed_at AS at, reason
       FROM "${builtPairs.name}"
     `,
 });

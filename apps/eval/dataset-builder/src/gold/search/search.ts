@@ -40,7 +40,4 @@ export default new DatasetBuilder({
     }),
   ],
   repo: 'ezzabuzaid/agent-backlog-search',
-  releases: 'releases/agent-backlog-search',
-  card: { prose: 'src/gold/search/card.md' },
-  output: 'output/agent-backlog-search',
 });

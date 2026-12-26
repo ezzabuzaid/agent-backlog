@@ -9,9 +9,11 @@
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "envFile": "{workspaceRoot}/.env",
         "cwd": "{projectRoot}",
-        "command": "node --conditions=@agent-backlog/source src/refresh.ts && node --conditions=@agent-backlog/source src/draft.ts"
+        "env": {
+          "NODE_OPTIONS": "--conditions=@agent-backlog/source"
+        },
+        "command": "capricious-datasets build"
       }
     },
     "stage": {

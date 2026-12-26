@@ -13,8 +13,7 @@ export default new View({
     _id: 'The search_id of the search.',
     text: 'The query of the search, as the agent wrote it.',
     at: 'When the agent wrote the step of the search, in UTC.',
-    kept: '1 when the query is published, else 0; every search is kept.',
-    reason: 'Why the query is not published; NULL when kept.',
+    reason: 'NULL: every search is published.',
     project: 'The project the search was run in; NULL when not known.',
     automated:
       '1 when an automated session ran the search, 0 when a person typed in it; NULL when not known.',
@@ -24,7 +23,6 @@ export default new View({
         search.search_id AS _id,
         search.query AS text,
         search.at,
-        1 AS kept,
         NULL AS reason,
         session.project,
         session.automated

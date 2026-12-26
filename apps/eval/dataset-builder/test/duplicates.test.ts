@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -189,11 +189,9 @@ test('the published duplicates of items that the backlog recorded as completed i
       'releases/agent-backlog-search/.gitkeep': '',
       'releases/agent-backlog-duplicates/.gitkeep': '',
       'releases/agent-backlog-duplicate-judge/.gitkeep': '',
-      'src/gold/search/card.md': '# The searches\n',
-      'src/gold/duplicates/card.md': '# The duplicates\n',
-      'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   await writeSearch(home.path);
   const changeBacklog = (change: (store: BacklogRepository) => void) => {
     const store = new BacklogRepository(join(home.path, '.agent-backlog'));
@@ -203,33 +201,20 @@ test('the published duplicates of items that the backlog recorded as completed i
       store.close();
     }
   };
-  const run = (script: string) =>
-    new Command(
-      process.execPath,
-      [
-        '--conditions=@agent-backlog/source',
-        join(import.meta.dirname, '../src', script),
-      ],
-      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
-    ).run();
   const publishedPairs = async () => {
-    const refresh = await run('refresh.ts');
-    assert.equal(refresh.exitCode, 0, refresh.output);
-    const draft = await run('draft.ts');
-    assert.equal(draft.exitCode, 0, draft.output);
-    assert.deepEqual(
-      Array.from(
-        draft.stdout.matchAll(
-          /^agent-backlog-duplicates (\S+ \S+): [1-9]\d* queries$/gm,
-        ),
-        ([, side]) => side,
-      ),
-      [
-        'duplicate dev',
-        'duplicate test',
-        'merged-later dev',
-        'merged-later test',
-      ],
+    const build = await new Command('capricious-datasets', ['build'], {
+      cwd: home.path,
+      env: {
+        HOME: home.path,
+        PATH: process.env.PATH,
+        NODE_OPTIONS: '--conditions=@agent-backlog/source',
+      },
+      clock: globalThis,
+    }).run();
+    assert.equal(build.exitCode, 0, build.output);
+    assert.match(
+      build.stdout,
+      /^agent-backlog-duplicates\n {2}duplicate: dev [1-9]\d*, test [1-9]\d*\n {2}merged-later: dev [1-9]\d*, test [1-9]\d*$/m,
     );
     const splits = await Promise.all(
       ['duplicate', 'merged-later'].flatMap((subset) =>
@@ -384,11 +369,9 @@ test('the published duplicates', async (t) => {
       'releases/agent-backlog-search/.gitkeep': '',
       'releases/agent-backlog-duplicates/.gitkeep': '',
       'releases/agent-backlog-duplicate-judge/.gitkeep': '',
-      'src/gold/search/card.md': '# The searches\n',
-      'src/gold/duplicates/card.md': '# The duplicates\n',
-      'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   await writeSearch(home.path);
   const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   const filed: ReturnType<typeof store.create>[] = [];
@@ -416,19 +399,16 @@ test('the published duplicates', async (t) => {
     store.close();
   }
 
-  const run = (script: string) =>
-    new Command(
-      process.execPath,
-      [
-        '--conditions=@agent-backlog/source',
-        join(import.meta.dirname, '../src', script),
-      ],
-      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
-    ).run();
-  const refresh = await run('refresh.ts');
-  assert.equal(refresh.exitCode, 0, refresh.output);
-  const draft = await run('draft.ts');
-  assert.equal(draft.exitCode, 0, draft.output);
+  const build = await new Command('capricious-datasets', ['build'], {
+    cwd: home.path,
+    env: {
+      HOME: home.path,
+      PATH: process.env.PATH,
+      NODE_OPTIONS: '--conditions=@agent-backlog/source',
+    },
+    clock: globalThis,
+  }).run();
+  assert.equal(build.exitCode, 0, build.output);
 
   const folder = join(home.path, 'output/agent-backlog-duplicates');
   const splits = await Promise.all(

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -273,11 +273,9 @@ test('the published searches', async (t) => {
       'releases/agent-backlog-search/.gitkeep': '',
       'releases/agent-backlog-duplicates/.gitkeep': '',
       'releases/agent-backlog-duplicate-judge/.gitkeep': '',
-      'src/gold/search/card.md': '# The searches\n',
-      'src/gold/duplicates/card.md': '# The duplicates\n',
-      'src/gold/duplicate-judge/card.md': '# The pairs\n',
     },
   });
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   const transcripts = join(home.path, '.claude/projects/-work');
   await mkdir(transcripts, { recursive: true });
   const modified = new Date(Date.now() - 86_400_000);
@@ -306,19 +304,16 @@ test('the published searches', async (t) => {
     store.close();
   }
 
-  const run = (script: string) =>
-    new Command(
-      process.execPath,
-      [
-        '--conditions=@agent-backlog/source',
-        join(import.meta.dirname, '../src', script),
-      ],
-      { cwd: home.path, env: { HOME: home.path }, clock: globalThis },
-    ).run();
-  const refresh = await run('refresh.ts');
-  assert.equal(refresh.exitCode, 0, refresh.output);
-  const draft = await run('draft.ts');
-  assert.equal(draft.exitCode, 0, draft.output);
+  const build = await new Command('capricious-datasets', ['build'], {
+    cwd: home.path,
+    env: {
+      HOME: home.path,
+      PATH: process.env.PATH,
+      NODE_OPTIONS: '--conditions=@agent-backlog/source',
+    },
+    clock: globalThis,
+  }).run();
+  assert.equal(build.exitCode, 0, build.output);
 
   const folder = new DirFileSystem(
     join(home.path, 'output/agent-backlog-search'),

@@ -39,7 +39,4 @@ export default new DatasetBuilder({
     }),
   ],
   repo: 'ezzabuzaid/agent-backlog-duplicate-judge',
-  releases: 'releases/agent-backlog-duplicate-judge',
-  card: { prose: 'src/gold/duplicate-judge/card.md' },
-  output: 'output/agent-backlog-duplicate-judge',
 });

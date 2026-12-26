@@ -42,7 +42,4 @@ export default new DatasetBuilder({
     }),
   ],
   repo: 'ezzabuzaid/agent-backlog-duplicates',
-  releases: 'releases/agent-backlog-duplicates',
-  card: { prose: 'src/gold/duplicates/card.md' },
-  output: 'output/agent-backlog-duplicates',
 });

@@ -112,7 +112,7 @@ Interim rule: until zukhruf #9642 closes, make each change of a layout block in 
 
 Source: `apps/eval/dataset-builder/src/gold/duplicates/queries.ts` and `qrels.ts`, the views of the subset `duplicate`. Copies: `merged-later-queries.ts` and `merged-later-qrels.ts` in the same folder, the views of the subset `merged-later`, made 2026-12-25 for #9550.
 
-The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed, `kept` and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `kind`, `merged` in place of `duplicate`, the name of the view, and the descriptions that name the subset or the kind.
+The same parts: the columns and the SQL. A query is an item that asks, with its title, when it was filed and `reason`; an answer is a kept pair with grade 1. The different parts: the filter on `kind`, `merged` in place of `duplicate`, the name of the view, and the descriptions that name the subset or the kind.
 
 The copies exist because each subset needs its own queries and qrels: `Subset` takes views and no filter, and a draft stops on a query with no answer in its subset. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10338 holds the trigger, a third consumer.
 
@@ -133,14 +133,6 @@ The same parts: the columns and the SQL, which renames the columns of a pairs ta
 It is no third copy of C24: there a query is a backlog item with its title, and the view joins, groups and dates the pairs of `silver_duplicate_pairs`; here a query is one pair, and its table holds every column already.
 
 The copies exist because `Subset` takes a view of its own for each subset and no filter. Interim rule: mirror every fix in both copies and name both files in the commit. Backlog #10457 holds the trigger, a third consumer: the next subset, `worked-twice`. capricious #10456 is the gap in `Subset`.
-
-## C27: the printed lines of a release lock
-
-Source: `apps/eval/dataset-builder/src/draft.ts`, the lines that a build prints of its `ReleaseLock` (the splits, the left-out counts, the checks, the digest). Copy: the draft script of the dataset project of a private repo, the one that holds the copy of C23, taken on 2026-12-25.
-
-The same parts: which fields of the lock are printed and in which order, and that a refused build prints the name of each failing check and exits with a failure. The different part: the datasets that each script builds.
-
-The copies exist because each project has its own draft script over `@capricious/datasets`, which prints nothing. Interim rule: make each change of those lines in both scripts. The trigger is a third project that prints a lock; then the lines belong in the package.
 
 ## C28: the `stage` target of a dataset project
 

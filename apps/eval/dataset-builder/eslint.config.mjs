@@ -184,8 +184,8 @@ export default defineConfig(
       ],
     },
   },
-  // A test is a black box (Ezz, 2026-12-24): it runs src/refresh.ts and
-  // src/draft.ts and reads what a user sees.
+  // A test is a black box (Ezz, 2026-12-24): it runs the command of the target
+  // draft over src and reads what a user sees.
   {
     files: ['test/**/*.ts'],
     rules: {
@@ -196,7 +196,7 @@ export default defineConfig(
             {
               regex: String.raw`^\.`,
               message:
-                'A test is a black box: it runs the scripts of src and imports no file of the project.',
+                'A test is a black box: it runs the command over src and imports no file of the project.',
             },
             {
               group: ['node:sqlite', '@zukhruf/sqlite-open', '@eltjs/*'],

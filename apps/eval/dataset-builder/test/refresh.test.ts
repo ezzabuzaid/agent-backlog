@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdir, stat, utimes, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -75,18 +82,26 @@ function transcript(timestamp: string, calls: readonly Bash[]): string {
   return entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
 }
 
-// The lines that the script prints, without its last one, the path of the file.
+// The lines of the refresh, between the count of the declarations and that of
+// the datasets. No home here has a releases folder, so each dataset is refused
+// after the refresh.
 async function runRefresh(home: string): Promise<string[]> {
-  const { exitCode, stdout, output } = await new Command(
-    process.execPath,
-    [
-      '--conditions=@agent-backlog/source',
-      join(import.meta.dirname, '../src/refresh.ts'),
-    ],
-    { cwd: home, env: { HOME: home }, clock: globalThis },
+  const { stdout, output } = await new Command(
+    'capricious-datasets',
+    ['build'],
+    {
+      cwd: home,
+      env: {
+        HOME: home,
+        PATH: process.env.PATH,
+        NODE_OPTIONS: '--conditions=@agent-backlog/source',
+      },
+      clock: globalThis,
+    },
   ).run();
-  assert.equal(exitCode, 0, output);
-  return stdout.trimEnd().split('\n').slice(0, -1);
+  const lines = stdout.trimEnd().split('\n');
+  assert.equal(lines.at(-1), '0 built, 3 failed', output);
+  return lines.slice(1, -1);
 }
 
 // The store dates each write by the clock of SQLite, which a test cannot set, and
@@ -102,8 +117,9 @@ async function changeLater(
     await setImmediate(undefined, { signal });
 }
 
-test('a run prints what each copy wrote and the rows of each table, and a second run with nothing new writes only the events, which it copies in full', async () => {
+test('a run prints what each copy wrote and what each rule made, and a second run with nothing new writes only the events, which it copies in full', async () => {
   await using home = await new TemporaryFiles().directory('refresh-');
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   const transcripts = join(home.path, '.claude/projects/-work');
   await mkdir(transcripts, { recursive: true });
   const file = join(transcripts, `${SESSION}.jsonl`);
@@ -146,65 +162,39 @@ test('a run prints what each copy wrote and the rows of each table, and a second
   const first = await runRefresh(home.path);
   const second = await runRefresh(home.path);
 
-  const tables = [
-    'silver_backlog_items: 1 rows',
-    'silver_searches: 1 rows',
-    'silver_query_groups: 1 rows',
-    'silver_duplicate_notes: 0 rows',
-    'silver_duplicate_pairs: 0 rows',
-    'silver_duplicate_groups: 0 rows',
-    'silver_sessions: 1 rows',
-    'silver_filed_tickets: 1 rows',
-    'gold_search_corpus: 1 rows',
-    'gold_search_keyword_queries: 1 rows',
-    'gold_search_similar_queries: 0 rows',
-    'gold_duplicates_answer_texts: 0 rows',
-    'gold_duplicates_corpus: 1 rows',
-    'gold_duplicates_queries: 0 rows',
-    'gold_duplicates_qrels: 0 rows',
-    'gold_duplicates_merged_later_queries: 0 rows',
-    'gold_duplicates_merged_later_qrels: 0 rows',
-    'gold_duplicate_judge_tickets: 1 rows (1 computed, 0 empty, 0 failed)',
-    'gold_duplicate_judge_steps: 0 rows',
-    'gold_duplicate_judge_built_pairs: 0 rows',
-    'gold_duplicate_judge_recorded_pairs: 0 rows',
-    'gold_duplicate_judge_groups: 0 rows',
-    'gold_duplicate_judge_corpus: 0 rows',
-    'gold_duplicate_judge_built_queries: 0 rows',
-    'gold_duplicate_judge_built_qrels: 0 rows',
-    'gold_duplicate_judge_recorded_queries: 0 rows',
-    'gold_duplicate_judge_recorded_qrels: 0 rows',
+  const rules = [
+    'silver_backlog_searches: 1 computed, 2 empty, 0 failed',
+    'gold_duplicate_judge_tickets: 1 computed, 0 empty, 0 failed',
   ];
   assert.deepEqual(first, [
-    'sessions: 1 rows (1 written, 0 deleted)',
-    'steps: 5 rows (5 written, 0 deleted)',
-    'tool_calls: 4 rows (4 written, 0 deleted)',
-    'backlog_items: 1 rows (1 written, 0 deleted)',
-    'completed_into: 0 rows (0 written, 0 deleted)',
-    'filed_items: 1 rows (1 written, 0 deleted)',
-    'item_events: 1 rows (1 written, 0 deleted)',
-    'backlog_item_tombstones: 1 rows (1 written, 0 deleted)',
-    'repositories: 1 rows (1 written, 0 deleted)',
-    'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
-    ...tables,
+    'backlog_items: 1 written, 0 deleted',
+    'completed_into: 0 written, 0 deleted',
+    'filed_items: 1 written, 0 deleted',
+    'item_events: 1 written, 0 deleted',
+    'backlog_item_tombstones: 1 written, 0 deleted',
+    'repositories: 1 written, 0 deleted',
+    'sessions: 1 written, 0 deleted',
+    'steps: 5 written, 0 deleted',
+    'tool_calls: 4 written, 0 deleted',
+    ...rules,
   ]);
   assert.deepEqual(second, [
-    'sessions: 1 rows (0 written, 0 deleted)',
-    'steps: 5 rows (0 written, 0 deleted)',
-    'tool_calls: 4 rows (0 written, 0 deleted)',
-    'backlog_items: 1 rows (0 written, 0 deleted)',
-    'completed_into: 0 rows (0 written, 0 deleted)',
-    'filed_items: 1 rows (0 written, 0 deleted)',
-    'item_events: 1 rows (1 written, 0 deleted)',
-    'backlog_item_tombstones: 1 rows (0 written, 0 deleted)',
-    'repositories: 1 rows (0 written, 0 deleted)',
-    'silver_backlog_searches: 3 rows, 1 parts (1 computed, 2 empty, 0 failed)',
-    ...tables,
+    'backlog_items: 0 written, 0 deleted',
+    'completed_into: 0 written, 0 deleted',
+    'filed_items: 0 written, 0 deleted',
+    'item_events: 1 written, 0 deleted',
+    'backlog_item_tombstones: 0 written, 0 deleted',
+    'repositories: 0 written, 0 deleted',
+    'sessions: 0 written, 0 deleted',
+    'steps: 0 written, 0 deleted',
+    'tool_calls: 0 written, 0 deleted',
+    ...rules,
   ]);
 });
 
 test('a run after an item was removed deletes its filed text and its link from their copies', async () => {
   await using home = await new TemporaryFiles().directory('refresh-');
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   await mkdir(join(home.path, '.claude/projects'), { recursive: true });
   const store = new BacklogRepository(join(home.path, '.agent-backlog'));
   const copies = async () =>
@@ -227,14 +217,14 @@ test('a run after an item was removed deletes its filed text and its link from t
     const second = await copies();
 
     assert.deepEqual(first, [
-      'backlog_items: 2 rows (2 written, 0 deleted)',
-      'completed_into: 1 rows (1 written, 0 deleted)',
-      'filed_items: 2 rows (2 written, 0 deleted)',
+      'backlog_items: 2 written, 0 deleted',
+      'completed_into: 1 written, 0 deleted',
+      'filed_items: 2 written, 0 deleted',
     ]);
     assert.deepEqual(second, [
-      'backlog_items: 1 rows (0 written, 1 deleted)',
-      'completed_into: 0 rows (0 written, 1 deleted)',
-      'filed_items: 1 rows (0 written, 1 deleted)',
+      'backlog_items: 0 written, 1 deleted',
+      'completed_into: 0 written, 1 deleted',
+      'filed_items: 0 written, 1 deleted',
     ]);
   } finally {
     store.close();
@@ -243,6 +233,7 @@ test('a run after an item was removed deletes its filed text and its link from t
 
 test('a ticket is one row of the filed tickets however it was changed since', async (t) => {
   await using home = await new TemporaryFiles().directory('refresh-');
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   const transcripts = join(home.path, '.claude/projects/-work');
   await mkdir(transcripts, { recursive: true });
   const file = join(transcripts, `${SESSION}.jsonl`);
@@ -308,23 +299,24 @@ test('a ticket is one row of the filed tickets however it was changed since', as
 
   assert.deepEqual(
     lines.filter((line) =>
-      /^(?:repositories|silver_filed_tickets):/.test(line),
+      /^(?:repositories|gold_duplicate_judge_tickets):/.test(line),
     ),
     [
-      'repositories: 2 rows (2 written, 0 deleted)',
-      'silver_filed_tickets: 5 rows',
+      'repositories: 2 written, 0 deleted',
+      'gold_duplicate_judge_tickets: 5 computed, 0 empty, 0 failed',
     ],
   );
 });
 
 test('an output folder that others can open is closed before any copy, so a refresh that fails leaves it closed', async () => {
   await using home = await new TemporaryFiles().directory('refresh-');
+  await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
   const output = join(home.path, 'output');
   await mkdir(join(home.path, '.claude', 'projects'), { recursive: true });
   await mkdir(output);
   await chmod(output, 0o755);
 
-  await assert.rejects(runRefresh(home.path), /backlog\.sqlite/);
+  await assert.rejects(runRefresh(home.path), /the refresh failed/);
 
   assert.equal((await stat(output)).mode & 0o777, 0o700);
 });
