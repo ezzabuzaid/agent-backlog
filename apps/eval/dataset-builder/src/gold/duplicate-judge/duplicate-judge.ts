@@ -1,4 +1,5 @@
 import {
+  Corpus,
   DatasetBuilder,
   GroupRoles,
   Split,
@@ -13,13 +14,15 @@ import recordedQrels from './recorded-qrels.ts';
 import recordedQueries from './recorded-queries.ts';
 import { duplicatesSides } from './sides/duplicates-sides.ts';
 
+const documents = new Corpus({ view: corpus });
+
 export default new DatasetBuilder({
   name: 'agent-backlog-duplicate-judge',
   roles: new GroupRoles({ ...duplicatesSides, groups }),
   subsets: [
     new Subset({
       name: 'built',
-      corpus,
+      corpus: documents,
       queries: builtQueries,
       qrels: builtQrels,
       splits: [
@@ -29,7 +32,7 @@ export default new DatasetBuilder({
     }),
     new Subset({
       name: 'recorded',
-      corpus,
+      corpus: documents,
       queries: recordedQueries,
       qrels: recordedQrels,
       splits: [

@@ -1,4 +1,5 @@
 import {
+  Corpus,
   DatasetBuilder,
   GroupRoles,
   Split,
@@ -12,6 +13,11 @@ import mergedLaterQueries from './merged-later-queries.ts';
 import qrels from './qrels.ts';
 import queries from './queries.ts';
 
+const tickets = new Corpus({
+  view: corpus,
+  features: { filed: 'string', proven: 'bool' },
+});
+
 export default new DatasetBuilder({
   name: 'agent-backlog-duplicates',
   roles: new GroupRoles({
@@ -22,9 +28,10 @@ export default new DatasetBuilder({
   subsets: [
     new Subset({
       name: 'duplicate',
-      corpus,
+      corpus: tickets,
       queries,
       qrels,
+      features: { filed: 'string', proven: 'bool' },
       splits: [
         new Split({ name: 'dev', role: 'dev' }),
         new Split({ name: 'test', role: 'test' }),
@@ -32,7 +39,7 @@ export default new DatasetBuilder({
     }),
     new Subset({
       name: 'merged-later',
-      corpus,
+      corpus: tickets,
       queries: mergedLaterQueries,
       qrels: mergedLaterQrels,
       splits: [

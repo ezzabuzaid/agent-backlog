@@ -1,4 +1,5 @@
 import {
+  Corpus,
   DatasetBuilder,
   GroupRoles,
   Split,
@@ -10,6 +11,8 @@ import corpus from './corpus.ts';
 import keywordQueries from './keyword-queries.ts';
 import similarQueries from './similar-queries.ts';
 
+const documents = new Corpus({ view: corpus });
+
 export default new DatasetBuilder({
   name: 'agent-backlog-search',
   roles: new GroupRoles({
@@ -20,7 +23,7 @@ export default new DatasetBuilder({
   subsets: [
     new Subset({
       name: 'search',
-      corpus,
+      corpus: documents,
       queries: keywordQueries,
       features: { project: 'string', automated: 'bool' },
       splits: [
@@ -30,7 +33,7 @@ export default new DatasetBuilder({
     }),
     new Subset({
       name: 'similar',
-      corpus,
+      corpus: documents,
       queries: similarQueries,
       features: { project: 'string', automated: 'bool' },
       splits: [

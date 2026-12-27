@@ -336,7 +336,7 @@ const probe = {
     ]),
   ),
   'probe.ts': `
-    import { DatasetBuilder, GroupRoles, Split, Subset } from '@capricious/datasets';
+    import { Corpus, DatasetBuilder, GroupRoles, Split, Subset } from '@capricious/datasets';
     import documents from './documents.ts';
     import corpus from './corpus.ts';
     import groups from './groups.ts';
@@ -348,8 +348,8 @@ const probe = {
       name: 'probe',
       roles: new GroupRoles({ salt: 'probe', devShare: 0.5, groups }),
       subsets: [
-        new Subset({ name: 'corpus', corpus: documents, queries: corpus, features, splits }),
-        new Subset({ name: 'queries', corpus: documents, queries, features, splits }),
+        new Subset({ name: 'corpus', corpus: new Corpus({ view: documents }), queries: corpus, features, splits }),
+        new Subset({ name: 'queries', corpus: new Corpus({ view: documents }), queries, features, splits }),
       ],
       repo: 'ezzabuzaid/probe',
     });`,
