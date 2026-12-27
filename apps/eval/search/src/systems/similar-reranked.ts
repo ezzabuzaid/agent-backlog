@@ -1,5 +1,5 @@
 import { createCohere } from '@ai-sdk/cohere';
-import type { Topics } from '@zukhruf/evals/ranking';
+import type { Topics } from '@capricious/collections';
 import {
   rerankingCacheMiddleware,
   wrapRerankingModel,

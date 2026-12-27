@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { Topics } from '@capricious/collections';
 import { Connection, Copy, IterableSource, Pipeline } from '@eltjs/elt';
 import { SQLiteSyncHistory, warehouse } from '@eltjs/elt-sqlite';
 import type { ChunkingOptions } from '@eltjs/vectorizer/sqlite';
 import { Tokenizer } from '@huggingface/tokenizers';
 import { SemaphoreSlim } from '@zukhruf/async';
 import { SqliteDatabase } from '@zukhruf/database/sqlite';
-import type { Topics } from '@zukhruf/evals/ranking';
 import { readFile } from '@zukhruf/fs';
 import {
   ModelCacheStore,

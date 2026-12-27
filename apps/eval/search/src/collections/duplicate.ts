@@ -1,5 +1,5 @@
 import { CollectionLoader, HumanGrades } from '@capricious/cli/collection';
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 
 import { duplicates } from './agent-backlog.ts';
 
@@ -9,7 +9,7 @@ import { duplicates } from './agent-backlog.ts';
 // decisions/duplicate-confirm.ts.
 export default new CollectionLoader(
   duplicates,
-  (split) => new HfDatasetLayout({ subset: 'duplicate', split }),
+  (split) => new MtebLayout({ subset: 'duplicate', split }),
   // A pair of the dataset is a 1, and the judge of the other pairs answers 0 or 1.
   new HumanGrades({ relevance: 'binary', relevanceLevel: 1 }),
   { ignoreIdenticalIds: true, splits: ['dev', 'test'] },

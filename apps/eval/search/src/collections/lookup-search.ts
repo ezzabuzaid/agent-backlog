@@ -1,5 +1,5 @@
 import { CollectionLoader, NoGrades } from '@capricious/cli/collection';
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 
 import { searches } from './agent-backlog.ts';
 
@@ -9,7 +9,7 @@ import { searches } from './agent-backlog.ts';
 // decisions/lookup-search-confirm.ts.
 export default new CollectionLoader(
   searches,
-  (split) => new HfDatasetLayout({ subset: 'search', split }),
+  (split) => new MtebLayout({ subset: 'search', split }),
   new NoGrades(),
   { ignoreIdenticalIds: false, splits: ['dev', 'test'] },
 );

@@ -1,4 +1,4 @@
-import type { Topics } from '@zukhruf/evals/ranking';
+import type { Topics } from '@capricious/collections';
 import { FieldCollapse, SumScore } from '@zukhruf/retrieval';
 import {
   OrMatch,

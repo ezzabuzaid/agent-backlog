@@ -1,4 +1,4 @@
-import type { Topics } from '@zukhruf/evals/ranking';
+import type { Topics } from '@capricious/collections';
 import { FusionRetriever } from '@zukhruf/retrieval';
 import {
   MemoryExactSearch,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { MemoryCorpus, Topics } from '@zukhruf/evals/ranking';
+import { MemoryCorpus, Topics } from '@capricious/collections';
 import { TemporaryFiles } from '@zukhruf/fs';
 import {
   MemoryExactSearch,

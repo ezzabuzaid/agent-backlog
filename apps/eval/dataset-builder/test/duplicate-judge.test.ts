@@ -3,7 +3,7 @@ import { mkdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
 
@@ -335,7 +335,7 @@ test('the published pairs for the check of a judge', async (t) => {
   );
 
   const read = (dataset: string, subset: string, split: string) =>
-    new HfDatasetLayout({
+    new MtebLayout({
       subset,
       split,
       queries: {

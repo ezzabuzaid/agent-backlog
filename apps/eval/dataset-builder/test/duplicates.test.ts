@@ -3,7 +3,7 @@ import { mkdir, readFile, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
 
@@ -219,7 +219,7 @@ test('the published duplicates of items that the backlog recorded as completed i
     const splits = await Promise.all(
       ['duplicate', 'merged-later'].flatMap((subset) =>
         ['dev', 'test'].map(async (split) => {
-          const { queries, qrels } = await new HfDatasetLayout({
+          const { queries, qrels } = await new MtebLayout({
             subset,
             split,
             queries: {
@@ -420,7 +420,7 @@ test('the published duplicates', async (t) => {
     ].map(async ({ subset, split }) => ({
       subset,
       split,
-      ...(await new HfDatasetLayout({
+      ...(await new MtebLayout({
         subset,
         split,
         queries: {

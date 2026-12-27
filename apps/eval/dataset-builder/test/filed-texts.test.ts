@@ -10,7 +10,7 @@ import {
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
 
@@ -442,7 +442,7 @@ test('the text of a ticket for a judge', async (t) => {
   assert.equal(build.exitCode, 0, build.output);
 
   const published = async (subset: string) => {
-    const { queries } = await new HfDatasetLayout({
+    const { queries } = await new MtebLayout({
       subset,
       split: 'test',
       queries: {

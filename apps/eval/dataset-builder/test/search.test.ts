@@ -3,7 +3,7 @@ import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 import { DirFileSystem, TemporaryFiles } from '@zukhruf/fs';
 import { Command } from '@zukhruf/process';
 
@@ -321,7 +321,7 @@ test('the published searches', async (t) => {
   const topics = await Promise.all(
     ['search', 'similar'].flatMap((subset) =>
       ['dev', 'test'].map(async (split) => {
-        const { corpus, queries } = await new HfDatasetLayout({
+        const { corpus, queries } = await new MtebLayout({
           subset,
           split,
           queries: {

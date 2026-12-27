@@ -1,5 +1,5 @@
 import { RoutedJudge } from '@capricious/assessor';
-import { MemoryCorpus, Topics } from '@zukhruf/evals/ranking';
+import { MemoryCorpus, Topics } from '@capricious/collections';
 
 import sameWorkHaiku from '../judges/same-work-haiku.ts';
 import sameWorkOpus from '../judges/same-work-opus.ts';

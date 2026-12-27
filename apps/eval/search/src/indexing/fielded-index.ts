@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { rename, rm } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
 
-import type { Topics } from '@zukhruf/evals/ranking';
+import type { Topics } from '@capricious/collections';
 import { MissingError, RollbackJournal, open } from '@zukhruf/sqlite-open';
 
 import { indexCollection } from './collection-index.ts';

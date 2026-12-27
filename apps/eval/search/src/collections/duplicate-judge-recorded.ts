@@ -1,5 +1,5 @@
 import { CollectionLoader, HumanGrades } from '@capricious/cli/collection';
-import { HfDatasetLayout } from '@zukhruf/evals/ranking';
+import { MtebLayout } from '@capricious/collections';
 
 import { duplicateJudge } from './agent-backlog.ts';
 
@@ -8,7 +8,7 @@ import { duplicateJudge } from './agent-backlog.ts';
 // holds its pairs out until Ezz allows them.
 export default new CollectionLoader(
   duplicateJudge,
-  (split) => new HfDatasetLayout({ subset: 'recorded', split }),
+  (split) => new MtebLayout({ subset: 'recorded', split }),
   new HumanGrades({ relevance: 'binary', relevanceLevel: 1 }),
   { ignoreIdenticalIds: false, splits: ['dev'] },
 );

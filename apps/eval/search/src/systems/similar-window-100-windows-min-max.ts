@@ -1,5 +1,5 @@
 import type { System } from '@capricious/cli';
-import type { Topics } from '@zukhruf/evals/ranking';
+import type { Topics } from '@capricious/collections';
 import {
   FieldCollapse,
   FusionRetriever,
