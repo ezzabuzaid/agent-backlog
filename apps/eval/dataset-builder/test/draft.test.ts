@@ -91,7 +91,7 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
   assert.equal(draftOfNoSearch.exitCode, 1, draftOfNoSearch.output);
   assert.match(
     draftOfNoSearch.stderr,
-    /^capricious-datasets: agent-backlog-search: .*The config "default" names no data_files, and the search of datasets finds no data file/ms,
+    /^capricious-datasets: agent-backlog-search: .*README\.md: the config "default" names no data_files, and the search of datasets finds no data file/ms,
   );
   assert.deepEqual(printed(draftOfNoSearch.stdout), written);
   await assert.rejects(access(join(home.path, 'output/agent-backlog-search')), {
