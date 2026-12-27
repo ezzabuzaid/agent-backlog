@@ -76,7 +76,7 @@ Runs read 100 deep and the measures cut at 10, as TREC and BEIR run deep and sco
 
 ## Checks
 
-Each file of `src/checks/` holds one judge against pairs whose answer is known. `same-work-sonnet` and `same-work-opus` ask Sonnet 5.6 and Opus 5.6 the same question, whether two tickets as they were filed are duplicates, and each must pass alone. No evaluation uses either judge yet.
+Each file of `src/checks/` holds one judge against pairs whose answer is known. `same-work-sonnet` and `same-work-opus` ask Sonnet 5.6 and Opus 5.6 the same question, whether two tickets as they were filed are duplicates, and each must pass alone. `same-work-sonnet` is the judge of the evaluation `duplicate`, and no evaluation uses `same-work-opus`.
 
 - `duplicate-judge-built` on `dev` and on `test` has the pass marks: on each split, at most 2 of its 28 zeros graded 1, and at most 2 of its 34 ones graded 0. Ezz chose the marks (#9550). `test` is for one use, after a pass on `dev`; capricious does not enforce that. When a new draft changes those counts, `judge-check` refuses the check before it sends a pair, `repro` fails on it, and `plan` does not show it.
 - `duplicate-judge-recorded` on `dev` is reported with no mark: it is small, and it grows with each recorded closing.

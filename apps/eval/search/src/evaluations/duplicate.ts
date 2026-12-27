@@ -1,7 +1,7 @@
 import type { Evaluation } from '@capricious/cli';
 
 import duplicate from '../collections/duplicate.ts';
-import sameWork from '../judges/same-work-haiku.ts';
+import sameWork from '../judges/same-work-sonnet.ts';
 import { pairMeasures } from '../measures.ts';
 import anyWordPorter from '../systems/any-word-porter.ts';
 import anyWordTrigram from '../systems/any-word-trigram.ts';

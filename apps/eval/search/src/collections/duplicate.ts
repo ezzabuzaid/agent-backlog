@@ -1,5 +1,5 @@
 import { CollectionLoader, HumanGrades } from '@capricious/cli/collection';
-import { MtebLayout } from '@capricious/collections';
+import { MtebLayout, TextDocument, TextQuery } from '@capricious/collections';
 
 import { duplicates } from './agent-backlog.ts';
 
@@ -12,5 +12,18 @@ export default new CollectionLoader(
   (split) => new MtebLayout({ subset: 'duplicate', split }),
   // A pair of the dataset is a 1, and the judge of the other pairs answers 0 or 1.
   new HumanGrades({ relevance: 'binary', relevanceLevel: 1 }),
-  { ignoreIdenticalIds: true, splits: ['dev', 'test'] },
+  {
+    ignoreIdenticalIds: true,
+    splits: ['dev', 'test'],
+    // Today's text of a ticket can name its duplicate, in a note written after
+    // someone found it. filed opens with the repository and the title, so the
+    // document has no title of its own.
+    judgeLayout: (split) =>
+      new MtebLayout({
+        subset: 'duplicate',
+        split,
+        queries: new TextQuery({ text: 'filed' }),
+        documents: new TextDocument({ text: 'filed' }),
+      }),
+  },
 );
