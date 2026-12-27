@@ -1,4 +1,5 @@
 import type { Evaluation } from '@capricious/cli';
+import { PairSlice } from '@capricious/collections';
 
 import duplicate from '../collections/duplicate.ts';
 import sameWork from '../judges/same-work-sonnet.ts';
@@ -116,4 +117,11 @@ export default {
   pool: { depth: 10 },
   judge: sameWork,
   measures: pairMeasures,
+  slices: [
+    new PairSlice({
+      name: 'proven',
+      query: { proven: true },
+      document: { proven: true },
+    }),
+  ],
 } satisfies Evaluation;
