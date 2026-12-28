@@ -15,7 +15,10 @@ import {
   unavailableEmbeddingModel,
 } from '@zukhruf/model-middleware';
 import { SingleFlight } from '@zukhruf/single-flight';
-import { SocketStore } from '@zukhruf/single-flight/socket';
+import {
+  FlightInterruptedError,
+  SocketStore,
+} from '@zukhruf/single-flight/socket';
 import { UnavailableError, open } from '@zukhruf/sqlite-open';
 import { wrapEmbeddingModel } from 'ai';
 import { z } from 'zod';
@@ -307,11 +310,16 @@ export class CollectionIndexes {
       };
       // A load by words is whole for its own caller and can lack the vectors
       // that a caller who joined it needs. The load that a caller leads is
-      // whole for it or throws, so only a caller who joined asks again.
-      let status;
-      do {
-        ({ value: status } = await flight.run(destination.path, load));
-      } while (!isWhole(status));
+      // whole for it or throws, so only a caller who joined asks again. So does
+      // a caller whose leader was stopped: the vectors it got are in the cache.
+      for (;;) {
+        try {
+          const { value } = await flight.run(destination.path, load);
+          if (isWhole(value)) break;
+        } catch (error) {
+          if (!(error instanceof FlightInterruptedError)) throw error;
+        }
+      }
     }
 
     // SqliteKeywordIndex loads @zukhruf/retrieval's native scoring into this
