@@ -365,7 +365,6 @@ function leaf<Args extends unknown[], Opts extends OptionValues>(
         const prompts = new Prompts(modes.interactive, run.argv);
         const yes = command.getOptionValue('yes') === true;
         const { consent } = spec;
-        const session = process.env.CLAUDE_CODE_SESSION_ID;
         await execute(
           {
             operands: command.processedArgs,
@@ -373,7 +372,10 @@ function leaf<Args extends unknown[], Opts extends OptionValues>(
             modes,
             prompts,
             argv: run.argv,
-            session: session === '' ? undefined : session,
+            session:
+              process.env.CLAUDE_CODE_SESSION_ID === ''
+                ? undefined
+                : process.env.CLAUDE_CODE_SESSION_ID,
             confirm: async (request) => {
               if (rank(request.tier) > rank(consent)) {
                 throw new Error(
@@ -684,9 +686,11 @@ export function openBacklog(access: 'read-write' | 'read-only'): {
   search: ItemSearch;
   views: BacklogViews;
 } & Disposable {
-  const url = process.env.AGENT_BACKLOG_URL;
-  if (url !== undefined && url !== '') {
-    const remote = new RemoteBacklog(url);
+  if (
+    process.env.AGENT_BACKLOG_URL !== undefined &&
+    process.env.AGENT_BACKLOG_URL !== ''
+  ) {
+    const remote = new RemoteBacklog(process.env.AGENT_BACKLOG_URL);
     return {
       repository: remote,
       search: remote.search,
