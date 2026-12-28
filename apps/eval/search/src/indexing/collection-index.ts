@@ -287,6 +287,9 @@ export class CollectionIndexes {
       const load = async () => {
         {
           using database = open(destination.path);
+          // As in backlog-search.ts of packages/search: elt 0.24.103 has no use
+          // for this record, and apply keeps no removed table that has a row.
+          database.exec('DROP TABLE IF EXISTS "_elt_copies"');
           warehouse.apply(database, { rows: 'keep' });
         }
         await pipeline.run();

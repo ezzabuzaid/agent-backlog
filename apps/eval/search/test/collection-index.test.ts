@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import test from 'node:test';
 
 import { MemoryCorpus, Topics } from '@capricious/collections';
@@ -9,6 +11,7 @@ import {
   SqlitePassageStore,
   SqlitePassageVectors,
 } from '@zukhruf/retrieval/sqlite';
+import { open } from '@zukhruf/sqlite-open';
 
 import {
   standInIndexes,
@@ -60,4 +63,40 @@ test('a search by meaning finds the document when its index joined a build by wo
     passages.map(({ passage }) => passage.source),
     ['kettle'],
   );
+});
+
+test('a cached index that an earlier elt wrote its copies into opens', async () => {
+  await using folder = await new TemporaryFiles().directory('index-');
+  const collection = new Topics({
+    corpus: new MemoryCorpus(
+      new Map([['kettle', { title: 'Kettle', text: 'boils water' }]]),
+    ),
+    queries: new Map([['hot', 'something hot']]),
+    ignoreIdenticalIds: false,
+  });
+  {
+    await using scope = new AsyncDisposableStack();
+    await standInIndexes(folder.path).words(collection, scope, 'draft');
+  }
+  const cached = (await readdir(folder.path, { recursive: true })).filter(
+    (file) => file.endsWith('.sqlite') && file.includes('draft'),
+  );
+  assert.equal(cached.length, 1, cached.join(' '));
+  for (const file of cached) {
+    using index = open(join(folder.path, file));
+    index.exec(`CREATE TABLE "_elt_copies" ("target" TEXT PRIMARY KEY, "files" TEXT NOT NULL) STRICT;
+      INSERT INTO "_elt_copies" VALUES ('raw_items', '[]')`);
+  }
+  await using scope = new AsyncDisposableStack();
+
+  const { database, contract } = await standInIndexes(folder.path).words(
+    collection,
+    scope,
+    'draft',
+  );
+
+  const { count } = database
+    .prepare(`SELECT count(*) AS count FROM "${contract.passages}"`)
+    .get() ?? { count: 0 };
+  assert.equal(count, 1);
 });
