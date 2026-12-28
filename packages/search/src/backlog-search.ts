@@ -103,6 +103,9 @@ export class BacklogSearch {
     // but every item it loaded again would be embedded again.
     try {
       using database = open(destination.path);
+      // elt 0.24.103 has no use for this record of its copies, and apply keeps
+      // no table that the declaration lacks while it has a row.
+      database.exec('DROP TABLE IF EXISTS "_elt_copies"');
       warehouse.apply(database, { rows: 'keep' });
     } catch (error) {
       throw SearchIndexBusyError.from(error) ?? error;

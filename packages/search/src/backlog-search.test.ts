@@ -102,6 +102,43 @@ test('an item added just before a search is found by it', async () => {
   }
 });
 
+test('an index that an earlier elt wrote its copies into opens, and embeds no item again', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    const added = backlog.create(repository, {
+      title: 'token expiry logs the user out',
+      kind: 'defect',
+      workType: 'internal',
+    });
+    const model = conceptModel();
+    const search = () =>
+      new BacklogSearch({
+        directory: folder.path,
+        repository: backlog,
+        model,
+        clock: globalThis,
+      });
+    await search().similar('user is signed out unexpectedly', {}, 10);
+    const embedded = model.doEmbedCalls.flatMap(({ values }) => values);
+    {
+      using index = open(join(folder.path, 'search.sqlite'));
+      index.exec(`CREATE TABLE "_elt_copies" ("target" TEXT PRIMARY KEY, "files" TEXT NOT NULL) STRICT;
+        INSERT INTO "_elt_copies" VALUES ('raw_items', '[]')`);
+    }
+
+    const found = await search().keywords('expiry', {});
+
+    assert.deepEqual(found, [added.id]);
+    assert.deepEqual(
+      model.doEmbedCalls.flatMap(({ values }) => values),
+      embedded,
+    );
+  } finally {
+    backlog.close();
+  }
+});
+
 test('an item added after a search is found by the next search', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);
