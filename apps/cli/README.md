@@ -223,7 +223,9 @@ noun as its key:
   `deletedRepository` when it deleted an empty repository.
 - A dry run: `{ "<noun>": { … }, "outcome": "planned", "effects": [ … ] }`.
 - `items stats` gives `{ "stats": { … } }`, and `doctor` gives
-  `{ "checks": [ … ], "ok" }`.
+  `{ "checks": [ … ], "ok" }`. `doctor --on-copy` gives
+  `{ "outcome", "checks": [ … ] }`, where the outcome is `usable`, `unusable` or
+  `no-verdict`.
 
 A failed command writes its message and next command to stderr. With `--json`
 it writes nothing to stdout and one single-line JSON document to stderr:
@@ -237,7 +239,7 @@ command run, and `error` otherwise. `reason` is one typed word, such as
 
 Exit codes: 0 for success; 2 for a usage error or a missing input; 1 for any
 other failure, and for `doctor` when a check fails; 130 for a cancel, also when
-the user declines a confirmation.
+the user declines a confirmation; 75 when `doctor --on-copy` gives no verdict.
 
 With `--json`, `--non-interactive`, `CI`, an agent (`CLAUDECODE`,
 `CLAUDE_CODE_ENTRYPOINT`, `AI_AGENT`), or a stdin or stderr that is no
@@ -263,6 +265,34 @@ version, database integrity, foreign key consistency, and current Git repository
 registration. It is read-only and exits 1 when a required check fails. A
 checkout that is not registered is a warning, and outside a Git repository the
 registration check is reported as skipped.
+
+`doctor --on-copy` tells whether this version of the tool can use the data
+files of this machine, before you switch to it. It copies `search.sqlite` and
+`backlog.sqlite` into a temporary folder in `TMPDIR`, also while a server writes
+to them. On the copy it upgrades the schema when that is due, reads every stored
+item, repository and condition, checks the integrity and the foreign keys,
+creates one item, and finds that item with a keyword search and with a search by
+meaning. It needs no key and sends nothing: a stand-in answers for the embedding
+model, and the report gives the number of texts that a search by meaning would
+send. That number never fails the check. It deletes the copy when it ends, also
+after SIGINT or SIGTERM.
+
+The first step that does not pass has the error, and the steps after it are not
+run. The exit code is the outcome:
+
+- 0, `usable`: this version can use the data.
+- 1, `unusable`: this version cannot use the data.
+- 75, `no-verdict`: a fault outside this version stopped the check, so it says
+  nothing about the version. The data files cannot be copied, the disk is full,
+  or the index on the copy was not ready in time. Run it again when the fault is gone.
+
+It exits 2 when `AGENT_BACKLOG_URL` is set to a server, as the data files are
+then on another machine, and 1 when that variable is not a URL. On the machine
+that has the files, run:
+
+```sh
+env -u AGENT_BACKLOG_URL agent-backlog doctor --on-copy
+```
 
 ## Readiness
 

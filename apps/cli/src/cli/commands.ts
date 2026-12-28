@@ -42,9 +42,12 @@ import {
   type Renamed,
   backlogCommand,
   commandGroup,
+  framed,
+  openBacklog,
   standaloneCommand,
 } from './command-layer.ts';
-import { runDoctor } from './doctor.ts';
+import { reportOnCopy, tryOnCopy } from './doctor-on-copy.ts';
+import { doctorChecks, reportChecks } from './doctor.ts';
 import { itemEndedIn } from './ended-in-note.ts';
 import {
   CliError,
@@ -202,7 +205,6 @@ export const COMMANDS: readonly CommandNode[] = [
         isDefault: true,
         context: 'repository',
         consent: 'ordinary',
-        access: 'read-write',
         result: LIST_RESULT('items'),
         declare: (command) =>
           itemSearch(
@@ -272,7 +274,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Show an item with its conditions',
         context: 'item',
         consent: 'ordinary',
-        access: 'read-write',
         result: `{ "item": ${ITEM} }`,
         declare: (command) =>
           command.argument('<item>', 'Item ID', parseItemId),
@@ -287,7 +288,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Create an item',
         context: 'setup',
         consent: 'ordinary',
-        access: 'read-write',
         result: MUTATION_RESULT('item', '"created"'),
         declare: (command) =>
           conditionOptions(
@@ -339,7 +339,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Update the fields of an item',
         context: 'item',
         consent: 'ordinary',
-        access: 'read-write',
         result: MUTATION_RESULT('item', '"updated" | "unchanged"'),
         declare: (command) =>
           command
@@ -393,7 +392,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Mark an item done',
         context: 'item',
         consent: 'ordinary',
-        access: 'read-write',
         result: MUTATION_RESULT('item', '"completed" | "unchanged"'),
         declare: (command) =>
           command
@@ -450,7 +448,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Reopen a done item',
         context: 'item',
         consent: 'ordinary',
-        access: 'read-write',
         result: MUTATION_RESULT('item', '"reopened" | "unchanged"'),
         declare: (command) =>
           command.argument('<item>', 'Item ID', parseItemId),
@@ -476,7 +473,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Delete an item and its conditions',
         context: 'item',
         consent: 'severe',
-        access: 'read-write',
         result: MUTATION_RESULT('item', '"deleted" | "planned"'),
         declare: (command) =>
           command
@@ -519,7 +515,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Show how the work is distributed',
         context: 'repository',
         consent: 'ordinary',
-        access: 'read-write',
         result: '{ "stats": {...} }',
         declare: (command) => command,
         async run({ context, repository, modes }) {
@@ -545,7 +540,6 @@ export const COMMANDS: readonly CommandNode[] = [
         isDefault: true,
         context: 'repository',
         consent: 'ordinary',
-        access: 'read-write',
         result: LIST_RESULT('conditions'),
         declare: (command) =>
           command
@@ -611,7 +605,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Add conditions to an item',
         context: 'item',
         consent: 'ordinary',
-        access: 'read-write',
         result:
           '{ "item": Item, "conditions": [added], "outcome": "added" | "unchanged", "next": [...] }',
         declare: (command) =>
@@ -662,7 +655,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Remove a condition from its item',
         context: 'condition',
         consent: 'destructive',
-        access: 'read-write',
         result: MUTATION_RESULT('condition', '"removed" | "planned"'),
         declare: (command) =>
           command
@@ -716,7 +708,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Mark an until condition met, or answer a decision',
         context: 'condition',
         consent: 'ordinary',
-        access: 'read-write',
         result: MUTATION_RESULT('condition', '"resolved" | "unchanged"'),
         declare: (command) =>
           command
@@ -755,7 +746,6 @@ export const COMMANDS: readonly CommandNode[] = [
         isDefault: true,
         context: 'none',
         consent: 'ordinary',
-        access: 'read-write',
         result: LIST_RESULT('repositories'),
         declare: (command) => command,
         async run({ repository, modes }) {
@@ -769,7 +759,6 @@ export const COMMANDS: readonly CommandNode[] = [
         summary: 'Point a repository at the folder its checkout moved to',
         context: 'none',
         consent: 'destructive',
-        access: 'read-write',
         result: MUTATION_RESULT(
           'repository',
           '"relinked" | "unchanged" | "planned"',
@@ -843,7 +832,6 @@ export const COMMANDS: readonly CommandNode[] = [
     summary: 'List the items that are ready, and mark them seen',
     context: 'repository',
     consent: 'ordinary',
-    access: 'read-write',
     result: LIST_RESULT('items'),
     declare: (command) => command,
     async run(invocation) {
@@ -857,16 +845,26 @@ export const COMMANDS: readonly CommandNode[] = [
       else printReady(answer.items);
     },
   }),
-  backlogCommand({
+  standaloneCommand({
     name: 'doctor',
     summary: 'Check the installation',
-    context: 'none',
     consent: 'ordinary',
-    access: 'read-only',
-    result: '{ "checks": [...], "ok": boolean }; exit 1 when a check fails',
-    declare: (command) => command,
-    async run({ repository, modes }) {
-      if (!(await runDoctor(repository, modes.json))) process.exitCode = 1;
+    result:
+      '{ "checks": [...], "ok": boolean }; exit 1 when a check fails. With --on-copy: { "outcome": "usable" | "unusable" | "no-verdict", "checks": [...] }; exit 0, 1 or 75',
+    declare: (command) =>
+      command.option(
+        '--on-copy',
+        'Try this version on a temporary copy of the local data files, with one new item and both searches; sends nothing',
+      ),
+    async run({ options, modes }) {
+      if (options.onCopy === true) {
+        reportOnCopy(await tryOnCopy(), modes.json);
+        return;
+      }
+      using backlog = openBacklog('read-only');
+      await framed(modes, async () =>
+        reportChecks(await doctorChecks(backlog.repository), modes.json),
+      );
     },
   }),
   backlogCommand({
@@ -874,7 +872,6 @@ export const COMMANDS: readonly CommandNode[] = [
     summary: 'Explore the backlog in a terminal',
     context: 'none',
     consent: 'ordinary',
-    access: 'read-write',
     result: 'none: a terminal only',
     declare: (command) =>
       itemSearch(

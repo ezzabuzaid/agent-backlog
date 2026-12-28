@@ -5,7 +5,6 @@ import type {
   CleanCondition,
   Condition,
   DoctorCheck,
-  DoctorReport,
   PublishedCondition,
 } from '@agent-backlog/backlog';
 import { SCHEMA_VERSION } from '@agent-backlog/backlog-store';
@@ -23,12 +22,17 @@ import { printDoctorReport } from './presentation.ts';
 
 const LONG_WAIT_DAYS = 30;
 
-export async function runDoctor(
+export function reportChecks(checks: DoctorCheck[], json: boolean): void {
+  const ok = checks.every((check) => check.status !== 'fail');
+  printDoctorReport({ checks, ok }, json);
+  if (!ok) process.exitCode = 1;
+}
+
+export async function doctorChecks(
   repository: Backlog,
-  json: boolean,
-): Promise<boolean> {
+): Promise<DoctorCheck[]> {
   const diagnostics = await repository.diagnose();
-  const checks: DoctorCheck[] = [
+  return [
     {
       label: 'Storage',
       status: 'pass',
@@ -47,13 +51,6 @@ export async function runDoctor(
       ? await createConditionChecks(repository)
       : []),
   ];
-  const report: DoctorReport = {
-    checks,
-    ok: checks.every((check) => check.status !== 'fail'),
-  };
-
-  printDoctorReport(report, json);
-  return report.ok;
 }
 
 function createSchemaCheck(schemaVersion: number): DoctorCheck {

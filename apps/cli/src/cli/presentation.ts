@@ -11,6 +11,7 @@ import type {
   Condition,
   ConditionCheck,
   ConditionState,
+  DoctorCheck,
   DoctorReport,
   ItemWithReadiness,
   Readiness,
@@ -185,8 +186,11 @@ export function printDoctorReport(report: DoctorReport, json: boolean): void {
     printJson(report);
     return;
   }
+  printChecks(report.checks);
+}
 
-  for (const check of report.checks) {
+export function printChecks(checks: readonly DoctorCheck[]): void {
+  for (const check of checks) {
     const message = `${check.label}: ${check.detail}`;
     if (check.status === 'pass') clack.log.success(message);
     if (check.status === 'warn') clack.log.warn(message);

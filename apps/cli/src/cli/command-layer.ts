@@ -150,8 +150,6 @@ interface BacklogCommandSpec<
   C extends ContextName,
 > extends CommandSpec<Args, Opts> {
   readonly context: C;
-  /** How the command opens the backlog: doctor only reads it. */
-  readonly access: 'read-write' | 'read-only';
   run(invocation: BacklogInvocation<Args, Opts, C>): Promise<void>;
 }
 
@@ -183,22 +181,31 @@ export function backlogCommand<
     spec.context,
     (command) => contextOptions(command, spec.context),
     async (invocation, command) => {
-      using backlog = openBacklog(spec.access);
+      using backlog = openBacklog('read-write');
       const context = await CONTEXT_RESOLVERS[spec.context]({
         command,
         repository: backlog.repository,
         argv: invocation.argv,
       });
-      if (!invocation.modes.json) clack.intro('agent-backlog');
-      await spec.run({ ...invocation, ...backlog, context });
-      if (!invocation.modes.json) {
-        clack.outro(process.exitCode === 1 ? 'Issues found.' : 'Done.');
-      }
+      await framed(invocation.modes, () =>
+        spec.run({ ...invocation, ...backlog, context }),
+      );
     },
   );
 }
 
-/** A command that opens no backlog, such as `serve`. */
+export async function framed(
+  modes: Modes,
+  work: () => Promise<void>,
+): Promise<void> {
+  if (!modes.json) clack.intro('agent-backlog');
+  await work();
+  if (!modes.json) {
+    clack.outro(process.exitCode === 1 ? 'Issues found.' : 'Done.');
+  }
+}
+
+/** A command that the layer opens no backlog for, such as `serve`. */
 export function standaloneCommand<
   Args extends unknown[],
   Opts extends OptionValues,
@@ -672,7 +679,7 @@ function commandPath(command: CommandUnknownOpts): string[] {
  * machine. A set URL never falls back to the local database: a server that
  * does not answer fails the command.
  */
-function openBacklog(access: 'read-write' | 'read-only'): {
+export function openBacklog(access: 'read-write' | 'read-only'): {
   repository: Backlog;
   search: ItemSearch;
   views: BacklogViews;

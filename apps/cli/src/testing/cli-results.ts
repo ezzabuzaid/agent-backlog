@@ -108,15 +108,23 @@ export const relinkResult = z.looseObject({
   deletedRepository: repository,
 });
 
+const doctorChecks = z.array(
+  z.looseObject({
+    label: z.string(),
+    status: z.string(),
+    detail: z.string(),
+  }),
+);
+
 export const doctorResult = z.looseObject({
   ok: z.boolean(),
-  checks: z.array(
-    z.looseObject({
-      label: z.string(),
-      status: z.string(),
-      detail: z.string(),
-    }),
-  ),
+  checks: doctorChecks,
+});
+
+/** `doctor --on-copy`. */
+export const onCopyResult = z.looseObject({
+  outcome: z.string(),
+  checks: doctorChecks,
 });
 
 /** `--help --json` of one command. */
