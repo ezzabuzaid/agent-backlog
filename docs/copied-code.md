@@ -10,6 +10,8 @@ Source: `packages/search/src/keywords-only-warning.ts`. Copy: agent-plugin `pack
 
 The same parts: `KeywordsOnlyWarning`. The different parts: its `code` (`AGENT_BACKLOG_SIMILAR_BY_WORDS_ONLY` here), and since fc3b589 (#7495) its comment's no-vector clause: here 'no item has a vector yet', in google-tasks 'some tasks have no vector yet', because google-tasks still answers by words while any task lacks a vector (agent-plugin #7596 brings it to agent-backlog's rule). Backlog #5704 holds the trigger, a third consumer.
 
+Since 2026-12-28 the fallback of `similar` is a copy too: `packages/search/src/backlog-search.ts` here, agent-plugin `packages/google-tasks-cache/src/search/task-search.ts`. The same parts: the read of `failures.get('meaning')`, the catch of `APICallError` and `RetryError` around the fused search, and the second search by words with the warning "The embedding model did not answer". Both catches go when zukhruf #11527 is released.
+
 The Linux read rule of a secret (the systemd-creds read and `$CREDENTIALS_DIRECTORY`) is gone: agent-plugin `apps/coding/hooks/shell-guard/agent-shell.sh`, `packages/google-tasks-cache/src/search/openrouter-embedding-model.ts` `openRouterApiKey` and `tools/claude-pool`'s token store read each secret as an OS keyring item through `@zukhruf/keyring` (zukhruf #6350, agent-plugin a297298), which holds the rule once: the Keychain on macOS, the Secret Service on Linux. agent-plugin closed its entry S1 (#7544, 2026-12-07); this paragraph mirrors it (#7516).
 
 ## C5: the retrievers of a search by meaning
