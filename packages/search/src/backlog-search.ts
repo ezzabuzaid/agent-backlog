@@ -43,11 +43,12 @@ export const EMBEDDING_DIMENSIONS = 1024;
 export const EMBEDDED_CHARACTERS = 3_500;
 
 /**
- * How long a keyword search waits for its pass: the copy, the passages and
- * the keyword index of one new item took 157-170 ms at the live size (4,755
- * items, load 14, 2026-11-25), about a tenth of this. The vectors refresh
- * after the keyword index, so a pass that the budget stops leaves the keyword
- * index current and its vectors for the next pass.
+ * How long one slice of a keyword search waits for its pass: the copy, the
+ * passages and the keyword index of one new item took 157-170 ms at the live
+ * size (4,755 items, load 14, 2026-11-25), about a tenth of this. elt
+ * refreshes the keyword index, then the passages view, then the vectors. A
+ * pass that the budget stops at the vectors leaves all that a keyword read
+ * uses; one that it stops earlier leaves the rest for the next slice.
  */
 export const KEYWORD_BUDGET_MS = 1_500;
 
@@ -76,8 +77,8 @@ export type SimilarItems =
  * The search index of the backlog: an elt pipeline copies the changes of the
  * backlog into `search.sqlite`, and a vectorizer keeps one passage, its vector
  * and its keywords for each item. A search sees every write made before it:
- * a keyword search runs a pass when the keyword index misses a write, and
- * `similar` runs a pass each time.
+ * a keyword search runs a pass when what it reads misses a write or is not
+ * made yet, and `similar` runs a pass each time.
  */
 export class BacklogSearch {
   readonly #pipeline: Pipeline<SQLiteTable>;
@@ -307,16 +308,12 @@ export class BacklogSearch {
   }
 
   /**
-   * A pass for a keyword read, in slices of the budget: each slice waits for
-   * the lock and runs a pass until the budget stops it. The keyword index
-   * then holds the write of the caller when the copy holds its version and
-   * the index refreshed after the last copy; else the next slice tries
-   * again, until LOCK_LIMIT_MS. An index that already holds the version
-   * needs no pass, so the read takes no lock: a pass would only refresh the
-   * vectors, which a keyword read does not use.
+   * A pass for a keyword read, in slices of the budget. A read that already
+   * holds the version takes no lock: a pass would only refresh the vectors,
+   * which a keyword read does not use.
    */
   async #keywordPass(version: number): Promise<void> {
-    if (this.#keywordsHold(version)) return;
+    if (this.#keywordReadHolds(version)) return;
     using deadline = timeout(LOCK_LIMIT_MS, { clock: this.#clock, ref: true });
     for (;;) {
       using budget = timeout(KEYWORD_BUDGET_MS, {
@@ -336,7 +333,7 @@ export class BacklogSearch {
           throw error;
         }
       }
-      if (this.#keywordsHold(version)) return;
+      if (this.#keywordReadHolds(version)) return;
       if (deadline.signal.aborted) {
         throw new SearchIndexBusyError(LOCK_LIMIT_MS);
       }
@@ -368,14 +365,14 @@ export class BacklogSearch {
   }
 
   /**
-   * Whether the keyword index holds every item write up to `version`: the
-   * copy holds that version, and the keyword index last began to read after
-   * the last commit of the copy (elt-sqlite: `committed_in` of each row,
-   * `_elt_commits`, and `as_of` of `derived_status`). A delete needs no
-   * check: an id that is gone leaves the listing when the caller reads the
-   * items.
+   * Whether a keyword read finds every item write up to `version`. In
+   * elt-sqlite, `as_of` of `derived_status` is when the keyword index last
+   * began to read, so it must not precede the last commit of the copy
+   * (`committed_in` of each row, `_elt_commits`). The passages view needs no
+   * `as_of` check, as it holds no rows of its own. A delete needs no check: an
+   * id that is gone leaves the listing when the caller reads the items.
    */
-  #keywordsHold(version: number): boolean {
+  #keywordReadHolds(version: number): boolean {
     try {
       using database = open(this.#path, { readOnly: true });
       const row = database
@@ -385,15 +382,17 @@ export class BacklogSearch {
              (SELECT max(c.committed_at) FROM raw_items AS r
                 JOIN _elt_commits AS c ON c.number = r.committed_in
              ) AS committed_at,
-             k.state, k.as_of
+             k.as_of
            FROM derived_status AS k
-           WHERE k.dataset = '${VECTORIZER}_keywords'`,
+           JOIN derived_status AS p
+             ON p.dataset = '${this.#contract.passages}'
+           WHERE k.dataset = '${VECTORIZER}_keywords'
+             AND k.state = 'current' AND p.state = 'current'`,
         )
         .get();
       return (
         row !== undefined &&
         readNumber(row, 'copied') >= version &&
-        row.state === 'current' &&
         typeof row.as_of === 'string' &&
         typeof row.committed_at === 'string' &&
         row.as_of >= row.committed_at

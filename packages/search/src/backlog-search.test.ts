@@ -203,6 +203,37 @@ test('a keyword search with no write since the last pass reads the index and run
   }
 });
 
+test('a keyword search finds an item after a pass that stopped between the keyword index and the passages view', async () => {
+  await using folder = await new TemporaryFiles().directory('backlog-search-');
+  const backlog = new BacklogRepository(folder.path);
+  try {
+    const added = backlog.create(repository, {
+      title: 'docker context hangs',
+      kind: 'defect',
+      workType: 'unplanned',
+    });
+    const model = conceptModel();
+    const search = new BacklogSearch({
+      directory: folder.path,
+      repository: backlog,
+      model,
+      clock: createClock(),
+    });
+    await search.keywords('docker', {});
+    const { passages } = searchIndex({ directory: folder.path, model })
+      .vectorizer.contract;
+    {
+      using index = open(join(folder.path, 'search.sqlite'));
+      index.exec(`DROP VIEW "${passages}";
+        DELETE FROM "_elt_derived_status" WHERE "dataset" = '${passages}'`);
+    }
+
+    assert.deepEqual(await search.keywords('docker', {}), [added.id]);
+  } finally {
+    backlog.close();
+  }
+});
+
 test('a search keeps the repository and kind filters of the listing', async () => {
   await using folder = await new TemporaryFiles().directory('backlog-search-');
   const backlog = new BacklogRepository(folder.path);
@@ -609,7 +640,7 @@ test('similar lists the items that hold a word, with a warning, when the model r
       directory: folder.path,
       repository: backlog,
       model,
-      clock: globalThis,
+      clock: createClock(),
     });
     // The vectors of the items are made; then the model server starts to ask
     // for an API key, and answers each call with its 401 body.
@@ -657,7 +688,7 @@ test('similar lists the items that hold a word when the model stays out of reach
       directory: folder.path,
       repository: backlog,
       model,
-      clock: globalThis,
+      clock: createClock(),
     });
     await search.keywords('user', {});
     // The network is down: the AI SDK gives a failed fetch as a retryable
@@ -700,7 +731,7 @@ test('similar lists the items that hold a word when the answer of the model is n
       directory: folder.path,
       repository: backlog,
       model,
-      clock: globalThis,
+      clock: createClock(),
     });
     await search.keywords('user', {});
     model.doEmbed = async () => {
@@ -1097,7 +1128,7 @@ test('similar is by meaning and words, and says how many items it found by words
       directory: folder.path,
       repository: backlog,
       model: conceptModel(),
-      clock: globalThis,
+      clock: createClock(),
     });
     await search.keywords('session', {});
     // The model refuses this text, so its item has no vector.
