@@ -8,12 +8,12 @@ The source is in the agent-plugin repository, `packages/memory-recall/src/memory
 
 ## What was copied
 
-| memory-curator (`MemoryIndex`)                                                      | This project (`CollectionIndexes`)     |
-| ----------------------------------------------------------------------------------- | -------------------------------------- |
-| `refresh`: a `SocketStore` for each call, disposed when its flight ends             | the same                               |
-| `refresh`: the folder `flights` beside the index file                               | `flights` in `output/cache/elt/`       |
-| `refresh`: the path of the index file is the key                                    | the same                               |
-| `#refresh`: `warehouse.apply` with `rows: 'keep'`, then the pipeline, in one flight | the same, in the function of the `run` |
+| memory-curator (`MemoryIndex`)                                                      | This project (`CollectionIndexes`)                                                                                                                                                                                         |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `refresh`: a `SocketStore` for each call, disposed when its flight ends             | the same                                                                                                                                                                                                                   |
+| `refresh`: the folder `flights` beside the index file                               | `flights` in `output/cache/elt/`                                                                                                                                                                                           |
+| `refresh`: the path of the index file is the key                                    | the same                                                                                                                                                                                                                   |
+| `#refresh`: `warehouse.apply` with `rows: 'keep'`, then the pipeline, in one flight | the same, in the function of the `run`; before the apply, this copy and the CLI's drop the table `_elt_copies` that elt 0.24.103 removed (#11723). The source does not: its index never had the table (read on 2026-12-28) |
 
 ## What changed, and why
 
