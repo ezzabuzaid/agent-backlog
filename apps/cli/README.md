@@ -9,9 +9,9 @@ identity from Git.
 One global database for every repository: `~/.agent-backlog/backlog.sqlite`
 (plus its WAL files while open), and its search index beside it:
 `~/.agent-backlog/search.sqlite`. No per-repo files. Two settings:
-`AGENT_BACKLOG_URL`, which, when set, sends every command to the server that
-`agent-backlog serve` runs (that server then owns the database and reads its
-own OpenRouter key); and `OPENROUTER_API_KEY`, the
+`AGENT_BACKLOG_URL`, which, when set, sends every command but
+`doctor --on-copy` to the server that `agent-backlog serve` runs (that server
+then owns the database and reads its own OpenRouter key); and `OPENROUTER_API_KEY`, the
 [OpenRouter](https://openrouter.ai) key of `--similar`. Unset or empty,
 `--similar` fails and `-q, --query` still works.
 
