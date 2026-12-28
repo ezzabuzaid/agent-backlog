@@ -27,8 +27,8 @@ Storage:
 Server:
   serve answers every command for the database of its machine, searches too.
   With AGENT_BACKLOG_URL set (such as http://127.0.0.1:47801), each command
-  runs on that server, and fails when it does not answer; Git and npm checks
-  still run here.
+  but doctor --on-copy runs on that server, and fails when it does not answer;
+  Git and npm checks still run here.
 
 Search by meaning (items list --similar):
   OPENROUTER_API_KEY is the OpenRouter key that embeds the items and the text

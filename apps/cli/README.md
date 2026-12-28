@@ -35,8 +35,9 @@ prints its URL on stdout, and `Ready on <URL>` once on stderr. It stops on
 SIGTERM or SIGINT: it answers the operations in flight, closes the server and
 the database, and ends by that signal.
 
-With `AGENT_BACKLOG_URL` set to such a server's origin, every command runs on
-that server: reads, writes, `items list --query` and `items list --similar`
+With `AGENT_BACKLOG_URL` set to such a server's origin, every command but
+`doctor --on-copy`, which reads the data files of its own machine, runs on that
+server: reads, writes, `items list --query` and `items list --similar`
 (the server embeds with its own `OPENROUTER_API_KEY`). The Git
 checks of `clean` conditions and the npm checks of `published` conditions still
 run on the machine of the command. Unset, the command opens the local database,
