@@ -25,9 +25,15 @@ Each collection has the splits `dev` and `test`, except `duplicate-judge-recorde
 Run them from the repo root:
 
 ```sh
-npx capricious list --root apps/eval/search --env-file .env
-npx capricious plan --root apps/eval/search --env-file .env
-npx capricious repro 'run:lookup-search@dev/any-word' --root apps/eval/search --env-file .env --workers 4
+npx capricious list --root apps/eval/search
+npx capricious plan --root apps/eval/search
+npx capricious repro 'run:lookup-search@dev/any-word' --root apps/eval/search --workers 4
+```
+
+A system that asks a model needs `OPENROUTER_API_KEY`. `.env.schema` names it and reads it from the secret store of the OS. Store it once with `npx keyring set dev-keys openrouter`, which asks for the value, or set the variable yourself. Then put Varlock before the command:
+
+```sh
+npx varlock run --path apps/eval/search/.env.schema -- npx capricious repro 'run:lookup-search@dev/similar' --root apps/eval/search
 ```
 
 - **Systems by words need nothing else.** They ask no model, and the first one over a new draft builds its index in a few seconds.
