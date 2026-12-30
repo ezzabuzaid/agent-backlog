@@ -2,7 +2,7 @@ import { RubricJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
 import { LocalBatch } from '@zukhruf/batch';
 
-import { ClaudePlan } from './claude-plan.ts';
+import { claudePlan } from './claude-plan.ts';
 
 // Asks whether two tickets, each as it was filed, are duplicates. A judge run
 // spends the usage limits of the Claude plans and needs Ezz's go each time
@@ -31,13 +31,13 @@ Ticket B: {passage}`,
     grades: [0, 1],
   }),
   sending: new LocalBatch({
-    provider: new ClaudePlan({ env: process.env, clock: globalThis }),
+    provider: claudePlan,
     model: 'claude-sonnet-5-6',
     providerOptions: { anthropic: { effort: 'low' } },
     concurrency: 8,
     maxRetries: 10,
   }),
-  // `$.model.complete` takes no temperature and no seed.
+  // The provider refuses a temperature and a seed.
   sampling: { kind: 'fixed' },
   // The reply is { "rationale": "…", "score": n }.
   maxOutputTokens: 4096,
