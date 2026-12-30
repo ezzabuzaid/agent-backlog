@@ -56,6 +56,7 @@ export default async function merged(
     },
   });
   return {
+    unavailable: [...everyWord.unavailable, ...meaningAndWords.unavailable],
     async retrieve(
       query: string,
       options: RetrieveOptions<StoredPassage> = {},

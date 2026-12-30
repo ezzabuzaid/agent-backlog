@@ -50,6 +50,7 @@ export default async function similarPorter(
     },
   });
   return {
+    unavailable: meaningAndWords.unavailable,
     retrieve: (
       query: string,
       options?: Parameters<typeof meaningAndWords.retrieve>[1],

@@ -53,6 +53,7 @@ export default async function similarWindowsTrigram(
     },
   });
   return {
+    unavailable: meaningAndWords.unavailable,
     retrieve: (
       query: string,
       options?: Parameters<typeof meaningAndWords.retrieve>[1],

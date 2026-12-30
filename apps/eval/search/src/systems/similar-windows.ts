@@ -53,6 +53,7 @@ export default async function similarWindows(
     },
   });
   return {
+    unavailable: meaningAndWords.unavailable,
     retrieve: (
       query: string,
       options?: Parameters<typeof meaningAndWords.retrieve>[1],
