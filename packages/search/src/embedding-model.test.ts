@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { Msw } from '@testrig/msw';
 import { TemporaryFiles } from '@zukhruf/fs';
 import { open } from '@zukhruf/sqlite-open';
-import { Msw } from '@zukhruf/testing/msw';
 import { MockEmbeddingModelV4 } from 'ai/test';
 import { HttpResponse, http } from 'msw';
 
