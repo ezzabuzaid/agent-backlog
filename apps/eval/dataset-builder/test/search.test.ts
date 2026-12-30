@@ -180,9 +180,8 @@ const sessions: readonly Session[] = [
 const stepAt = (start: number, call: number) =>
   new Date(start + (call + 1) * 1000).toISOString();
 
-// refresh.test.ts, duplicate-judge.test.ts, duplicates.test.ts and
-// coding-agent-sessions.test.ts hold copies; a fix goes to each. #9556 extracts
-// them.
+// refresh.test.ts, duplicate-judge.test.ts and coding-agent-sessions.test.ts
+// hold copies; a fix goes to each. #9556 extracts them.
 function transcript({
   id: session,
   cwd,
@@ -271,8 +270,6 @@ test('the published searches', async (t) => {
   await using home = await new TemporaryFiles().directory('searches-', {
     files: {
       'releases/agent-backlog-search/.gitkeep': '',
-      'releases/agent-backlog-duplicates/.gitkeep': '',
-      'releases/agent-backlog-duplicate-judge/.gitkeep': '',
     },
   });
   await symlink(join(import.meta.dirname, '../src'), join(home.path, 'src'));
@@ -297,22 +294,23 @@ test('the published searches', async (t) => {
         },
         { ...item, kind: 'feature', workType: 'change' },
       );
-    // The draft refuses a dataset with no query, and this pair is one of each of
-    // the other two.
-    store.complete(2, { kind: 'duplicate', itemId: 1 });
   } finally {
     store.close();
   }
 
-  const build = await new Command('capricious-datasets', ['build'], {
-    cwd: home.path,
-    env: {
-      HOME: home.path,
-      PATH: process.env.PATH,
-      NODE_OPTIONS: '--conditions=@agent-backlog/source',
+  const build = await new Command(
+    'capricious-datasets',
+    ['build', 'agent-backlog-search'],
+    {
+      cwd: home.path,
+      env: {
+        HOME: home.path,
+        PATH: process.env.PATH,
+        NODE_OPTIONS: '--conditions=@agent-backlog/source',
+      },
+      clock: globalThis,
     },
-    clock: globalThis,
-  }).run();
+  ).run();
   assert.equal(build.exitCode, 0, build.output);
 
   const folder = new DirFileSystem(

@@ -8,7 +8,7 @@ import { Command } from '@zukhruf/process';
 
 import { BacklogRepository } from '@agent-backlog/backlog-store';
 
-test('a dataset that is refused is not written and the run exits 1 with the reason, and the others are written, each with its queries, the reasons of those left out and its folder printed', async () => {
+test('a dataset that is refused is not written and the run exits 1 with the reason, and one that is not refused is written, with its queries, the reasons of those left out and its folder printed', async () => {
   // No releases folder of agent-backlog-search, so its build is refused.
   await using home = await new TemporaryFiles().directory('draft-', {
     files: {
@@ -28,6 +28,7 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
       { title: 'Find an item', description: 'duplicate of #2' },
       { title: 'Trim the output', description: 'folded into #7' },
       { title: 'Shorten the output', description: 'one line an item' },
+      { title: 'Rank by age', description: 'folded into #1' },
     ])
       store.create(
         {
@@ -36,7 +37,7 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
         },
         { ...item, kind: 'feature', workType: 'change' },
       );
-    for (const id of [3, 4, 5, 6]) store.complete(id);
+    for (const id of [3, 4, 5, 6, 8]) store.complete(id);
   } finally {
     store.close();
   }
@@ -57,19 +58,19 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
     draft.stderr,
     /^capricious-datasets: agent-backlog-search: .*releases\/agent-backlog-search/m,
   );
+  // No ticket here is proven as filed, so no pair is built for the judge.
+  assert.match(
+    draft.stderr,
+    /^capricious-datasets: agent-backlog-duplicate-judge: .*\n.*\n.*The subset built has no query/m,
+  );
   const written = [
-    'agent-backlog-duplicate-judge',
-    '  built: dev 0, test 0',
-    '  recorded: dev 1, test 2',
-    '  digest <sha256>',
-    '  output/agent-backlog-duplicate-judge',
     'agent-backlog-duplicates',
     '  duplicate: dev 1, test 2',
-    '  merged-later: dev 0, test 0',
+    '  merged-later: dev 0, test 1',
     '  left out of gold_duplicates_merged_later_queries: answer_not_earlier 1',
     '  digest <sha256>',
     '  output/agent-backlog-duplicates',
-    '2 built, 1 failed',
+    '1 built, 2 failed',
   ];
   const printed = (stdout: string) =>
     stdout
@@ -79,6 +80,10 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
   assert.deepEqual(printed(draft.stdout), written);
 
   await access(join(home.path, 'output/agent-backlog-duplicates/README.md'));
+  await assert.rejects(
+    access(join(home.path, 'output/agent-backlog-duplicate-judge')),
+    { code: 'ENOENT' },
+  );
   await assert.rejects(access(join(home.path, 'output/agent-backlog-search')), {
     code: 'ENOENT',
   });
@@ -91,7 +96,7 @@ test('a dataset that is refused is not written and the run exits 1 with the reas
   assert.equal(draftOfNoSearch.exitCode, 1, draftOfNoSearch.output);
   assert.match(
     draftOfNoSearch.stderr,
-    /^capricious-datasets: agent-backlog-search: .*README\.md: the config "default" names no data_files, and the search of datasets finds no data file/ms,
+    /^capricious-datasets: agent-backlog-search: .*\n.*\n.*The subset search has no query/m,
   );
   assert.deepEqual(printed(draftOfNoSearch.stdout), written);
   await assert.rejects(access(join(home.path, 'output/agent-backlog-search')), {

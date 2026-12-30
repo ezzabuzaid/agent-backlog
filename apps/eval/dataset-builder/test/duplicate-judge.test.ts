@@ -310,11 +310,15 @@ test('the published pairs for the check of a judge', async (t) => {
         `agent-backlog items update 5 --title "${title}" --description "${description}"`,
       ],
     );
-    // The draft refuses a dataset with no query, and this is one of the searches.
+    // This test builds every dataset, as the draft target does, and a build
+    // refuses a subset with no query: these are one search and one similar.
     await writeSession(
       '7f1c2a90-0000-4000-8000-0000000000d8',
       createdAtMs + 20,
-      ['agent-backlog items list -q "release lock"'],
+      [
+        'agent-backlog items list -q "release lock"',
+        'agent-backlog items list --similar "a lock for the release"',
+      ],
     );
   } finally {
     store.close();
