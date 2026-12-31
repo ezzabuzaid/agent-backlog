@@ -169,3 +169,11 @@ The different parts:
 - The source gives each ticket this form with the title and the text of `silver_filed_tickets`, and `proven` beside it. The copy gives it only to a proven ticket. For the others it also holds the rules that choose the parts: a ticket that asks has no text, a title loses a note that ends another ticket, and a text of today ends before its first later note. A part that is empty is left out with its empty line.
 
 The copy exists because a gold dataset imports no other one, which ESLint checks. Interim rule: mirror every change of the form in both files and name both files in the commit. Backlog #11508 holds the trigger, a third consumer.
+
+## C32: how a judge asks a model of the Claude plan
+
+Source: `onClaudePlan` in `apps/eval/search/src/judges/claude-plan.ts`. Copy: the one judge file of a private repo, whose own ledger names this source.
+
+The same parts: `effort: 'low'`, `concurrency: 8`, `maxRetries: 10`, the `fixed` sampling and `maxOutputTokens: 4096`. The different part: the copy uses the ready `claudeCode` provider, which says nothing when a run waits for a plan limit.
+
+Interim rule: mirror a change of these settings there. A change of the effort or of `maxOutputTokens` makes each stored grade a new request, in both places. A third repo is the time to give them one home.
