@@ -1,12 +1,9 @@
 import { RubricJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
-import { LocalBatch } from '@zukhruf/batch';
 
-import { claudePlan } from './claude-plan.ts';
+import { onClaudePlan } from './claude-plan.ts';
 
-// Asks whether two tickets, each as it was filed, are duplicates. A judge run
-// spends the usage limits of the Claude plans and needs Ezz's go each time
-// (AGENTS.md).
+// Asks whether two tickets, each as it was filed, are duplicates.
 export default {
   prompt: new RubricJudge({
     template: `You see two tickets of software backlogs, each as it was filed, with its repository. Ticket A is about to be filed. Ticket B exists. Decide whether they are duplicates.
@@ -30,15 +27,5 @@ Ticket A: {query}
 Ticket B: {passage}`,
     grades: [0, 1],
   }),
-  sending: new LocalBatch({
-    provider: claudePlan,
-    model: 'claude-sonnet-5-6',
-    providerOptions: { anthropic: { effort: 'low' } },
-    concurrency: 8,
-    maxRetries: 10,
-  }),
-  // The provider refuses a temperature and a seed.
-  sampling: { kind: 'fixed' },
-  // The reply is { "rationale": "…", "score": n }.
-  maxOutputTokens: 4096,
+  ...onClaudePlan('claude-sonnet-5-6'),
 } satisfies Judge;

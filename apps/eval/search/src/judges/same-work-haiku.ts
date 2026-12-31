@@ -1,14 +1,11 @@
 import { RubricJudge } from '@capricious/assessor';
 import type { Judge } from '@capricious/cli';
 
-import umbrelaHaiku from './umbrela-haiku.ts';
+import { onClaudePlan } from './claude-plan.ts';
 
 // The judge of the duplicates. Each known pair is a 1 that an agent or the owner
-// recorded when closing a ticket, so the judge answers on that scale. A judge
-// run spends the usage limits of the Claude plans and needs Ezz's go each time
-// (AGENTS.md).
+// recorded when closing a ticket, so the judge answers on that scale.
 export default {
-  ...umbrelaHaiku,
   prompt: new RubricJudge({
     template: `Someone is about to file a new ticket in a software backlog. You get the title of the new ticket and one ticket that a search found. Decide whether the ticket found makes the new one a duplicate.
 
@@ -23,4 +20,5 @@ New ticket: {query}
 Ticket found: {passage}`,
     grades: [0, 1],
   }),
+  ...onClaudePlan('claude-haiku-5-5'),
 } satisfies Judge;
